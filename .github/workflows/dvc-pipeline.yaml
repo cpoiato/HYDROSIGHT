@@ -1,245 +1,114 @@
 name: HYDROSIGHT DVC Pipeline
 
+# Temporary branch-only credential diagnostic. Never merge this workflow.
 on:
   workflow_dispatch:
     inputs:
       operation:
-        description: "Validate the existing snapshots or publish validated DVC results for review"
+        description: "Run isolated R2 write credential check (select validate)"
         type: choice
         required: true
         default: validate
         options:
           - validate
-          - preview
-          - publish
-  # Only source changes that affect the tracked DVC pipeline trigger remote validation.
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/dvc-pipeline.yaml
-      - .dvc/config
-      - scripts/verify_dvc_pipeline.sh
-      - dvc.yaml
-      - dvc.lock
-      - data/**/*.dvc
-      - data/processed/spatial_grid_manifest.json
-      - src/hydrosight/main.py
-      - src/hydrosight/preprocessing/**
-
-concurrency:
-  group: hydrosight-dvc-${{ github.ref }}
-  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  validate:
-    name: Verify real-data DVC pipeline
-    if: >-
-      github.event_name == 'workflow_dispatch' && inputs.operation == 'validate'
+  write_check:
+    name: Verify R2 write credentials using an isolated temporary object
+    if: github.ref == 'refs/heads/test/r2-write-access' && inputs.operation == 'validate'
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.HYDROSIGHT_R2_READ_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY }}
+    timeout-minutes: 10
     steps:
-      - name: Checkout tracked project state
-        uses: actions/checkout@v6
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
-
-      - name: Install pipeline dependencies
-        run: |
-          python -m pip install "dvc[s3]" pytest numpy pandas geopandas shapely "pyOpenSSL==25.3.0"
-          python -m pip check
-          python -c "from OpenSSL import crypto; print('OpenSSL import OK')"
-
-      - name: Diagnose R2 read access (read-only)
+      - name: Install diagnostic dependency
+        run: python -m pip install botocore
+      - name: Test write, read back and remove temporary object
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.HYDROSIGHT_R2_WRITE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.HYDROSIGHT_R2_WRITE_SECRET_ACCESS_KEY }}
         run: |
           python - <<'PY'
           import configparser
           import os
           import re
+          import uuid
           from urllib.parse import urlsplit
           from botocore.config import Config
           from botocore.exceptions import ClientError
           from botocore.session import get_session
 
-          access_key = os.environ.get("AWS_ACCESS_KEY_ID", "")
-          secret_key = os.environ.get("AWS_SECRET_ACCESS_KEY", "")
-          if not access_key or not secret_key:
-              raise SystemExit("Missing R2 read credentials")
-          print(f"Access Key ID format valid: {bool(re.fullmatch(r'[0-9a-fA-F]{32}', access_key))}")
-          print(f"Secret Access Key format valid: {bool(re.fullmatch(r'[0-9a-fA-F]{64}', secret_key))}")
-          if not re.fullmatch(r"[0-9a-fA-F]{32}", access_key):
-              raise SystemExit("FAIL: Access Key ID must contain 32 hexadecimal characters; check for swapped values, Token Value, or whitespace")
-          if not re.fullmatch(r"[0-9a-fA-F]{64}", secret_key):
-              raise SystemExit("FAIL: Secret Access Key must contain 64 hexadecimal characters; check for swapped values or whitespace")
+          access = os.environ.get("AWS_ACCESS_KEY_ID", "")
+          secret = os.environ.get("AWS_SECRET_ACCESS_KEY", "")
+          if not re.fullmatch(r"[0-9a-fA-F]{32}", access):
+              raise SystemExit("FAIL: Missing or invalid write Access Key ID format")
+          if not re.fullmatch(r"[0-9a-fA-F]{64}", secret):
+              raise SystemExit("FAIL: Missing or invalid write Secret Access Key format")
 
           config = configparser.ConfigParser()
           config.read(".dvc/config", encoding="utf-8")
           remote = config["core"]["remote"]
+          if remote != "r2":
+              raise SystemExit("FAIL: Expected r2 as the default remote")
           settings = config[f"'remote \"{remote}\"'"]
           location = urlsplit(settings["url"])
           bucket = location.netloc
-          prefix = location.path.strip("/") + "/files/md5/"
+          if location.scheme != "s3" or not bucket:
+              raise SystemExit("FAIL: Invalid remote location")
+          key = "hydrosight-write-probes/" + uuid.uuid4().hex
+          if key.startswith(location.path.strip("/") + "/"):
+              raise SystemExit("FAIL: Probe must be outside the DVC cache prefix")
+          payload = b"HYDROSIGHT temporary write permission test only"
           client = get_session().create_client(
               "s3",
               endpoint_url=settings["endpointurl"],
               region_name=settings["region"],
-              aws_access_key_id=access_key,
-              aws_secret_access_key=secret_key,
-              config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+              aws_access_key_id=access,
+              aws_secret_access_key=secret,
+              config=Config(signature_version="s3v4", s3={"addressing_style": "path"},
+                            request_checksum_calculation="when_required",
+                            response_checksum_validation="when_required"),
           )
 
-          def check(label, operation, **kwargs):
+          def absent():
               try:
-                  result = operation(**kwargs)
+                  client.head_object(Bucket=bucket, Key=key)
               except ClientError as exc:
-                  code = exc.response.get("Error", {}).get("Code", "unknown")
+                  return exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode") == 404
+              return False
+
+          def safe_call(label, fn, **kwargs):
+              try:
+                  result = fn(**kwargs)
+              except ClientError as exc:
                   status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode", "unknown")
-                  message = str(exc.response.get("Error", {}).get("Message", "")).lower()
-                  # Classify the server detail without logging raw error text or credential material.
-                  categories = {
-                      "credential access key has length": "Access Key ID length rejected",
-                      "authorization": "Authorization header rejected",
-                      "signature": "Request signature rejected",
-                      "security-token": "Session token rejected",
-                      "credential": "Credential rejected",
-                      "region": "Signing region rejected",
-                      "checksum": "Checksum parameter rejected",
-                      "encoding": "Encoding parameter rejected",
-                      "max-keys": "MaxKeys parameter rejected",
-                      "prefix": "Prefix parameter rejected",
-                      "bucket": "Bucket argument rejected",
-                  }
-                  detail = next((value for term, value in categories.items() if term in message), "Unclassified server argument")
-                  argument = str(exc.response.get("Error", {}).get("ArgumentName", "")).lower()
-                  allowed = {"authorization", "x-amz-security-token", "x-amz-content-sha256", "x-amz-date", "prefix", "max-keys", "encoding-type", "list-type", "bucket", "credential"}
-                  if argument in allowed:
-                      detail += f"; argument={argument}"
-                  raise SystemExit(f"FAIL: {label}: HTTP {status}, S3 code {code}; {detail}") from None
-              print(f"PASS: {label}")
+                  raise RuntimeError(f"FAIL: {label}: HTTP {status}") from None
+              except Exception:
+                  raise RuntimeError(f"FAIL: {label}: client error") from None
+              print(f"PASS: {label}", flush=True)
               return result
 
-          objects = check("ListObjectsV2", client.list_objects_v2, Bucket=bucket, Prefix=prefix, MaxKeys=1)
-          if not objects.get("Contents"):
-              raise SystemExit("FAIL: No DVC cache objects found in the configured R2 prefix")
-          key = objects["Contents"][0]["Key"]
-          check("HeadObject (existing cache object)", client.head_object, Bucket=bucket, Key=key)
-          response = check("GetObject (existing cache object)", client.get_object, Bucket=bucket, Key=key, Range="bytes=0-0")
-          with response["Body"] as body:
-              body.read(1)
+          if not absent():
+              raise SystemExit("FAIL: Cannot confirm probe key is absent; no write attempted")
+          print(f"Temporary probe key: {key}", flush=True)
+          try:
+              safe_call("PutObject", client.put_object, Bucket=bucket, Key=key, Body=payload)
+              response = safe_call("GetObject", client.get_object, Bucket=bucket, Key=key)
+              with response["Body"] as body:
+                  if body.read() != payload:
+                      raise RuntimeError("FAIL: Read-back content mismatch")
+              print("PASS: Read-back content matches", flush=True)
+          finally:
+              safe_call("DeleteObject", client.delete_object, Bucket=bucket, Key=key)
+              if not absent():
+                  raise RuntimeError("FAIL: Temporary object deletion not confirmed")
+              print("PASS: Temporary object absent after cleanup", flush=True)
+          print("PASS: R2 write credentials verified; no DVC datasets modified")
           PY
-
-      - name: Reproduce and validate the real-data pipeline
-        run: bash scripts/verify_dvc_pipeline.sh validate
-
-      - name: Require reviewed DVC lock metadata
-        run: |
-          if ! git diff --quiet -- dvc.lock; then
-            echo "::error::Reproduction changed dvc.lock; use the publish operation to open a review PR."
-            exit 1
-          fi
-
-      - name: Inspect remote synchronization (read-only)
-        run: dvc status -c
-
-  publish:
-    name: Preview or propose selective DVC updates
-    if: >-
-      (github.event_name == 'workflow_dispatch' && inputs.operation == 'preview') ||
-      (github.ref == 'refs/heads/main' &&
-       ((github.event_name == 'push' && vars.HYDROSIGHT_DVC_ENABLED == 'true') ||
-        (github.event_name == 'workflow_dispatch' && inputs.operation == 'publish')))
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    permissions:
-      contents: write
-      pull-requests: write
-    env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.HYDROSIGHT_R2_READ_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY }}
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - name: Checkout selected branch (main for real publication)
-        uses: actions/checkout@v6
-        with:
-          ref: ${{ github.ref }}
-          persist-credentials: true
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.13"
-
-      - name: Install pipeline dependencies
-        run: |
-          python -m pip install "dvc[s3]" pytest numpy pandas geopandas shapely "pyOpenSSL==25.3.0"
-          python -m pip check
-          python -c "from OpenSSL import crypto; print('OpenSSL import OK')"
-
-      - name: Reproduce and validate before publishing
-        run: bash scripts/verify_dvc_pipeline.sh publish
-
-      - name: Check whether DVC metadata actually changed
-        id: dvc_changes
-        run: |
-          if git diff --quiet -- dvc.lock data/pipeline/.gitignore; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "DVC metadata is unchanged; skip publication."
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Publish new versioned data to Cloudflare R2
-        if: github.ref == 'refs/heads/main' && steps.dvc_changes.outputs.changed == 'true' && inputs.operation != 'preview'
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.HYDROSIGHT_R2_WRITE_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.HYDROSIGHT_R2_WRITE_SECRET_ACCESS_KEY }}
-        run: |
-          if [[ -z "$AWS_ACCESS_KEY_ID" || -z "$AWS_SECRET_ACCESS_KEY" ]]; then
-            echo "::error::Missing Cloudflare R2 write credentials."
-            exit 1
-          fi
-          dvc push
-          dvc status -c
-
-      - name: Preview publication decision (read-only)
-        if: inputs.operation == 'preview'
-        run: |
-          if [[ "${{ steps.dvc_changes.outputs.changed }}" == "true" ]]; then
-            echo "PREVIEW: DVC metadata changed; real publication would require dvc push and review PR."
-          else
-            echo "PREVIEW: No changes; real publication would skip dvc push and PR."
-          fi
-
-      - name: Open PR for changed DVC metadata (never auto-merge)
-        if: steps.dvc_changes.outputs.changed == 'true' && inputs.operation != 'preview'
-        env:
-          RUN_ID: ${{ github.run_id }}
-          RUN_ATTEMPT: ${{ github.run_attempt }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          git add -- dvc.lock data/pipeline/.gitignore
-          if git diff --cached --quiet; then
-            echo "Tracked DVC metadata is unchanged: no pull request needed."
-            exit 0
-          fi
-          branch="automation/dvc-${RUN_ID}-${RUN_ATTEMPT}"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "$branch"
-          git commit -m "chore(dvc): update validated HYDROSIGHT pipeline outputs"
-          git push origin "$branch"
-          gh pr create \
-            --repo "$REPO" \
-            --base main \
-            --head "$branch" \
-            --title "chore(dvc): review updated HYDROSIGHT pipeline outputs" \
-            --body "Generated by the selective DVC publish workflow. All existing real-data pipeline stages and automated tests completed successfully. Content-addressed DVC outputs have been pushed to the configured Cloudflare R2 remote. Review dvc.lock and the data quality summary before merging. No new source observations were downloaded or inferred by this run."
