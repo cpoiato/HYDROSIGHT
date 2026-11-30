@@ -58,6 +58,53 @@ jobs:
           python -m pip check
           python -c "from OpenSSL import crypto; print('OpenSSL import OK')"
 
+      - name: Diagnose R2 read access (read-only)
+        run: |
+          python - <<'PY'
+          import configparser
+          import os
+          from urllib.parse import urlsplit
+          from botocore.config import Config
+          from botocore.exceptions import ClientError
+          from botocore.session import get_session
+
+          if not os.environ.get("AWS_ACCESS_KEY_ID") or not os.environ.get("AWS_SECRET_ACCESS_KEY"):
+              raise SystemExit("Missing R2 read credentials")
+
+          config = configparser.ConfigParser()
+          config.read(".dvc/config", encoding="utf-8")
+          remote = config["core"]["remote"]
+          settings = config[f"'remote \"{remote}\"'"]
+          location = urlsplit(settings["url"])
+          bucket = location.netloc
+          prefix = location.path.strip("/") + "/files/md5/"
+          client = get_session().create_client(
+              "s3",
+              endpoint_url=settings["endpointurl"],
+              region_name=settings["region"],
+              config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+          )
+
+          def check(label, operation, **kwargs):
+              try:
+                  result = operation(**kwargs)
+              except ClientError as exc:
+                  code = exc.response.get("Error", {}).get("Code", "unknown")
+                  status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode", "unknown")
+                  raise SystemExit(f"FAIL: {label}: HTTP {status}, S3 code {code}") from None
+              print(f"PASS: {label}")
+              return result
+
+          objects = check("ListObjectsV2", client.list_objects_v2, Bucket=bucket, Prefix=prefix, MaxKeys=1)
+          if not objects.get("Contents"):
+              raise SystemExit("FAIL: No DVC cache objects found in the configured R2 prefix")
+          key = objects["Contents"][0]["Key"]
+          check("HeadObject (existing cache object)", client.head_object, Bucket=bucket, Key=key)
+          response = check("GetObject (existing cache object)", client.get_object, Bucket=bucket, Key=key, Range="bytes=0-0")
+          with response["Body"] as body:
+              body.read(1)
+          PY
+
       - name: Reproduce and validate the real-data pipeline
         run: bash scripts/verify_dvc_pipeline.sh validate
 
