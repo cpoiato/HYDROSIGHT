@@ -9,6 +9,7 @@ import hashlib
 import io
 import json
 import os
+import subprocess
 import sys
 import time
 import urllib.parse
@@ -257,7 +258,41 @@ def download_weather(snapshot, first_year=FIRST_YEAR, last_year=LAST_YEAR, stati
             "note": "Observed climate from the forecast horizon must NEVER be used as predictor"}
 
 
+def require_clean_dvc_raw():
+    """Protect the current DVC snapshot before adding new source files."""
+    if not RAW.is_dir() or not (ROOT / "data" / "raw.dvc").is_file():
+        raise RuntimeError(
+            "Materialize the existing raw dataset first: dvc pull data/raw.dvc"
+        )
+    result = subprocess.run(
+        [sys.executable, "-m", "dvc", "status", "--json", "data/raw.dvc"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    if json.loads(result.stdout):
+        raise RuntimeError(
+            "Raw data differ from the recorded DVC snapshot. "
+            "Review and version or restore the existing changes before acquisition."
+        )
+
+
+def version_raw_data():
+    """Record successfully acquired data locally without publishing or committing."""
+    subprocess.run(
+        [sys.executable, "-m", "dvc", "add", "data/raw"],
+        cwd=ROOT,
+        check=True,
+    )
+    log("Raw dataset versioned locally. Review data/raw.dvc and manifests before dvc push.")
+
+
 def main():
+    version_dvc = "--version-dvc" in sys.argv[1:]
+    if version_dvc:
+        require_clean_dvc_raw()
+
     historical_only = "--all" not in sys.argv[1:]
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     for folder in ("water_breaks", "pipes", "weather", "hospitals", "schools"):
@@ -295,6 +330,10 @@ def main():
     if manifest["errors"] or any(entry.get("status") != "OK" for entry in manifest["sources"].values()):
         log("Some sources failed or historical weather coverage is partial. Read the manifest; valid downloads are preserved.")
         sys.exit(1)
+    if version_dvc:
+        version_raw_data()
+    else:
+        log("New raw data are not yet versioned. Review the acquisition manifest before dvc add data/raw.")
     log("Historical weather finished." if historical_only else "All five sources downloaded. Next step: EDA (no model training performed).")
 
 
