@@ -40,7 +40,12 @@ def test_dvc_publishing_requires_changed_metadata():
     assert 'if git diff --quiet -- dvc.lock data/pipeline/.gitignore; then' in workflow
     assert 'echo "changed=false" >> "$GITHUB_OUTPUT"' in workflow
     assert 'echo "changed=true" >> "$GITHUB_OUTPUT"' in workflow
-    assert workflow.count("if: steps.dvc_changes.outputs.changed == 'true' && inputs.operation != 'preview'") == 2
+    publish_step = workflow.split("      - name: Publish new versioned data to Cloudflare R2", 1)[1].split("\n      - name:", 1)[0]
+    pr_step = workflow.split("      - name: Open PR for changed DVC metadata", 1)[1]
+    assert "if: github.ref == 'refs/heads/main' && steps.dvc_changes.outputs.changed == 'true' && inputs.operation != 'preview'" in publish_step
+    assert "if: steps.dvc_changes.outputs.changed == 'true' && inputs.operation != 'preview'" in pr_step
+    assert "dvc push" in publish_step
+    assert "gh pr create" in pr_step
     assert "if: inputs.operation == 'preview'" in workflow
     assert "PREVIEW: No changes; real publication would skip dvc push and PR." in workflow
     assert "dvc push" in workflow
@@ -64,11 +69,49 @@ def test_pipeline_recovers_missing_new_stage_outputs():
     assert script.index("\ndvc repro") < script.index("PYTHONPATH=src python -m pytest -q")
 
 
-def test_oauth_credentials_are_not_embedded_in_workflow():
+def test_r2_credentials_are_scoped_to_workflow_operations():
     workflow = _workflow()
     script = _script()
-    assert "secrets.HYDROSIGHT_GDRIVE_OAUTH_JSON" in workflow
-    assert "secrets.HYDROSIGHT_GDRIVE_SERVICE_ACCOUNT_JSON" not in workflow
-    assert "HYDROSIGHT_GDRIVE_OAUTH_JSON" in script
-    assert "gdrive_use_service_account true" not in script
-    assert "print(credentials)" not in script
+    validation, publication = workflow.split("\n  publish:", 1)
+    write_step = publication.split("      - name: Publish new versioned data to Cloudflare R2", 1)[1].split("\n      - name:", 1)[0]
+    read_id = "AWS_ACCESS_KEY_ID: ${{ secrets.HYDROSIGHT_R2_READ_ACCESS_KEY_ID }}"
+    read_secret = "AWS_SECRET_ACCESS_KEY: ${{ secrets.HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY }}"
+    write_id = "AWS_ACCESS_KEY_ID: ${{ secrets.HYDROSIGHT_R2_WRITE_ACCESS_KEY_ID }}"
+    write_secret = "AWS_SECRET_ACCESS_KEY: ${{ secrets.HYDROSIGHT_R2_WRITE_SECRET_ACCESS_KEY }}"
+    for binding in (read_id, read_secret):
+        assert binding in validation
+        assert binding in publication.split("\n    steps:", 1)[0]
+        assert workflow.count(binding) == 2
+        assert binding not in write_step
+    for binding in (write_id, write_secret):
+        assert binding in write_step
+        assert workflow.count(binding) == 1
+        assert binding not in validation
+    assert "github.ref == 'refs/heads/main'" in write_step
+    assert "inputs.operation != 'preview'" in write_step
+    assert write_step.index("Missing Cloudflare R2 write credentials") < write_step.index("dvc push")
+    assert '${AWS_ACCESS_KEY_ID:-}' in script
+    assert '${AWS_SECRET_ACCESS_KEY:-}' in script
+    assert script.index("Missing GitHub secrets") < script.index("dvc pull --allow-missing")
+    assert "GDRIVE_CREDENTIALS_DATA" not in workflow + script
+    assert "HYDROSIGHT_GDRIVE_OAUTH_JSON" not in workflow + script
+    assert "dvc[gdrive]" not in workflow
+    assert workflow.count('"dvc[s3]"') == 2
+    bindings = re.findall(r"(?m)^\s+AWS_(?:ACCESS_KEY_ID|SECRET_ACCESS_KEY): (.+)$", workflow)
+    assert len(bindings) == 6
+    assert all(re.fullmatch(r"\$\{\{ secrets\.HYDROSIGHT_R2_(?:READ|WRITE)_(?:ACCESS_KEY_ID|SECRET_ACCESS_KEY) \}\}", binding) for binding in bindings)
+    assert not re.search(r"(?m)^\s*(?:echo|printf|print)\b.*\$(?:\{)?AWS_(?:ACCESS_KEY_ID|SECRET_ACCESS_KEY)", script + workflow)
+
+
+def test_r2_default_remote_has_no_embedded_credentials():
+    import configparser
+
+    config = configparser.ConfigParser()
+    config.read(ROOT / ".dvc" / "config", encoding="utf-8")
+    assert config["core"]["remote"] == "r2"
+    r2 = config['\'remote "r2"\'']
+    assert r2["url"] == "s3://hydrosight/dvc"
+    assert re.fullmatch(r"https://[0-9a-f]{32}\.r2\.cloudflarestorage\.com", r2["endpointurl"])
+    assert r2["region"] == "auto"
+    for section in config.sections():
+        assert not {"access_key_id", "secret_access_key", "session_token"} & set(config[section])
