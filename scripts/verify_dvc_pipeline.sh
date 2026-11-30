@@ -7,8 +7,8 @@ if [[ ! -f dvc.yaml || ! -f .dvc/config ]]; then
   exit 1
 fi
 
-# CI uses the existing DVC-compatible user OAuth credentials; local execution
-# uses the operator's existing DVC OAuth profile. Do not print or persist secrets.
+# CI uses bucket-scoped S3 credentials; local execution uses the operator's
+# DVC local configuration or AWS credentials. Do not print or persist secrets.
 mode="${1:-validate}"
 if [[ "$mode" != "validate" && "$mode" != "publish" ]]; then
   echo "Usage: bash scripts/verify_dvc_pipeline.sh [validate|publish]" >&2
@@ -16,24 +16,10 @@ if [[ "$mode" != "validate" && "$mode" != "publish" ]]; then
 fi
 
 if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
-  python - <<'PY'
-import json
-import os
-
-raw = os.environ.get("GDRIVE_CREDENTIALS_DATA", "")
-if not raw:
-    raise SystemExit("Missing GitHub secret HYDROSIGHT_GDRIVE_OAUTH_JSON")
-try:
-    credentials = json.loads(raw)
-except json.JSONDecodeError as exc:
-    raise SystemExit("Google Drive OAuth secret is not valid JSON") from exc
-if not isinstance(credentials, dict) or not all(
-    credentials.get(field) for field in ("client_id", "client_secret", "refresh_token")
-):
-    raise SystemExit("Google Drive OAuth credentials lack client_id, client_secret or refresh_token")
-if credentials.get("type") == "service_account":
-    raise SystemExit("Expected the DVC OAuth profile, not a service-account key")
-PY
+  if [[ -z "${AWS_ACCESS_KEY_ID:-}" || -z "${AWS_SECRET_ACCESS_KEY:-}" ]]; then
+    echo "Missing GitHub secrets HYDROSIGHT_R2_READ_ACCESS_KEY_ID or HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY" >&2
+    exit 1
+  fi
 fi
 
 # A new pipeline stage may have no published output yet; fetch existing snapshots
