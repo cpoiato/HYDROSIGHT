@@ -1,7 +1,5 @@
 [core]
     remote = r2
-['remote "gdrive"']
-    url = gdrive://1ut2mkdUsrbk3Th7q0oCDKMPBqYBauXP6
 ['remote "r2"']
     url = s3://hydrosight/dvc
     endpointurl = https://cc014055e72fcd8d2afeb58fc5050ff2.r2.cloudflarestorage.com

@@ -93,10 +93,14 @@ def test_r2_credentials_are_scoped_to_workflow_operations():
     assert '${AWS_ACCESS_KEY_ID:-}' in script
     assert '${AWS_SECRET_ACCESS_KEY:-}' in script
     assert script.index("Missing GitHub secrets") < script.index("dvc pull --allow-missing")
-    assert "GDRIVE_CREDENTIALS_DATA" not in workflow + script
-    assert "HYDROSIGHT_GDRIVE_OAUTH_JSON" not in workflow + script
-    assert "dvc[gdrive]" not in workflow
-    assert workflow.count('"dvc[s3]"') == 2
+    assert re.findall(r'dvc\[([^\]]+)\]', workflow) == ["s3", "s3"]
+    secrets = set(re.findall(r"secrets\.([A-Z0-9_]+)", workflow))
+    assert secrets == {
+        "HYDROSIGHT_R2_READ_ACCESS_KEY_ID",
+        "HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY",
+        "HYDROSIGHT_R2_WRITE_ACCESS_KEY_ID",
+        "HYDROSIGHT_R2_WRITE_SECRET_ACCESS_KEY",
+    }
     bindings = re.findall(r"(?m)^\s+AWS_(?:ACCESS_KEY_ID|SECRET_ACCESS_KEY): (.+)$", workflow)
     assert len(bindings) == 6
     assert all(re.fullmatch(r"\$\{\{ secrets\.HYDROSIGHT_R2_(?:READ|WRITE)_(?:ACCESS_KEY_ID|SECRET_ACCESS_KEY) \}\}", binding) for binding in bindings)
@@ -108,6 +112,7 @@ def test_r2_default_remote_has_no_embedded_credentials():
 
     config = configparser.ConfigParser()
     config.read(ROOT / ".dvc" / "config", encoding="utf-8")
+    assert set(config.sections()) == {"core", '\'remote "r2"\''}
     assert config["core"]["remote"] == "r2"
     r2 = config['\'remote "r2"\'']
     assert r2["url"] == "s3://hydrosight/dvc"
