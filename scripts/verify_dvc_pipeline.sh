@@ -25,6 +25,8 @@ fi
 # A new pipeline stage may have no published output yet; fetch existing snapshots
 # but let DVC regenerate only genuinely missing/changed derived stages.
 dvc pull --allow-missing
+# Missing derived outputs may be rebuilt; missing approved source files may not.
+PYTHONPATH=src python -c 'from hydrosight.source_snapshots import approved_sources; approved_sources(verify_files=True)'
 dvc repro
 PYTHONPATH=src python -m pytest -q
 

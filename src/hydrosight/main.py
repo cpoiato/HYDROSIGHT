@@ -157,6 +157,14 @@ def run_preprocessing(args: argparse.Namespace) -> None:
             + "\n".join(missing)
         )
 
+    if args.pipeline_output_dir is not None:
+        from hydrosight.source_snapshots import approved_sources
+
+        approved = approved_sources(PROJECT_ROOT, verify_files=True)
+        for name, snapshot in approved.items():
+            if sources[name].resolve() != snapshot.path:
+                raise ValueError(f"Pipeline input is not the approved snapshot: {name}")
+
     def process_all(output_root: Path | None) -> dict[str, Path]:
         """Call each canonical preprocessing implementation once."""
 

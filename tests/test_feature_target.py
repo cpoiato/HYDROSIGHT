@@ -1,9 +1,6 @@
 """Regression tests for six-month sector targets and observation cutoffs."""
 
-import json
-import tempfile
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
 import pandas as pd
@@ -13,26 +10,15 @@ from hydrosight.features import feature_engineering as features
 
 class TargetVariableTests(unittest.TestCase):
     def setUp(self):
-        self.temporary_directory = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temporary_directory.cleanup)
-        root = Path(self.temporary_directory.name)
-        reports = root / "reports"
-        reports.mkdir()
-        manifest = {
-            "run_utc": "2025-10-24T15:31:07+00:00",
-            "sources": {
-                "water_breaks": {
-                    "status": "OK",
-                    "snapshot_utc": "20251024T153107Z",
-                }
-            },
-        }
-        (reports / "latest_download_manifest.json").write_text(
-            json.dumps(manifest), encoding="utf-8"
+        from hydrosight import source_snapshots
+        from types import SimpleNamespace
+
+        snapshot_patch = patch.object(
+            source_snapshots, "locked_water_break_snapshot",
+            return_value=SimpleNamespace(snapshot_utc="20251024T153107Z"),
         )
-        root_patch = patch.object(features, "PROJECT_ROOT", root)
-        root_patch.start()
-        self.addCleanup(root_patch.stop)
+        snapshot_patch.start()
+        self.addCleanup(snapshot_patch.stop)
 
         self.grid = pd.DataFrame({"cell_id": ["A", "B"]})
         self.history = pd.DataFrame({
