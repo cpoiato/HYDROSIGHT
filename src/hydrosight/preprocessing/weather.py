@@ -13,15 +13,26 @@ import pandas as pd
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 OUTPUT_DIR = PROJECT_ROOT / "data" / "processed" / "weather"
 TEMPERATURE_COLUMNS = ["temp_mean_c", "temp_min_c", "temp_max_c"]
-
+WEATHER_COLUMNS = TEMPERATURE_COLUMNS + ["precip_mm", "snow_cm"]
 
 def clean_weather(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
-    """Apply the approved 2016-2025 interpolation and consistency corrections."""
+    """Apply approved weather interpolation and consistency corrections."""
+
     source = df.copy()
     source["date"] = pd.to_datetime(source["date"], errors="coerce")
-    df_clean = source.loc[source["date"].dt.year.between(2016, 2025)].copy()
-    df_clean = df_clean.sort_values("date").reset_index(drop=True)
 
+    start_date = pd.Timestamp("2015-12-01")
+
+    end_date = source.loc[
+        source[WEATHER_COLUMNS].notna().any(axis=1),
+        "date"
+    ].max()
+
+    df_clean = source.loc[
+        source["date"].between(start_date, end_date)
+    ].copy()
+
+    df_clean = df_clean.sort_values("date").reset_index(drop=True)
     for column in TEMPERATURE_COLUMNS:
         missing_before = df_clean[column].isna()
         estimated = df_clean[column].interpolate(
@@ -59,12 +70,10 @@ def clean_weather(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     assert not remaining_violations.any()
 
     summary = {
+        "start_date": start_date.strftime("%Y-%m-%d"),
+        "end_date": end_date.strftime("%Y-%m-%d"),
         "original_records": len(df),
         "study_records": len(df_clean),
-        **{
-            f"{column}_imputed": int(df_clean[f"{column}_imputed"].sum())
-            for column in TEMPERATURE_COLUMNS
-        },
         "corrected_imputed_means": corrected_count,
         "precip_missing": int(df_clean["precip_mm"].isna().sum()),
         "snow_missing": int(df_clean["snow_cm"].isna().sum()),
