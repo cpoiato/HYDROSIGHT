@@ -11,6 +11,15 @@ import pandas as pd
 from hydrosight.features.feature_engineering import build_temporal_features
 
 
+KEY_COLUMNS = ["cell_id", "reference_date"]
+WINDOW_COLUMNS = [
+    "breaks_last_1m",
+    "breaks_last_3m",
+    "breaks_last_6m",
+    "breaks_last_12m",
+]
+
+
 class TemporalFeatureTests(unittest.TestCase):
     def setUp(self):
         # Intentionally unsorted, sparse observed sector-month records.
@@ -55,14 +64,22 @@ class TemporalFeatureTests(unittest.TestCase):
         self.assertIsInstance(result, pd.DataFrame)
         self.assertEqual(
             list(result.columns),
-            ["cell_id", "reference_date", "breaks_last_12m"],
+            KEY_COLUMNS + WINDOW_COLUMNS,
         )
         self.assertFalse(
             result.duplicated(["cell_id", "reference_date"]).any()
         )
         self.assertEqual(len(result), len(self.df_target))
-        self.assertFalse(result["breaks_last_12m"].isna().any())
-        self.assertTrue((result["breaks_last_12m"] >= 0).all())
+        windows = result[WINDOW_COLUMNS]
+        self.assertFalse(windows.isna().any().any())
+        self.assertTrue((windows >= 0).all().all())
+        self.assertTrue(all(pd.api.types.is_integer_dtype(windows[c]) for c in WINDOW_COLUMNS))
+        for shorter, longer in zip(WINDOW_COLUMNS, WINDOW_COLUMNS[1:]):
+            self.assertTrue((windows[shorter] <= windows[longer]).all())
+        pd.testing.assert_frame_equal(
+            result[KEY_COLUMNS].sort_values(KEY_COLUMNS).reset_index(drop=True),
+            self.df_target[KEY_COLUMNS].sort_values(KEY_COLUMNS).reset_index(drop=True),
+        )
         self.assertEqual(
             set(zip(result["cell_id"], result["reference_date"])),
             set(zip(self.df_target["cell_id"], self.df_target["reference_date"])),
@@ -110,6 +127,74 @@ class TemporalFeatureTests(unittest.TestCase):
             result.loc[("CELL_C", pd.Timestamp("2024-02-01")), "breaks_last_12m"],
             0,
         )
+
+    def test_all_windows_match_exact_observed_counts(self):
+        result = self.get_results()
+        expected = {
+            ("CELL_A", "2024-01-01"): [1, 1, 1, 3],
+            ("CELL_A", "2024-02-01"): [5, 6, 6, 6],
+            ("CELL_B", "2024-01-01"): [4, 4, 4, 4],
+            ("CELL_B", "2024-02-01"): [8, 12, 12, 12],
+            ("CELL_C", "2024-01-01"): [0, 0, 0, 0],
+            ("CELL_C", "2024-02-01"): [0, 0, 0, 0],
+        }
+        for (cell, reference), counts in expected.items():
+            with self.subTest(cell=cell, reference=reference):
+                self.assertEqual(
+                    result.loc[(cell, pd.Timestamp(reference)), WINDOW_COLUMNS].tolist(),
+                    counts,
+                )
+
+    def test_each_window_includes_its_lower_boundary_only(self):
+        # January 2024 reference: the prior 1, 3, 6 and 12 months
+        # start in December, October, July and January 2023.
+        history = pd.DataFrame(
+            [
+                ("CELL_A", "2022-12-01", 128),
+                ("CELL_A", "2023-01-01", 8),
+                ("CELL_A", "2023-06-01", 16),
+                ("CELL_A", "2023-07-01", 4),
+                ("CELL_A", "2023-09-01", 32),
+                ("CELL_A", "2023-10-01", 2),
+                ("CELL_A", "2023-11-01", 64),
+                ("CELL_A", "2023-12-01", 1),
+                ("CELL_A", "2024-01-01", 256),
+                ("CELL_A", "2024-02-01", 512),
+            ],
+            columns=["cell_id", "month", "break_count"],
+        )
+        history["month"] = pd.to_datetime(history["month"])
+        target = self.df_target.iloc[[0]].copy()
+        result = build_temporal_features(history, target)
+        self.assertEqual(result[WINDOW_COLUMNS].iloc[0].tolist(), [1, 67, 103, 127])
+
+    def test_only_requested_sector_month_keys_are_returned(self):
+        # A sparse target must not return the Cartesian product of its
+        # sector and month identifiers, or rows for excluded sectors.
+        target = self.df_target.iloc[[3, 0]].copy()
+        result = build_temporal_features(self.df_break_history.copy(), target)
+        pd.testing.assert_frame_equal(
+            result[KEY_COLUMNS].sort_values(KEY_COLUMNS).reset_index(drop=True),
+            target[KEY_COLUMNS].sort_values(KEY_COLUMNS).reset_index(drop=True),
+        )
+        self.assertEqual(len(result), 2)
+
+    def test_current_and_future_events_do_not_change_any_window(self):
+        target = self.df_target.loc[
+            self.df_target["reference_date"] == pd.Timestamp("2024-01-01")
+        ].copy()
+        baseline = build_temporal_features(self.df_break_history.copy(), target)
+        changed = self.df_break_history.copy()
+        changed.loc[changed["month"] >= pd.Timestamp("2024-01-01"), "break_count"] += 1000
+        actual = build_temporal_features(changed, target)
+        pd.testing.assert_frame_equal(actual, baseline)
+
+    def test_inputs_are_not_modified(self):
+        history = self.df_break_history.copy(deep=True)
+        target = self.df_target.copy(deep=True)
+        build_temporal_features(history, target)
+        pd.testing.assert_frame_equal(history, self.df_break_history)
+        pd.testing.assert_frame_equal(target, self.df_target)
 
     def test_target_is_not_used_as_an_input_feature(self):
         original_target = self.df_target.copy(deep=True)
