@@ -43,39 +43,51 @@ stages:
       hash: md5
       md5: 92cf9bd8bd980a686fd7b980ed361966
       size: 230958
+    - path: reports/download_manifest_20261024T153107Z.json
+      hash: md5
+      md5: e7af21a857052312c7f379ad73b8beeb
+      size: 12587
+    - path: reports/download_weather_history_20261026T180018Z.json
+      hash: md5
+      md5: bcad614df3a77c7dac9ae2f1dcfe91b0
+      size: 30113
     - path: src/hydrosight/main.py
       hash: md5
-      md5: 9b31e3d43396cae428549fe8bfa70d16
-      size: 12515
+      md5: 2da1c8cd6b8bffcb8ee3a5a53f5b2c79
+      size: 12888
     - path: src/hydrosight/preprocessing/hospitals.py
       hash: md5
-      md5: d5073732567fc03e054b700abf6be311
-      size: 3445
+      md5: ea80b961b38b4b30f32dbfe711ab35f6
+      size: 4093
     - path: src/hydrosight/preprocessing/pipes.py
       hash: md5
-      md5: 3b8ed529fb6844193a829956af536849
-      size: 4219
+      md5: 063146705152f576c9256d18bf3f5187
+      size: 4951
     - path: src/hydrosight/preprocessing/schools.py
       hash: md5
-      md5: e69cc64dcd87904fbafd97bfa187cd83
-      size: 4616
+      md5: 99efc2353c07cdd8fdd1131fdbf786a1
+      size: 5425
     - path: src/hydrosight/preprocessing/spatial_grid.py
       hash: md5
       md5: 90b62e09e9fa7400e5ca1dcecb62e92f
       size: 8227
     - path: src/hydrosight/preprocessing/water_breaks.py
       hash: md5
-      md5: d0d44c24e792fe3c9d68b121dbc88194
-      size: 3307
+      md5: ba6764ddbe4c31982f57626e1375f13f
+      size: 3494
     - path: src/hydrosight/preprocessing/weather.py
       hash: md5
-      md5: 92d63b00b8b5e14097f9e4616ea46895
-      size: 3973
+      md5: 0d49822690f3d4d66a34b13ed0f7788f
+      size: 6009
+    - path: src/hydrosight/source_snapshots.py
+      hash: md5
+      md5: 80d0a1d9faa5e82ece2e4923ea51400d
+      size: 5693
     outs:
     - path: data/pipeline/preprocessed
       hash: md5
-      md5: db622d66943e42ba4b991490336468e5.dir
-      size: 30103223
+      md5: 880602fd7107def6cf75b48686cc8ab5.dir
+      size: 30820405
       nfiles: 5
   break_history:
     cmd: PYTHONPATH=src python -m hydrosight.main break-history --water-breaks 
@@ -98,8 +110,8 @@ stages:
       size: 216
     - path: src/hydrosight/main.py
       hash: md5
-      md5: 9b31e3d43396cae428549fe8bfa70d16
-      size: 12515
+      md5: 2da1c8cd6b8bffcb8ee3a5a53f5b2c79
+      size: 12888
     - path: src/hydrosight/preprocessing/break_history.py
       hash: md5
       md5: 613f9fa8135e5e5b9930ce30482086da
@@ -126,8 +138,8 @@ stages:
       nfiles: 2
     - path: data/pipeline/preprocessed/pipes.jsonl
       hash: md5
-      md5: 0c079136a773c32730d1983a663f95ec
-      size: 24282274
+      md5: ee04516cb71dff33fb99cfed07fcdfe3
+      size: 24282514
     - path: data/pipeline/preprocessed/water_breaks.jsonl
       hash: md5
       md5: 75565449c2f953925588bd270b572153
@@ -142,8 +154,8 @@ stages:
       size: 216
     - path: src/hydrosight/main.py
       hash: md5
-      md5: 9b31e3d43396cae428549fe8bfa70d16
-      size: 12515
+      md5: 2da1c8cd6b8bffcb8ee3a5a53f5b2c79
+      size: 12888
     - path: src/hydrosight/preprocessing/spatial_relationships.py
       hash: md5
       md5: d1dd11d5beb91835b499a56ebb71aa0e
@@ -151,6 +163,6 @@ stages:
     outs:
     - path: data/pipeline/spatial_relationships
       hash: md5
-      md5: 02ff0c97e983b44457b1e22e01c98e71.dir
-      size: 701721
+      md5: 96cc9c0a2ddb36f40980a628a76a5cbe.dir
+      size: 701742
       nfiles: 1
