@@ -6,6 +6,16 @@ Cloudflare R2 is the sole DVC remote. Git tracks source code, EDA notebooks, tes
 
 The current pipeline uses fixed official source snapshots from October 2026 and a versioned 500 m spatial grid. It reproduces three stages: `preprocess` (five JSONL datasets), `break_history` (CSV and quality JSON), and `spatial_relationships` (sector summary JSONL). Feature engineering does not yet persist a final dataset and is not a DVC stage. Model training, acquisition of new observations, drift monitoring and retraining are not implemented by this workflow.
 
+## Acquisition and source approval
+
+The default `python download_calgary_data.py` (also `--all`) refreshes the five sources, including weather from 2010 through the acquisition year. Use `--history-only` for the separate 1960–2009 historical station. Run from a clean, materialized `data/raw.dvc` state. New real source files and dated reports are candidates; a failed/partial acquisition preserves successful files and its dated report but never replaces the latest successful full-acquisition report. Review or archive unversioned partial files before starting another acquisition. `--version-dvc` records a successful acquisition locally; it never publishes or selects it.
+
+Approval is a reviewed change to the existing `preprocess` stage of `dvc.yaml`: update the six selected source arguments and corresponding file dependencies as needed, and include the matching immutable dated acquisition reports as dependencies. Keep reports for any unchanged source. Verify that the corresponding files exist in the materialized raw snapshot and pass the recorded hashes; version raw data and publish with authorized R2 credentials before approving the Git metadata. Do not select by file modification time or by `latest_download_manifest.json`. The latter is informational only. New combined weather files have SHA-256 and size in their reports; the two original combined files lack acquisition hashes and are verified against existing DVC lock MD5 and size instead.
+
+`hydrosight.source_snapshots.approved_sources(root)` exposes this same selection to notebooks and returns the exact source path, immutable report path and acquisition timestamp. `verify_files=True` checks local bytes against recorded hashes. DVC preprocessing verifies the selected sources before producing operational outputs. The target cutoff reads the selected water-break acquisition report and rejects a selection absent from the preprocessing lock; this does not certify historical coverage or prove the current pipeline outputs are up to date. Reproduce and validate the complete pipeline before training.
+
+Review source licence notices and acquisition coverage before each approval. Do not publish unapproved data as an operational model input. No historical file, current grid, source endpoint or existing selected snapshot is changed by this policy.
+
 ## One-time R2 configuration
 
 1. In Cloudflare R2 Object Storage, use the private bucket `hydrosight`. Create bucket-scoped S3 credentials: one read-only pair and one read/write pair for authorized publication. Do not expose or commit credentials.
@@ -42,7 +52,7 @@ From the repository root, use Python 3.13:
 ```bash
 python3.13 -m venv .venv
 source .venv/bin/activate
-python -m pip install "dvc[s3]" pytest numpy pandas geopandas shapely nbformat "pyOpenSSL==25.3.0"
+python -m pip install "dvc[s3]" pytest numpy pandas geopandas shapely nbformat PyYAML "pyOpenSSL==25.3.0"
 python -m pip check
 ```
 

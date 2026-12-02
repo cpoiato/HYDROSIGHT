@@ -4,6 +4,7 @@
 Put this file in repository root and press Run in PyCharm.
 Existing raw files are preserved; new successful downloads receive UTC snapshot names.
 """
+import argparse
 import csv
 import hashlib
 import io
@@ -14,7 +15,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -23,13 +24,14 @@ REPORTS = ROOT / "reports"
 STATION_ID = 50430  # Current weather station; preserved for original downloads
 HISTORICAL_STATION_ID = 2205  # Calgary Intl Airport historical station
 FIRST_YEAR = 2010
-LAST_YEAR = 2026
 HISTORY_FIRST_YEAR = 1960
 HISTORY_LAST_YEAR = 2009
 SOCRATA = "https://data.calgary.ca/resource"
 ARCGIS = "https://services1.arcgis.com/AVP60cs0Q9PEA8rH/ArcGIS/rest/services"
 ECCC = "https://climate.weather.gc.ca/climate_data/bulk_data_e.html"
 PAGE_SIZE = 1000
+CITY_LICENCE = "https://data.calgary.ca/stories/s/u45n-7awa/"
+ECCC_LICENCE = "https://climate.weather.gc.ca/prods_servs/attachment1_f.html"
 
 
 def log(message):
@@ -84,7 +86,10 @@ def sha256(path):
 
 def make_entry(path, count, source, **extra):
     return {"status": "OK", "filename": str(path.relative_to(ROOT)), "records": count,
-            "sha256": sha256(path), "bytes": path.stat().st_size, "source": source, **extra}
+            "sha256": sha256(path), "bytes": path.stat().st_size, "source": source,
+            "licence": ECCC_LICENCE if source == ECCC else CITY_LICENCE,
+            "publisher": "Environment and Climate Change Canada" if source == ECCC else "City of Calgary",
+            **extra}
 
 
 def download_socrata(dataset_id, subfolder, basename, snapshot):
@@ -93,6 +98,8 @@ def download_socrata(dataset_id, subfolder, basename, snapshot):
     endpoint = f"{SOCRATA}/{dataset_id}.json"
     count_result = fetch_json(endpoint, {"$select": "count(*)"})
     total = int(count_result[0]["count"])
+    if total <= 0:
+        raise ValueError("No records returned by Socrata")
     path = directory / f"{basename}_{snapshot}.jsonl"
     if path.exists():
         raise FileExistsError(f"Snapshot already exists: {path}")
@@ -125,8 +132,8 @@ def download_arcgis(service, subfolder, basename, snapshot):
     info = fetch_json(layer, {"f": "json"})
     oid = info.get("objectIdField") or "OBJECTID"
     count = fetch_json(layer + "/query", {"where": "1=1", "returnCountOnly": "true", "f": "json"})["count"]
-    if not isinstance(count, int):
-        raise ValueError("ArcGIS count missing")
+    if not isinstance(count, int) or count <= 0:
+        raise ValueError("ArcGIS count missing or empty")
     limit = min(int(info.get("maxRecordCount") or 1000), 1000)
     features = []
     log(f"{basename}: expecting {count} records")
@@ -147,8 +154,10 @@ def download_arcgis(service, subfolder, basename, snapshot):
                   not isinstance(x["geometry"].get("coordinates"),list) or len(x["geometry"]["coordinates"]) < 2
                   for x in features)
     path = RAW / subfolder / f"{basename}_{snapshot}.geojson"
+    if path.exists():
+        raise FileExistsError(f"Snapshot already exists: {path}")
     save_json(path, {"type": "FeatureCollection", "features": features})
-    return make_entry(path, count, layer, invalid_geometries=invalid,
+    return make_entry(path, count, layer, snapshot_utc=snapshot, invalid_geometries=invalid,
                       note="Current facility locations only, excluded from historical ML features")
 
 
@@ -184,7 +193,36 @@ def field(row, names):
     return None
 
 
-def download_weather(snapshot, first_year=FIRST_YEAR, last_year=LAST_YEAR, station_id=STATION_ID):
+def validate_weather_calendar(rows, year, acquired_on):
+    """Reject duplicate/missing calendar records without inventing measurements."""
+    dates = [date.fromisoformat(row["date"]) for row in rows]
+    if len(dates) != len(set(dates)):
+        raise ValueError("Duplicate weather dates")
+    measured = [
+        day for day, row in zip(dates, rows)
+        if any(row[key] is not None for key in (
+            "temp_mean_c", "temp_min_c", "temp_max_c", "precip_mm", "snow_cm"
+        ))
+    ]
+    if not measured:
+        raise ValueError("No measured weather observations")
+    if max(measured) > acquired_on:
+        raise ValueError("Weather measurements occur after acquisition")
+    first = date(year, 1, 1)
+    # Future blank calendar rows are allowed in the acquisition year.
+    last = date(year, 12, 31) if year < acquired_on.year else max(measured)
+    expected = {first + timedelta(days=i) for i in range((last - first).days + 1)}
+    if not expected.issubset(dates):
+        raise ValueError("Missing weather calendar dates")
+    return max(measured).isoformat()
+
+
+def download_weather(snapshot, first_year=FIRST_YEAR, last_year=None, station_id=STATION_ID):
+    acquired_on = datetime.strptime(snapshot, "%Y%m%dT%H%M%SZ").date()
+    if last_year is None:
+        last_year = acquired_on.year
+    if not first_year <= last_year <= acquired_on.year:
+        raise ValueError("Invalid acquisition year range")
     directory = RAW / "weather"
     directory.mkdir(parents=True, exist_ok=True)
     yearly, failures, coverage, data = [], {}, {}, []
@@ -217,6 +255,7 @@ def download_weather(snapshot, first_year=FIRST_YEAR, last_year=LAST_YEAR, stati
                 raise ValueError("No observations for expected year")
             if not any(any(r[k] is not None for k in ("temp_mean_c", "temp_min_c", "temp_max_c")) for r in selected):
                 raise ValueError("No measured temperature values for expected year")
+            last_measured_date = validate_weather_calendar(selected, year, acquired_on)
             if path.exists():
                 raise FileExistsError(f"Snapshot already exists: {path}")
             temp = path.with_name(path.name + ".part")
@@ -227,6 +266,7 @@ def download_weather(snapshot, first_year=FIRST_YEAR, last_year=LAST_YEAR, stati
                 temp.unlink(missing_ok=True)
             yearly.append(make_entry(path, len(selected), ECCC, station_id=station_id, year=year))
             coverage[str(year)] = {"days": len(set(r["date"] for r in selected)),
+                                   "last_measured_date": last_measured_date,
                                    "min_temp_days": sum(r["temp_min_c"] is not None for r in selected),
                                    "max_temp_days": sum(r["temp_max_c"] is not None for r in selected),
                                    "precip_days": sum(r["precip_mm"] is not None for r in selected),
@@ -254,6 +294,10 @@ def download_weather(snapshot, first_year=FIRST_YEAR, last_year=LAST_YEAR, stati
     return {"status": "OK" if not failures else "PARTIAL", "source": ECCC,
             "station_id": station_id, "records": len(data), "annual_files": yearly,
             "combined_file": str(combined.relative_to(ROOT)) if combined else None,
+            "combined_sha256": sha256(combined) if combined else None,
+            "combined_bytes": combined.stat().st_size if combined else None,
+            "snapshot_utc": snapshot,
+            "licence": ECCC_LICENCE, "publisher": "Environment and Climate Change Canada",
             "annual_coverage": coverage, "failed_years": failures,
             "note": "Observed climate from the forecast horizon must NEVER be used as predictor"}
 
@@ -289,11 +333,16 @@ def version_raw_data():
 
 
 def main():
-    version_dvc = "--version-dvc" in sys.argv[1:]
-    if version_dvc:
-        require_clean_dvc_raw()
+    parser = argparse.ArgumentParser(description="Acquire real Calgary source snapshots.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--all", action="store_true", help="Refresh the five sources (default).")
+    mode.add_argument("--history-only", action="store_true", help="Acquire ECCC 1960–2009 only.")
+    parser.add_argument("--version-dvc", action="store_true", help="Version successful acquisitions locally.")
+    args = parser.parse_args()
+    version_dvc = args.version_dvc
+    require_clean_dvc_raw()
 
-    historical_only = "--all" not in sys.argv[1:]
+    historical_only = args.history_only
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     for folder in ("water_breaks", "pipes", "weather", "hospitals", "schools"):
         (RAW / folder).mkdir(parents=True, exist_ok=True)
@@ -321,13 +370,21 @@ def main():
             manifest["errors"][name] = f"{type(exc).__name__}: {exc}"
             log(f"FAILED: {name}: {exc}")
     report_path = REPORTS / f"download_{'weather_history_' if historical_only else 'manifest_'}{stamp}.json"
+    successful = (
+        not manifest["errors"]
+        and len(manifest["sources"]) == len(tasks)
+        and all(entry.get("status") == "OK" for entry in manifest["sources"].values())
+    )
+    manifest["status"] = "OK" if successful else "PARTIAL"
+    if report_path.exists():
+        raise FileExistsError(f"Manifest already exists: {report_path}")
     save_json(report_path, manifest)
-    if not historical_only:
+    if successful and not historical_only:
         latest = REPORTS / "latest_download_manifest.json"
         save_json(latest, manifest)
     log(f"Manifest: {report_path}")
     log(f"Sources completed: {len(manifest['sources'])}/{len(tasks)}; failed: {len(manifest['errors'])}")
-    if manifest["errors"] or any(entry.get("status") != "OK" for entry in manifest["sources"].values()):
+    if not successful:
         log("Some sources failed or historical weather coverage is partial. Read the manifest; valid downloads are preserved.")
         sys.exit(1)
     if version_dvc:

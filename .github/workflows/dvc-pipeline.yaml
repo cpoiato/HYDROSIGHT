@@ -24,6 +24,9 @@ on:
       - data/**/*.dvc
       - data/processed/spatial_grid_manifest.json
       - src/hydrosight/main.py
+      - src/hydrosight/source_snapshots.py
+      - reports/download_manifest_*.json
+      - reports/download_weather_history_*.json
       - src/hydrosight/preprocessing/**
 
 concurrency:
@@ -54,7 +57,7 @@ jobs:
 
       - name: Install pipeline dependencies
         run: |
-          python -m pip install "dvc[s3]" pytest numpy pandas geopandas shapely "pyOpenSSL==25.3.0"
+          python -m pip install "dvc[s3]" pytest numpy pandas geopandas shapely PyYAML "pyOpenSSL==25.3.0"
           python -m pip check
           python -c "from OpenSSL import crypto; print('OpenSSL import OK')"
 
@@ -179,7 +182,7 @@ jobs:
 
       - name: Install pipeline dependencies
         run: |
-          python -m pip install "dvc[s3]" pytest numpy pandas geopandas shapely "pyOpenSSL==25.3.0"
+          python -m pip install "dvc[s3]" pytest numpy pandas geopandas shapely PyYAML "pyOpenSSL==25.3.0"
           python -m pip check
           python -c "from OpenSSL import crypto; print('OpenSSL import OK')"
 

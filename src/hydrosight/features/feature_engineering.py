@@ -304,23 +304,11 @@ def calculate_last_available_month(
 ) -> pd.Period:
     """Calculate a conservative provisional observation cutoff."""
 
-    manifest_path = (
-        PROJECT_ROOT
-        / "reports"
-        / "latest_download_manifest.json"
-    )
+    from hydrosight.source_snapshots import locked_water_break_snapshot
 
-    with manifest_path.open(encoding="utf-8") as file:
-        manifest = json.load(file)
-
-    source = manifest["sources"]["water_breaks"]
-
-    if source["status"] != "OK":
-        raise ValueError("Water break acquisition was not successful.")
-
-    # Identify the month of the source snapshot
+    source = locked_water_break_snapshot(PROJECT_ROOT)
     snapshot_date = pd.to_datetime(
-        source["snapshot_utc"],
+        source.snapshot_utc,
         format="%Y%m%dT%H%M%SZ",
         utc=True,
     )

@@ -14,6 +14,9 @@ stages:
 
     deps:
       - src/hydrosight/main.py
+      - src/hydrosight/source_snapshots.py
+      - reports/download_manifest_20261024T153107Z.json
+      - reports/download_weather_history_20261026T180018Z.json
       - src/hydrosight/preprocessing/water_breaks.py
       - src/hydrosight/preprocessing/pipes.py
       - src/hydrosight/preprocessing/weather.py
