@@ -110,13 +110,7 @@ class WeatherPolicyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "single station"):
             clean_weather(self.df)
 
-    def test_notebook_and_python_operational_cells_are_equivalent(self):
-        self.df["date"] = pd.date_range("2024-01-27", periods=9)
-        self.df.loc[2:4, "temp_mean_c"] = [10.0, float("nan"), 10.0]
-        self.df.loc[3, "temp_max_c"] = 7.0
-        self.df.loc[3:4, "temp_min_c"] = float("nan")
-        self.df.loc[4, "precip_mm"] = float("nan")
-        self.df.loc[8, ["temp_mean_c", "temp_min_c", "temp_max_c", "precip_mm", "snow_cm"]] = float("nan")
+    def run_notebook_operational_cells(self, source):
         notebook = Path(__file__).resolve().parents[1] / "src/hydrosight/eda/notebooks/03_eda_weather.ipynb"
         data = json.loads(notebook.read_text(encoding="utf-8"))
         markers = [
@@ -125,7 +119,7 @@ class WeatherPolicyTests(unittest.TestCase):
             "# Enforce temperature consistency for imputed mean values only",
             "# Validate temperature values and temporal availability",
         ]
-        namespace = {"df": self.df.copy(), "pd": pd, "display": lambda *args: None}
+        namespace = {"df": source.copy(), "pd": pd, "display": lambda *args: None}
         with contextlib.redirect_stdout(io.StringIO()):
             for marker in markers:
                 matching = [
@@ -133,10 +127,48 @@ class WeatherPolicyTests(unittest.TestCase):
                     if cell["cell_type"] == "code"
                     and "".join(cell["source"]).startswith(marker)
                 ]
-                self.assertEqual(len(matching), 1)
+                self.assertEqual(len(matching), 1, marker)
                 exec(compile(matching[0], str(notebook), "exec"), namespace)
+        return namespace["df_clean"]
+
+    def test_notebook_and_python_operational_cells_are_equivalent(self):
+        self.df["date"] = pd.date_range("2024-01-27", periods=9)
+        self.df.loc[2:4, "temp_mean_c"] = [10.0, float("nan"), 10.0]
+        self.df.loc[3, "temp_max_c"] = 7.0
+        self.df.loc[3:4, "temp_min_c"] = float("nan")
+        self.df.loc[4, "precip_mm"] = float("nan")
+        self.df.loc[8, ["temp_mean_c", "temp_min_c", "temp_max_c", "precip_mm", "snow_cm"]] = float("nan")
         cleaned, _ = clean_weather(self.df)
-        pd.testing.assert_frame_equal(namespace["df_clean"], cleaned)
+        pd.testing.assert_frame_equal(
+            self.run_notebook_operational_cells(self.df), cleaned
+        )
+
+    def test_notebook_and_python_agree_on_calendar_gaps(self):
+        self.df = self.df.drop(index=3).reset_index(drop=True)
+        self.df.loc[2, "temp_mean_c"] = float("nan")
+        self.df["date"] += pd.Timedelta(hours=12)
+        cleaned, _ = clean_weather(self.df)
+        notebook_cleaned = self.run_notebook_operational_cells(self.df)
+        pd.testing.assert_frame_equal(notebook_cleaned, cleaned)
+        self.assertTrue(pd.isna(notebook_cleaned.loc[2, "temp_mean_c"]))
+
+    def test_notebook_and_python_reject_the_same_invalid_inputs(self):
+        duplicates = self.df.copy()
+        duplicates.loc[1, "date"] = duplicates.loc[0, "date"]
+        stations = self.df.assign(station_id="station_a")
+        stations.loc[4, "station_id"] = "station_b"
+        empty = self.df.copy()
+        empty.loc[:, ["temp_mean_c", "temp_min_c", "temp_max_c", "precip_mm", "snow_cm"]] = float("nan")
+        for source, message in [
+            (duplicates, "Duplicate weather dates"),
+            (stations, "single station"),
+            (empty, "No valid weather"),
+        ]:
+            with self.subTest(message=message):
+                with self.assertRaisesRegex(ValueError, message):
+                    clean_weather(source)
+                with self.assertRaisesRegex(ValueError, message):
+                    self.run_notebook_operational_cells(source)
 
 
 if __name__ == "__main__":
