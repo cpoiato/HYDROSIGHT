@@ -180,3 +180,6 @@ cython_debug/
 .cursorignore
 .cursorindexingignore
 src/hydrosight/eda/.DS_Store
+
+# Exploratory notebook exports are not operational datasets.
+/reports/eda/exports/
