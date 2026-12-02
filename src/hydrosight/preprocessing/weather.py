@@ -1,4 +1,3 @@
-
 """Daily weather preprocessing, following 03_eda_weather.ipynb."""
 
 from __future__ import annotations
@@ -15,57 +14,116 @@ OUTPUT_DIR = PROJECT_ROOT / "data" / "processed" / "weather"
 TEMPERATURE_COLUMNS = ["temp_mean_c", "temp_min_c", "temp_max_c"]
 WEATHER_COLUMNS = TEMPERATURE_COLUMNS + ["precip_mm", "snow_cm"]
 
+
 def clean_weather(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     """Apply approved weather interpolation and consistency corrections."""
-
     source = df.copy()
-    source["date"] = pd.to_datetime(source["date"], errors="coerce")
+    source["date"] = pd.to_datetime(source["date"], errors="coerce").dt.normalize()
 
     start_date = pd.Timestamp("2015-12-01")
-
     end_date = source.loc[
-        source[WEATHER_COLUMNS].notna().any(axis=1),
-        "date"
+        source[WEATHER_COLUMNS].notna().any(axis=1), "date"
     ].max()
 
-    df_clean = source.loc[
-        source["date"].between(start_date, end_date)
+    if pd.isna(end_date) or end_date < start_date:
+        raise ValueError("No valid weather measurements in the operational period.")
+
+    df_clean = source
+
+    df_clean = df_clean.loc[
+        df_clean["date"].between(start_date, end_date)
     ].copy()
 
     df_clean = df_clean.sort_values("date").reset_index(drop=True)
+
+    # Validate the input before applying interpolation
+    if not df_clean["date"].is_unique:
+        raise ValueError("Duplicate weather dates.")
+    if "station_id" in df_clean and df_clean["station_id"].nunique(dropna=False) > 1:
+        raise ValueError("Weather preprocessing expects a single station.")
+
     for column in TEMPERATURE_COLUMNS:
         missing_before = df_clean[column].isna()
-        estimated = df_clean[column].interpolate(
-            method="linear", limit=3, limit_area="inside"
+
+        # Identify the next real observation date
+        next_observation_date = (
+            df_clean["date"]
+            .where(~missing_before)
+            .bfill()
         )
+
+        previous_observation_date = (
+            df_clean["date"]
+            .where(~missing_before)
+            .ffill()
+        )
+
+        estimated = df_clean[column].interpolate(
+            method="linear",
+            limit=3,
+            limit_area="inside"
+        )
+
+        # Keep gaps longer than three consecutive days unchanged
         gap_groups = missing_before.ne(missing_before.shift()).cumsum()
         gap_lengths = missing_before.groupby(gap_groups).transform("sum")
-        eligible = missing_before & gap_lengths.le(3)
+        # Do not interpolate across absent calendar records
+        observation_span = (
+            next_observation_date - previous_observation_date
+        ).dt.days
+
+        eligible = (
+            missing_before
+            & gap_lengths.le(3)
+            & observation_span.eq(gap_lengths + 1)
+        )
+
         df_clean.loc[eligible, column] = estimated.loc[eligible]
+
         df_clean[f"{column}_imputed"] = (
             eligible & df_clean[column].notna()
         ).astype(int)
+
+        # Track the temporal availability of each temperature
+        df_clean[f"{column}_available_date"] = (
+            next_observation_date.where(df_clean[column].notna())
+        )
 
     assert df_clean["date"].is_unique
     assert df_clean["date"].is_monotonic_increasing
 
     invalid_mean = (
-        df_clean["temp_mean_c_imputed"].eq(1)
+        (df_clean["temp_mean_c_imputed"] == 1)
         & (
-            df_clean["temp_mean_c"].lt(df_clean["temp_min_c"])
-            | df_clean["temp_mean_c"].gt(df_clean["temp_max_c"])
+            (df_clean["temp_mean_c"] < df_clean["temp_min_c"])
+            | (df_clean["temp_mean_c"] > df_clean["temp_max_c"])
         )
     )
+
     corrected_count = int(invalid_mean.sum())
+
     df_clean.loc[invalid_mean, "temp_mean_c"] = (
         df_clean.loc[invalid_mean, "temp_mean_c"].clip(
             lower=df_clean.loc[invalid_mean, "temp_min_c"],
-            upper=df_clean.loc[invalid_mean, "temp_max_c"],
+            upper=df_clean.loc[invalid_mean, "temp_max_c"]
         )
     )
+
+    # Update temporal availability for corrected mean temperatures
+    availability_columns = [
+        "temp_mean_c_available_date",
+        "temp_min_c_available_date",
+        "temp_max_c_available_date"
+    ]
+
+    df_clean.loc[invalid_mean, "temp_mean_c_available_date"] = (
+        df_clean.loc[invalid_mean, availability_columns]
+        .max(axis=1)
+    )
+
     remaining_violations = (
-        df_clean["temp_min_c"].gt(df_clean["temp_mean_c"])
-        | df_clean["temp_mean_c"].gt(df_clean["temp_max_c"])
+        (df_clean["temp_min_c"] > df_clean["temp_mean_c"])
+        | (df_clean["temp_mean_c"] > df_clean["temp_max_c"])
     )
     assert not remaining_violations.any()
 
@@ -74,6 +132,10 @@ def clean_weather(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         "end_date": end_date.strftime("%Y-%m-%d"),
         "original_records": len(df),
         "study_records": len(df_clean),
+        **{
+            f"{column}_imputed": int(df_clean[f"{column}_imputed"].sum())
+            for column in TEMPERATURE_COLUMNS
+        },
         "corrected_imputed_means": corrected_count,
         "precip_missing": int(df_clean["precip_mm"].isna().sum()),
         "snow_missing": int(df_clean["snow_cm"].isna().sum()),
