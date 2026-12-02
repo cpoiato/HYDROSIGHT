@@ -1,0 +1,10 @@
+# Common notebook dependencies; resolved versions are reported at startup.
+dvc[s3]
+PyYAML
+numpy
+pandas
+geopandas
+shapely
+matplotlib
+scikit-learn
+contextily

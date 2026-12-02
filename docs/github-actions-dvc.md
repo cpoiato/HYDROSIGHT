@@ -16,6 +16,14 @@ Approval is a reviewed change to the existing `preprocess` stage of `dvc.yaml`: 
 
 Review source licence notices and acquisition coverage before each approval. Do not publish unapproved data as an operational model input. No historical file, current grid, source endpoint or existing selected snapshot is changed by this policy.
 
+## EDA notebook execution
+
+Open the notebook from the current main commit in Google Colab and use a fresh runtime. Grant access to the existing GitHub and R2 read-only secrets. Every notebook uses the same authenticated checkout bootstrap and `requirements-eda.txt`, then calls `prepare_notebook` to pull the recorded inputs and verify approved source files. The Git commit, source reports and installed dependency versions are printed. Restart the runtime if package installation requires it. The common dependency declaration is not yet a fully pinned cross-platform lock.
+
+Notebook exports are timestamped JSONL evidence under `reports/eda/exports/<dataset>/`; they are not operational DVC outputs and are ignored by Git. Raw geographic sources and the boundary/grid keep their GeoJSON format. Notebook 02 consumes locked cleaned breaks for its complementary proximity check. Notebook 06 consumes locked pipeline inputs and the active grid, retains the exploratory reconstruction, and compares results with canonical outputs. Equality checks must pass before accepting an export. If a locked output is missing or no longer corresponds to the selected source, use the authorized reproduction procedure; notebooks never reproduce or publish operational outputs.
+
+Historical EDA conclusions describe their original snapshots. Rerun with approved data to regenerate execution evidence; the full real-data validation belongs to the reproduction phase.
+
 ## One-time R2 configuration
 
 1. In Cloudflare R2 Object Storage, use the private bucket `hydrosight`. Create bucket-scoped S3 credentials: one read-only pair and one read/write pair for authorized publication. Do not expose or commit credentials.
