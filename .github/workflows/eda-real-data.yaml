@@ -1,0 +1,36 @@
+name: HYDROSIGHT Real-data EDA Validation
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/eda-real-data.yaml
+      - scripts/verify_eda_parity.py
+
+permissions:
+  contents: read
+
+jobs:
+  parity:
+    name: Verify six notebooks and the spatial baseline
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.HYDROSIGHT_R2_READ_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY }}
+      PYTHONPATH: src
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Install shared EDA dependencies
+        run: |
+          python -m pip install -r requirements-eda.txt "pyOpenSSL==25.3.0"
+          python -m pip check
+          python -m pip freeze
+      - name: Retrieve only the reviewed DVC data
+        run: dvc pull -r r2
+      - name: Execute all EDA analyses and compare locked outputs
+        run: python scripts/verify_eda_parity.py

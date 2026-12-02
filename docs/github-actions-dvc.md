@@ -96,3 +96,7 @@ For an intentional, reviewed publication, use write credentials, execute `dvc pu
 - [GitHub Actions repository settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository)
 - [Pipeline configuration](../dvc.yaml)
 - [Verification script](../scripts/verify_dvc_pipeline.sh)
+
+## Real-data EDA equivalence validation
+
+Run **HYDROSIGHT Real-data EDA Validation** on the reviewed main commit after DVC validation. It uses read-only R2 credentials and a strict pull; it never reproduces, publishes, or changes the operational lock. The script executes the scientific code cells from all six notebooks in isolated namespaces, replacing only the Colab-specific startup with the already validated checkout and source selection, and omitting browser downloads and external basemap tiles. Exploratory JSONL exports are compared to the locked operational outputs. The baseline sector set is independently checked against sectors with positive mapped pipe length, and the existing historical baseline is printed. The run reports all failures rather than stopping at the first notebook. This is headless scientific execution, not a test of the Colab authentication or browser interface.
