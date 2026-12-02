@@ -15,6 +15,7 @@ from shapely.geometry import mapping, shape
 from hydrosight.preprocessing.spatial_grid import (
     BOUNDARY_PATH,
     load_saved_boundary,
+    validate_boundary,
 )
 
 
@@ -26,6 +27,7 @@ def clean_schools(
     df: pd.DataFrame, boundary: gpd.GeoDataFrame
 ) -> tuple[gpd.GeoDataFrame, dict]:
     """Consolidate only repeated name, address and coordinate combinations."""
+    validate_boundary(boundary)
     schools = gpd.GeoDataFrame(
         df.copy(),
         geometry=df["features"].apply(
@@ -40,20 +42,24 @@ def clean_schools(
     schools.loc[schools.geometry.covered_by(city), "boundary_status"] = "inside"
 
     properties = []
-    for index, feature in schools["features"].items():
-        if isinstance(feature, dict):
-            data = feature.get("properties", {}).copy()
-            data["feature_id"] = feature.get("id")
-            data["geometry_type"] = feature.get("geometry", {}).get("type")
-            data["coordinates"] = str(
-                feature.get("geometry", {}).get("coordinates")
-            )
-            properties.append((index, data))
+    for index, value in schools["features"].items():
+        feature = json.loads(value) if isinstance(value, str) else value
+        data = (feature.get("properties") or {}).copy()
+        data.setdefault("NAME", None)
+        data.setdefault("ADDRESS", None)
+        data.setdefault("CITY", None)
+        data["feature_id"] = feature.get("id")
+        data["geometry_type"] = feature.get("geometry", {}).get("type")
+        data["coordinates"] = str(feature.get("geometry", {}).get("coordinates"))
+        properties.append((index, data))
 
     df_features = pd.DataFrame(
         [data for _, data in properties],
         index=[index for index, _ in properties],
-    )
+    ).reindex(columns=list(dict.fromkeys(
+        [key for _, data in properties for key in data]
+        + ["feature_id", "NAME", "ADDRESS", "CITY", "geometry_type", "coordinates"]
+    )))
     duplicate_mask = df_features.duplicated(
         subset=["NAME", "ADDRESS", "coordinates"], keep="first"
     )
@@ -64,6 +70,15 @@ def clean_schools(
         "duplicate_feature_ids": int(
             df_features.duplicated(subset=["feature_id"]).sum()
         ),
+        "records_with_duplicate_feature_ids": int(
+            df_features.duplicated(subset=["feature_id"], keep=False).sum()
+        ),
+        "records_with_duplicate_name_address": int(
+            df_features.duplicated(subset=["NAME", "ADDRESS"], keep=False).sum()
+        ),
+        "inside_calgary": int(schools["boundary_status"].eq("inside").sum()),
+        "outside_calgary": int(schools["boundary_status"].eq("outside").sum()),
+        "partially_inside_calgary": int(schools["boundary_status"].eq("partially_inside").sum()),
         "duplicate_locations_removed": int(duplicate_mask.sum()),
         "clean_records": len(df_clean),
     }
@@ -91,8 +106,7 @@ def process_schools(
     df_clean, summary = clean_schools(pd.read_json(source), boundary)
     output_dir.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    # The EDA uses this extension for newline-delimited JSON records.
-    output = output_dir / f"schools_clean_{timestamp}.geojson"
+    output = output_dir / f"schools_clean_{timestamp}.jsonl"
     with output.open("w", encoding="utf-8") as stream:
         for _, row in df_clean.iterrows():
             record = {}

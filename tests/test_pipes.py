@@ -39,7 +39,7 @@ class PipesPolicyTests(unittest.TestCase):
             self.pipe("e", -114.15, -114.12, year=2029, status="PLANNED"),
             self.pipe("f", -114.15, -114.12, status="INACTIVE"),
         ])
-        cleaned, summary = clean_pipes(df, self.boundary)
+        cleaned, summary = clean_pipes(df, self.boundary, snapshot_year=2026)
         self.assertEqual(set(cleaned.globalid), {"a", "b", "f"})
         self.assertEqual(summary["outside_pipes_removed"], 1)
         self.assertEqual(summary["partially_inside_pipes_retained"], 1)
@@ -51,8 +51,20 @@ class PipesPolicyTests(unittest.TestCase):
     def test_no_automatic_deduplication(self):
         first = self.pipe("same", -114.15, -114.12)
         df = pd.DataFrame([first, dict(first)])
-        cleaned, _ = clean_pipes(df, self.boundary)
+        cleaned, _ = clean_pipes(df, self.boundary, snapshot_year=2026)
         self.assertEqual(len(cleaned), 2)
+
+
+    def test_planned_year_depends_on_snapshot_not_execution_date(self):
+        df = pd.DataFrame([
+            self.pipe("planned", -114.15, -114.12, year=2029, status="PLANNED"),
+            self.pipe("active", -114.15, -114.12, year=2033, status="ACTIVE"),
+        ])
+        early, _ = clean_pipes(df, self.boundary, snapshot_year=2026)
+        later, summary = clean_pipes(df, self.boundary, snapshot_year=2029)
+        self.assertEqual(early.globalid.tolist(), ["active"])
+        self.assertEqual(later.globalid.tolist(), ["planned", "active"])
+        self.assertEqual(summary["snapshot_year"], 2029)
 
 
 if __name__ == "__main__":

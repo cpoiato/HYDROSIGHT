@@ -24,6 +24,12 @@ Notebook exports are timestamped JSONL evidence under `reports/eda/exports/<data
 
 Historical EDA conclusions describe their original snapshots. Rerun with approved data to regenerate execution evidence; the full real-data validation belongs to the reproduction phase.
 
+## Preprocessing parity and data contracts
+
+The water-break completeness rule refers to the five fields used in the original EDA (date, break type, status, longitude and latitude); additional optional source attributes are not grounds for removal. Pipe filtering uses the year of the approved dated pipe source, not the execution year. A standalone pipe preprocessing run requires a source filename ending in its UTC snapshot timestamp. The boundary validator is shared by all three geographic cleaners. Hospital diagnostics count excess identifiers, names and locations without removing any records. School diagnostics distinguish all records in duplicate groups from excess records, and the existing exact name/address/coordinate consolidation is retained. Both dictionary and JSON-string feature representations are inspected without replacing original features. Hospital and school operational exports use JSONL; raw sources, the municipal boundary and the spatial grid remain GeoJSON.
+
+Automated tests execute the relevant operational cells independently on test-only inputs and compare their results to the Python modules. Actual source data and DVC outputs are validated in the full reproduction phase. The current weather interpolation, grid, break history and model horizon are unchanged.
+
 ## One-time R2 configuration
 
 1. In Cloudflare R2 Object Storage, use the private bucket `hydrosight`. Create bucket-scoped S3 credentials: one read-only pair and one read/write pair for authorized publication. Do not expose or commit credentials.

@@ -298,7 +298,7 @@ def run_inspection() -> None:
         print(f"\n=== {name.upper()} ===")
         print(f"Source: {path}")
 
-        # Schools uses newline-delimited JSON despite its .geojson extension.
+        # All operational preprocessed datasets use newline-delimited JSON.
         df = pd.read_json(path, lines=True, nrows=2)
 
         print(f"Columns: {df.columns.tolist()}")

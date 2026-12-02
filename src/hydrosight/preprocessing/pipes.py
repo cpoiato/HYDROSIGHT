@@ -15,6 +15,7 @@ from shapely.geometry import shape
 from hydrosight.preprocessing.spatial_grid import (
     BOUNDARY_PATH,
     load_saved_boundary,
+    validate_boundary,
 )
 
 
@@ -23,11 +24,14 @@ OUTPUT_DIR = PROJECT_ROOT / "data" / "processed" / "pipes"
 
 
 def clean_pipes(
-    df: pd.DataFrame, boundary: gpd.GeoDataFrame
+    df: pd.DataFrame, boundary: gpd.GeoDataFrame, *, snapshot_year: int
 ) -> tuple[pd.DataFrame, dict]:
     """Apply only the removal and transformation steps executed in the EDA."""
+    validate_boundary(boundary)
+    if not isinstance(snapshot_year, int) or not 1 <= snapshot_year <= 9999:
+        raise ValueError("Invalid source snapshot year.")
     df_clean = df.copy()
-    df_clean["p_zone"] = df_clean["p_zone"].fillna("Undefined")
+    df_clean["p_zone"] = df_clean["p_zone"].astype(object).fillna("Undefined")
 
     pipes_gdf = gpd.GeoDataFrame(
         df_clean.copy(),
@@ -60,12 +64,13 @@ def clean_pipes(
     diameters_removed = count_before_diameter - len(df_clean)
 
     future_planned = (
-        df_clean["year"].gt(2026) & df_clean["status_ind"].eq("PLANNED")
+        df_clean["year"].gt(snapshot_year) & df_clean["status_ind"].eq("PLANNED")
     )
     planned_removed = int(future_planned.sum())
     df_clean = df_clean.loc[~future_planned].copy()
 
     summary = {
+        "snapshot_year": snapshot_year,
         "original_records": len(df),
         "missing_pressure_zones_filled": int(df["p_zone"].isna().sum()),
         "outside_pipes_removed": int(outside.sum()),
@@ -95,7 +100,18 @@ def process_pipes(
             "from the repository root."
         )
 
-    df_clean, summary = clean_pipes(pd.read_json(source, lines=True), boundary)
+    # Operational input paths have already been checked against the approved
+    # dated report; standalone executions also require a dated source filename.
+    try:
+        snapshot_year = datetime.strptime(
+            source.stem.rsplit("_", 1)[-1], "%Y%m%dT%H%M%SZ"
+        ).year
+    except ValueError as exc:
+        raise ValueError("Pipe source filename must end in a UTC snapshot timestamp.") from exc
+
+    df_clean, summary = clean_pipes(
+        pd.read_json(source, lines=True), boundary, snapshot_year=snapshot_year
+    )
     output_dir.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     output = output_dir / f"public_water_mains_clean_{timestamp}.jsonl"
