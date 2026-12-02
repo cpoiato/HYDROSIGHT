@@ -31,7 +31,7 @@ def clean_pipes(
     if not isinstance(snapshot_year, int) or not 1 <= snapshot_year <= 9999:
         raise ValueError("Invalid source snapshot year.")
     df_clean = df.copy()
-    df_clean["p_zone"] = df_clean["p_zone"].fillna("Undefined")
+    df_clean["p_zone"] = df_clean["p_zone"].astype(object).fillna("Undefined")
 
     pipes_gdf = gpd.GeoDataFrame(
         df_clean.copy(),

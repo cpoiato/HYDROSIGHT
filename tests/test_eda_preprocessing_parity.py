@@ -148,4 +148,6 @@ def test_pipe_processing_uses_date_of_source_filename(tmp_path, boundary):
                  ).to_json(source, lines=True, orient="records")
     with patch.object(pipes, "load_saved_boundary", return_value=boundary):
         output = pipes.process_pipes(source, output_dir=tmp_path / "out")
-    assert pd.read_json(output, lines=True)["globalid"].tolist() == ["planned"]
+    result = pd.read_json(output, lines=True)
+    assert result["globalid"].tolist() == ["planned"]
+    assert result["p_zone"].tolist() == ["Undefined"]
