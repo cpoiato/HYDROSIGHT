@@ -18,15 +18,54 @@ from hydrosight.preprocessing.break_history import (
 
 class BreakHistoryTests(unittest.TestCase):
     def test_single_canonical_history_implementation(self):
-        """US-03 owns these functions; feature engineering only consumes them."""
+        """US-03 owns the history; feature engineering consumes its DVC output."""
+        import ast
         import inspect
         import hydrosight.features.feature_engineering as features
         import hydrosight.preprocessing.break_history as history_module
 
-        for name in ("assign_breaks_to_grid", "aggregate_break_history"):
+        names = {"assign_breaks_to_grid", "aggregate_break_history",
+                 "build_and_save_break_history"}
+        for name in names:
             canonical = getattr(history_module, name)
-            self.assertIs(getattr(features, name), canonical)
             self.assertEqual(inspect.getmodule(canonical), history_module)
+
+        # The consumer must not recreate the canonical break history.
+        tree = ast.parse(inspect.getsource(features))
+        local_definitions = {
+            node.name for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        self.assertFalse(names & local_definitions)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                called = node.func
+                name = (called.id if isinstance(called, ast.Name)
+                        else called.attr if isinstance(called, ast.Attribute)
+                        else None)
+                self.assertNotIn(name, names)
+
+        # Verify the actual entry point reads the canonical persisted history.
+        main_tree = ast.parse(inspect.getsource(features.main))
+        canonical_reads = [
+            node for node in ast.walk(main_tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "read_csv"
+            and any(
+                isinstance(part, ast.Constant)
+                and part.value == "data/pipeline/break_history/breaks_by_sector_month.csv"
+                for argument in node.args for part in ast.walk(argument)
+            )
+        ]
+        self.assertEqual(len(canonical_reads), 1)
+        self.assertTrue(any(
+            keyword.arg == "parse_dates"
+            and isinstance(keyword.value, ast.List)
+            and any(isinstance(item, ast.Constant) and item.value == "month"
+                    for item in keyword.value.elts)
+            for keyword in canonical_reads[0].keywords
+        ))
 
     @staticmethod
     def sample_data():
