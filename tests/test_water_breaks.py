@@ -32,5 +32,18 @@ class WaterBreaksPolicyTests(unittest.TestCase):
         self.assertEqual(cleaned.iloc[0]["longitude"], -179)
 
 
+    def test_optional_new_source_attributes_do_not_remove_complete_events(self):
+        df = pd.DataFrame([
+            {"break_date": "2022-01-01", "break_type": "A", "status": "ACTIVE",
+             "point": {"coordinates": [-114.1, 51.0]}, "optional": None},
+            {"break_date": "2022-01-02", "break_type": None, "status": "ACTIVE",
+             "point": {"coordinates": [-114.1, 51.0]}, "optional": "available"},
+        ])
+        cleaned, summary = clean_water_breaks(df)
+        self.assertEqual(len(cleaned), 1)
+        self.assertTrue(pd.isna(cleaned.iloc[0]["optional"]))
+        self.assertEqual(summary["incomplete_removed"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

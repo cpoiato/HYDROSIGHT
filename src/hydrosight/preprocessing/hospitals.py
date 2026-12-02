@@ -15,6 +15,7 @@ from shapely.geometry import shape
 from hydrosight.preprocessing.spatial_grid import (
     BOUNDARY_PATH,
     load_saved_boundary,
+    validate_boundary,
 )
 
 
@@ -26,6 +27,7 @@ def clean_hospitals(
     df: pd.DataFrame, boundary: gpd.GeoDataFrame
 ) -> tuple[pd.DataFrame, dict]:
     """Report EDA geographic checks but preserve every original record."""
+    validate_boundary(boundary)
     hospitals_gdf = gpd.GeoDataFrame(
         df.copy(),
         geometry=df["features"].apply(
@@ -42,17 +44,24 @@ def clean_hospitals(
     hospitals_gdf.loc[
         hospitals_gdf.geometry.covered_by(city), "boundary_status"
     ] = "inside"
-    hashable_cols = [
-        column for column in hospitals_gdf.columns if column != "features"
-    ]
+    # Inspect decoded metadata without replacing or dropping any original record.
+    features = hospitals_gdf["features"].map(
+        lambda feature: json.loads(feature) if isinstance(feature, str) else feature
+    )
+    hospital_ids = features.map(lambda feature: feature.get("id"))
+    hospital_names = features.map(
+        lambda feature: (feature.get("properties") or {}).get("NAME")
+    )
+    hospital_coordinates = hospitals_gdf.geometry.map(lambda geometry: geometry.wkb_hex)
     summary = {
         "original_records": len(df),
         "valid_geometries": int(hospitals_gdf.geometry.is_valid.sum()),
         "inside_calgary": int(hospitals_gdf["boundary_status"].eq("inside").sum()),
         "outside_calgary": int(hospitals_gdf["boundary_status"].eq("outside").sum()),
-        "duplicate_records_excluding_features": int(
-            hospitals_gdf.duplicated(subset=hashable_cols).sum()
-        ),
+        "partially_inside_calgary": int(hospitals_gdf["boundary_status"].eq("partially_inside").sum()),
+        "duplicate_feature_ids": int(hospital_ids.duplicated().sum()),
+        "duplicate_hospital_names": int(hospital_names.duplicated().sum()),
+        "duplicate_geographic_locations": int(hospital_coordinates.duplicated().sum()),
         "clean_records": len(df),
     }
     return df.copy(), summary

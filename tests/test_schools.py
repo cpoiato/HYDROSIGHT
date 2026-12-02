@@ -68,5 +68,23 @@ class SchoolsPolicyTests(unittest.TestCase):
         self.assertEqual(summary["duplicate_feature_ids"], 1)
 
 
+    def test_encoded_features_keep_original_indices_and_exact_location_policy(self):
+        import json
+
+        df = pd.DataFrame({"features": [
+            self.school(1, -114.10),
+            json.dumps(self.school(2, -114.10)),
+            json.dumps(self.school(1, -114.12)),
+            self.school(4, -114.5, name=None),
+        ]}, index=[4, 9, 12, 20])
+        cleaned, summary = clean_schools(df, self.boundary)
+        self.assertEqual(cleaned.index.tolist(), [4, 12, 20])
+        self.assertEqual(cleaned.loc[12, "features"], df.loc[12, "features"])
+        self.assertEqual(summary["duplicate_feature_ids"], 1)
+        self.assertEqual(summary["records_with_duplicate_feature_ids"], 2)
+        self.assertEqual(summary["duplicate_locations_removed"], 1)
+        self.assertEqual(summary["outside_calgary"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -42,8 +42,10 @@ def clean_water_breaks(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     )
     records = records.drop(columns=["point"])
 
-    incomplete = records.isna().any(axis=1)
-    df_clean = records.dropna().copy()
+    # Only the five fields evaluated in the approved EDA define completeness.
+    # Optional attributes added by a future source schema must not remove events.
+    incomplete = records[DUPLICATE_COLUMNS].isna().any(axis=1)
+    df_clean = records.loc[~incomplete].copy()
     duplicate_excess = int(
         df_clean.duplicated(subset=DUPLICATE_COLUMNS, keep="first").sum()
     )
