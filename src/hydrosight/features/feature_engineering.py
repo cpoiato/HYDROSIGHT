@@ -10,10 +10,7 @@ import pandas as pd
 from shapely.geometry import shape
 
 from hydrosight.preprocessing.spatial_relationships import aggregate_pipe_features, assign_pipes_to_grid
-from hydrosight.preprocessing.break_history import (
-    assign_breaks_to_grid,
-    aggregate_break_history,
-)
+
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -140,11 +137,26 @@ def build_temporal_features(df_break_history: pd.DataFrame,
     df_cells_months = df_cells_months.sort_values(["cell_id","month"]).reset_index(drop=True)
     df_cells_months["break_count"] = df_cells_months["break_count"].fillna(0).astype(int)
     grouped = df_cells_months.groupby("cell_id")["break_count"]
-    df_cells_months["breaks_last_12m"] = grouped.transform(lambda s: s.shift(1).rolling(12).sum())
-    df_cells_months["breaks_last_12m"] = df_cells_months["breaks_last_12m"].fillna(0).astype(int)
+
+    for window in (1, 3, 6, 12):
+        column = f"breaks_last_{window}m"
+
+        df_cells_months[column] = grouped.transform(
+            lambda s: s.shift(1).rolling(window).sum()
+        ).fillna(0).astype(int)
     df_cells_months = df_cells_months.rename(columns={"month": "reference_date"})
     df_cells_months = df_cells_months.merge(df_target, on=["cell_id", "reference_date"], how="inner", validate="one_to_one")
-    df_cells_months = df_cells_months.loc[df_cells_months["reference_date"] >= first_reference,["cell_id", "reference_date", "breaks_last_12m"]].copy()
+    df_cells_months = df_cells_months.loc[df_cells_months["reference_date"] >= first_reference,
+        [
+            "cell_id",
+            "reference_date",
+            "breaks_last_1m",
+            "breaks_last_3m",
+            "breaks_last_6m",
+            "breaks_last_12m"
+        ]
+    ].copy()
+
     return df_cells_months
 
 
@@ -386,24 +398,43 @@ def print_historical_baseline(
         print(f"{year:<10} {captured:>16,} {total:>13,} {captured / total:>13.1%}")
 
 
+
 def main() -> None:
     grid = load_spatial_grid()
-    gdf_hospitals_grid = assign_hospitals_to_grid(load_processed_data("hospitals"), grid)
-    gdf_schools_grid = assign_schools_to_grid(load_processed_data("schools"), grid)
-    gdf_pipes_grid = assign_pipes_to_grid(load_processed_data("pipes"), grid)
-    gdf_water_breaks_grid = assign_breaks_to_grid(load_processed_data("water_breaks"), grid)
+
+    gdf_hospitals_grid = assign_hospitals_to_grid(
+        load_processed_data("hospitals"), grid
+    )
+
+    gdf_schools_grid = assign_schools_to_grid(
+        load_processed_data("schools"), grid
+    )
+
+    gdf_pipes_grid = assign_pipes_to_grid(
+        load_processed_data("pipes"), grid
+    )
+
     df_weather = load_processed_data("weather")
 
+    df_pipe_features = aggregate_pipe_features(
+        gdf_pipes_grid, grid
+    )
 
-    df_pipe_features = aggregate_pipe_features(gdf_pipes_grid, grid)
+    # Load canonical break history from DVC
+    df_break_history = pd.read_csv(
+        PROJECT_ROOT
+        / "data/pipeline/break_history/breaks_by_sector_month.csv",
+        parse_dates=["month"]
+    )
 
-    df_break_history = aggregate_break_history(gdf_water_breaks_grid)
     breaks_in_period = df_break_history.loc[
         df_break_history["month"].dt.year.between(2016, 2025)
     ]
+
     pipe_cells = set(df_pipe_features["cell_id"].dropna())
 
     print_historical_baseline(breaks_in_period, pipe_cells)
+
 
     monthly_weather = aggregate_weather_features(df_weather)
     print_weather_summary(monthly_weather)
@@ -461,7 +492,7 @@ def main() -> None:
     print("Observations:", len(df_target_model))
     print(df_target_model["target_6m"].value_counts())
 
-    df_temporal_features = build_temporal_features(df_break_history,df_target)
+    df_temporal_features = build_temporal_features(df_break_history,df_target_model)
     print("Temporal feature last 12 month - Total rows:", len(df_temporal_features))
 
     print(
@@ -474,6 +505,60 @@ def main() -> None:
     print(
         "Missing values:",
         df_temporal_features["breaks_last_12m"].isna().sum()
+    )
+
+    print(
+        df_temporal_features[
+            [
+                "breaks_last_1m",
+                "breaks_last_3m",
+                "breaks_last_6m",
+                "breaks_last_12m"
+            ]
+        ].describe()
+    )
+
+    temporal_columns = [
+        "breaks_last_1m",
+        "breaks_last_3m",
+        "breaks_last_6m",
+        "breaks_last_12m"
+    ]
+
+    print("\n=== TEMPORAL FEATURES VALIDATION ===")
+
+    print(
+        "Missing values:",
+        df_temporal_features[temporal_columns].isna().sum().sum()
+    )
+
+    print(
+        "Negative values:",
+        (df_temporal_features[temporal_columns] < 0).sum().sum()
+    )
+
+    print(
+        "Invalid temporal windows:",
+        (
+                (df_temporal_features["breaks_last_1m"]
+                 > df_temporal_features["breaks_last_3m"])
+                |
+                (df_temporal_features["breaks_last_3m"]
+                 > df_temporal_features["breaks_last_6m"])
+                |
+                (df_temporal_features["breaks_last_6m"]
+                 > df_temporal_features["breaks_last_12m"])
+        ).sum()
+    )
+
+    print(
+        "First observed break:",
+        df_break_history["month"].min()
+    )
+
+    print(
+        "First model reference:",
+        df_target_model["reference_date"].min()
     )
 if __name__ == "__main__":
     main()
