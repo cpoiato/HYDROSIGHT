@@ -8,7 +8,7 @@ Cette page décrit les besoins et critères d’acceptation. L’architecture et
 
 La référence UX approuvée comprend deux vues complémentaires : **(1) Tableau de bord du risque**, avec carte et classement des secteurs; **(2) Analyse détaillée d'un secteur**, avec observations, prévision, facteurs explicatifs et actions possibles. La navigation et l'identité visuelle suivent la charte graphique approuvée. Les textes de l'application sont en anglais; les spécifications restent en français.
 
-La prédiction prévue est **sectorielle, sur un horizon de 12 mois**; elle ne constitue ni une probabilité individuelle de rupture d'une conduite, ni une série de prédictions hebdomadaires. La grille géographique du projet utilise exclusivement une maille de 500 m × 500 m, dans un référentiel métrique approprié. Les cellules en limite municipale peuvent être découpées par le périmètre officiel de Calgary.
+La prédiction prévue est **sectorielle, sur un horizon de 6 mois**; elle ne constitue ni une probabilité individuelle de rupture d'une conduite, ni une série de prédictions hebdomadaires. La grille géographique du projet utilise exclusivement une maille de 500 m × 500 m, dans un référentiel métrique approprié. Les cellules en limite municipale peuvent être découpées par le périmètre officiel de Calgary.
 
 **Distinction obligatoire :** les observations historiques sont consultables dès qu'elles sont intégrées et validées; les scores, classements prédictifs, contributions explicatives et recommandations fondées sur le ML ne sont publiés qu'après disponibilité et validation du modèle et des données correspondantes. Les valeurs, seuils et tendances de la maquette sont illustratifs et ne doivent jamais être intégrés comme résultats réels.
 
@@ -45,7 +45,7 @@ Contrôler les dates, coordonnées, doublons potentiels, valeurs manquantes et u
 
 ### US-03 — Grille géographique et historique des ruptures
 
-Construire, identifier et versionner une grille géographique fixe de 500 m × 500 m dans un référentiel métrique approprié et la découper au périmètre municipal lorsque nécessaire. Associer les ruptures observées aux secteurs de cette grille et produire un historique vérifiable par secteur et période, sans utiliser d’informations futures. La définition, le calcul et la validation de la variable cible des 12 mois suivants relèvent exclusivement de la US-13 (feature engineering).
+Construire, identifier et versionner une grille géographique fixe de 500 m × 500 m dans un référentiel métrique approprié et la découper au périmètre municipal lorsque nécessaire. Associer les ruptures observées aux secteurs de cette grille et produire un historique vérifiable par secteur et période, sans utiliser d’informations futures. La définition, le calcul et la validation de la variable cible des 6 mois suivants relèvent exclusivement de la US-13 (feature engineering).
 
 ### US-04 — Préparation et qualité des données climatiques
 
@@ -57,13 +57,14 @@ Préparer les observations météorologiques réelles nécessaires au projet : h
 **Je veux** assembler, transformer et valider les caractéristiques historiques des secteurs et la cible de rupture,  
 **Afin de** produire un jeu de données supervisé reproductible, sans fuite temporelle, utilisable par la US-05.
 
-**Description fonctionnelle** — Après le prétraitement des sources réelles (US-01 et US-02), la construction de la grille de 500 m × 500 m et de l’historique des ruptures (US-03), ainsi que la préparation et la validation des observations climatiques (US-04), le système calcule les indicateurs climatiques historiques, définit la variable cible sur 12 mois et produit un jeu de caractéristiques par secteur et date de référence. Cette US assemble ces résultats selon un contrat unique, sans dupliquer les règles de la grille ou du climat dans une autre couche.
+**Description fonctionnelle** — Après le prétraitement des sources réelles (US-01 et US-02), la construction de la grille de 500 m × 500 m et de l’historique des ruptures (US-03), ainsi que la préparation et la validation des observations climatiques (US-04), le système calcule les indicateurs climatiques historiques, définit la variable cible sur 6 mois et produit un jeu de caractéristiques par secteur et date de référence. Cette US assemble ces résultats selon un contrat unique, sans dupliquer les règles de la grille ou du climat dans une autre couche.
 
 **Règles fonctionnelles et métier**
 
 - Assigner les observations à des identifiants de secteurs et à une grille versionnée; agréger par secteur les ruptures observées, les caractéristiques de réseau justifiables et les indicateurs climatiques calculés ici à partir des données nettoyées en US-04. Les propriétés de réseau disponibles seulement à la date actuelle ne doivent pas être utilisées comme état historique prouvé.
-- Construire les variables temporelles (historique des ruptures, récence, fenêtres glissantes et autres indicateurs retenus) exclusivement avec les événements antérieurs à la date de référence. Documenter les périodes d'observation et les règles de découpage. Calculer ici, une seule fois, les indicateurs météorologiques historiques par date de référence (notamment jours de gel, cycles gel/dégel et jours de froid extrême selon des seuils documentés). N'ajouter les indicateurs de précipitation ou de neige que si leur qualité est suffisante. Contrôler l'absence d'utilisation d'observations futures, y compris par interpolation franchissant la date de référence. Les températures observées pendant les 12 mois à prédire ne peuvent pas être des variables explicatives.
-- Définir, documenter, calculer et valider la variable cible à partir des ruptures réellement observées sur les 12 mois suivant la date de référence. Le choix entre la présence d'au moins une rupture (cible binaire) et le nombre de ruptures (cible de comptage) est arrêté et documenté dans le protocole expérimental avant l'entraînement; une seule définition canonique est utilisée. Aucune autre US ne reconstruit cette cible.
+- Calculer les ruptures enregistrées sur les 1, 3, 6 et 12 mois calendaires précédant strictement la date de référence mensuelle (premier jour du mois). Pour les 30 jours calendaires précédents, calculer une seule fois par date de référence la moyenne des températures moyennes, le minimum des températures minimales, le maximum des températures maximales, le nombre de jours de gel-dégel (minimum strictement négatif et maximum strictement positif, tous deux disponibles), et les cumuls observés de précipitation et de neige. Conserver six compteurs de jours manquants ou indisponibles. Une température n'est admissible que si sa date de disponibilité précède strictement la référence. Une mesure entièrement inconnue ne vaut pas zéro; aucun climat futur n'alimente le modèle.
+- Sélectionner la même population de secteurs pour la référence statistique et le modèle à partir du résumé spatial DVC existant (longueur de conduites strictement positive). Ne pas recalculer les associations spatiales dans cette US. L'inventaire courant sert au filtrage, sans constituer une vérité historique.
+- Définir, documenter, calculer et valider la variable cible à partir des ruptures réellement observées sur les 6 mois suivant la date de référence. La cible binaire vaut 1 si au moins une rupture est enregistrée et 0 si aucune n'est enregistrée, sous réserve de couverture; la fenêtre inclut le mois de référence et les cinq suivants. Une seule définition canonique est utilisée. Aucune autre US ne reconstruit cette cible.
 - Assembler un enregistrement unique par secteur et date de référence, avec identifiants de grille et de capture des données, horizon, cible, variables et indicateurs de complétude. Les cellules sans rupture observée ne sont pas supprimées automatiquement; leur statut de couverture doit être connu.
 - Valider types, unités, dates, doublons, valeurs manquantes, couverture des secteurs, cohérence géographique, complétude des horizons et absence de fuite temporelle. Toute exclusion ou valeur non disponible doit être explicitement justifiée et traçable.
 - Enregistrer le jeu final versionné et ses métadonnées afin de le réutiliser à l'identique pour l'entraînement, l'évaluation et l'inférence. Conserver la provenance et la compatibilité des transformations; aucune donnée fictive hors tests automatisés.
@@ -71,13 +72,13 @@ Préparer les observations météorologiques réelles nécessaires au projet : h
 
 **Critères d'acceptation**
 
-- Étant donné les données officielles prétraitées et une grille versionnée, lorsque le pipeline de feature engineering s'exécute, alors il produit un dataset par secteur et date de référence contenant les variables définies, la cible sur 12 mois et des références de provenance vérifiables.
+- Étant donné les données officielles prétraitées et une grille versionnée, lorsque le pipeline de feature engineering s'exécute, alors il produit un dataset par secteur et date de référence contenant les variables définies, la cible sur 6 mois et des références de provenance vérifiables.
 - Étant donné une date de référence, lorsque les variables et la cible sont calculées, alors aucune variable explicative n'utilise une observation postérieure à cette date, tandis que la cible utilise seulement la fenêtre future prévue et les horizons effectivement observables.
 - Étant donné des données manquantes, des secteurs non couverts, des doublons ou des incohérences, lorsque la validation est exécutée, alors les anomalies sont signalées et la production invalide est refusée ou explicitement qualifiée, sans correction silencieuse.
 - Étant donné les mêmes versions des données sources, de la grille et des règles de transformation, lorsque le pipeline est exécuté à nouveau, alors il produit un résultat reproductible, sans doublons et avec la même définition de variables et de cible.
 - Étant donné un dataset final validé, lorsque la US-05 démarre l'entraînement, alors elle peut consommer ce dataset directement, sans reconstruire localement ses variables ni introduire de nouvelle logique de normalisation.
 
-**État d'avancement constaté dans le dépôt GitHub :** les associations géographiques, les agrégats de conduites et l'historique mensuel de ruptures possèdent déjà des fonctions. En revanche, les fonctions d'agrégation météo, de variables géographiques et temporelles, de cible, d'assemblage, de validation et de sauvegarde du dataset sont encore non implémentées dans `feature_engineering.py`. Cette US est donc **partiellement implémentée**, et non terminée.
+**État d'avancement constaté dans le dépôt GitHub (PR 24 et 25) :** cible binaire, historique des ruptures sur 1/3/6/12 mois, sélection canonique des secteurs et 12 variables météorologiques sur 30 jours implémentés. La validation réelle a confirmé 2 516 secteurs identiques et 122 dates de référence. Les agrégats géographiques finaux, l'assemblage, la validation et la sauvegarde du dataset restent à réaliser. La US est donc **partiellement implémentée**, et non terminée.
 
 ### US-05 — ML vérifiable
 
@@ -87,7 +88,7 @@ Comparer le modèle supervisé à « exposition seule », « récence historique
 
 ### US-06 — Interface
 
-Afficher une carte interactive des secteurs, les observations disponibles et, lorsqu'elles ont été validées, les prévisions et le classement des risques sur 12 mois. L'écran présente le périmètre géographique, la maille, la date de référence, l'horizon, les données disponibles, la version du modèle, les limites et la sémantique exacte de chaque score. L'interface ne présente jamais une estimation expérimentale comme une certitude.
+Afficher une carte interactive des secteurs, les observations disponibles et, lorsqu'elles ont été validées, les prévisions et le classement des risques sur 6 mois. L'écran présente le périmètre géographique, la maille, la date de référence, l'horizon, les données disponibles, la version du modèle, les limites et la sémantique exacte de chaque score. L'interface ne présente jamais une estimation expérimentale comme une certitude.
 
 - La carte permet de repérer et sélectionner un secteur réel, au clic ou au clavier avec une alternative de recherche ou de liste; la sélection ouvre le résumé du secteur et l'accès à l'analyse détaillée (US-11).
 - Les couches de secteurs et les observations géographiques sont issues des sources réelles et de la grille versionnée. La vue globale ne classe les secteurs par risque qu'à partir de prévisions comparables produites par le même modèle et le même horizon.
@@ -124,21 +125,21 @@ Conserver les prévisions, horizons, métriques, paramètres, identifiants de je
 
 **En tant que** gestionnaire municipal,  
 **Je veux** sélectionner un secteur et une date de référence admissible puis lancer une prévision,  
-**Afin de** connaître son niveau de risque estimé pour les 12 mois suivants lorsque le modèle est disponible.
+**Afin de** connaître son niveau de risque estimé pour les 6 mois suivants lorsque le modèle est disponible.
 
 **Description fonctionnelle** — La sélection principale se fait sur la carte; un formulaire permet aussi de rechercher un identifiant de secteur réel et une date de référence disponible. L'application charge les caractéristiques nécessaires auprès du service de prédiction; elle ne demande pas de saisir des valeurs techniques déjà présentes dans les sources officielles.
 
 **Règles métier**
 
 - Le secteur doit appartenir à la grille active ou à une grille historique explicitement disponible; les données d'entrée, leur état de complétude et le modèle doivent être compatibles avec la date et la maille sélectionnées.
-- L'horizon est de 12 mois; aucune option de prévision hebdomadaire, de risque de rupture par conduite ou de date arbitraire incompatible avec les données disponibles n'est offerte.
+- L'horizon est de 6 mois; aucune option de prévision hebdomadaire, de risque de rupture par conduite ou de date arbitraire incompatible avec les données disponibles n'est offerte.
 - L'action « Run prediction » est activée uniquement si le service possède un modèle approuvé, des variables calculables sans fuite temporelle et une période d'entrée admissible. Sinon, elle est désactivée ou rejetée avec une explication explicite.
 - Le résultat affiché provient exclusivement de la réponse du backend et contient l'identifiant du secteur, la date de référence, l'horizon, le score et sa signification, la version du modèle et la provenance des données. L'interface ne recalcule ni le score ni les seuils.
 - Un indicateur de chargement précède le résultat; les erreurs, délais et données manquantes ne sont jamais présentés comme une prévision réussie. Une consultation d'un résultat préexistant doit être identifiable comme telle.
 
 **Critères d'acceptation**
 
-- Étant donné un secteur valide et un modèle approuvé, lorsque l'utilisateur lance la prévision, alors la réponse réelle est présentée pour l'horizon de 12 mois avec identifiants de version et date de référence.
+- Étant donné un secteur valide et un modèle approuvé, lorsque l'utilisateur lance la prévision, alors la réponse réelle est présentée pour l'horizon de 6 mois avec identifiants de version et date de référence.
 - Étant donné un secteur inconnu ou une date non prise en charge, lorsque la demande est soumise, alors le système la refuse clairement sans résultat fabriqué.
 - Étant donné un modèle non disponible ou non validé, lorsque l'utilisateur consulte le formulaire, alors il peut inspecter les observations mais ne peut pas obtenir un faux score.
 
@@ -152,7 +153,7 @@ Conserver les prévisions, horizons, métriques, paramètres, identifiants de je
 
 **Règles métier**
 
-- Le graphique « Évolution du risque sur 12 semaines » de la maquette est remplacé par l'historique réel des ruptures par année ou mois, selon la qualité et la granularité des observations, et par une représentation distincte de la prévision sur 12 mois. Une succession de probabilités hebdomadaires n'est pas inférée d'un modèle annuel.
+- Le graphique « Évolution du risque sur 12 semaines » de la maquette est remplacé par l'historique réel des ruptures par année ou mois, selon la qualité et la granularité des observations, et par une représentation distincte de la prévision sur 6 mois. Une succession de probabilités hebdomadaires n'est pas inférée d'un modèle à horizon de six mois.
 - Les courbes observées et les résultats prédits sont distingués par leur libellé, unité, période et provenance. Une prévision ne devient un pourcentage de probabilité qu'après validation et calibration appropriées; sinon afficher sa mesure réelle et sa définition.
 - La rubrique « Ce qui explique le score » affiche uniquement des facteurs réellement utilisés par le modèle et des contributions calculées par une méthode documentée, sans les assimiler à des causes. Elle est masquée ou remplacée par un état informatif si l'explicabilité n'est pas disponible.
 - Les champs « pression du réseau », « nature du sol » ou tout autre indicateur absent des données vérifiées ne sont ni supposés ni présentés en score. Les propriétés actuelles des conduites ne sont pas attribuées rétroactivement au réseau historique sans preuve.

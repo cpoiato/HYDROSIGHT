@@ -28,3 +28,18 @@ for axis in axes:
     assert "assert len(df) == 3" in adapted
     assert "axis.plot(x, y)" in adapted
     compile(module.adapt_cell(source), "test", "exec")
+
+
+def test_feature_changes_trigger_read_only_real_data_validation():
+    import yaml
+
+    workflow = yaml.safe_load((PATH.parents[1] / ".github/workflows/eda-real-data.yaml").read_text())
+    # PyYAML interprets the YAML 1.1 key "on" as True.
+    triggers = workflow.get("on", workflow.get(True))
+    assert "src/hydrosight/features/**" in triggers["push"]["paths"]
+    assert "workflow_dispatch" in triggers
+    assert workflow["permissions"]["contents"] == "read"
+    job = workflow["jobs"]["parity"]
+    runs = "\n".join(step.get("run", "") for step in job["steps"])
+    assert runs.index("dvc pull -r r2") < runs.index("python -m hydrosight.features.feature_engineering")
+    assert "dvc push" not in runs and "dvc repro" not in runs
