@@ -1,13 +1,15 @@
-"""Validate the actual EDA notebooks against the reviewed, persisted DVC outputs.
+"""Validate implemented features and, when needed, EDA against reviewed DVC outputs.
 
 Run after a strict DVC pull, in a clean checkout. No new source extraction,
 production output writes, or simulated production records are permitted.
 """
 from __future__ import annotations
 
+import argparse
 import ast
 import json
 import os
+import re
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
@@ -25,6 +27,48 @@ DATASETS = {
         "spatial_relationships", "spatial_relationships/sector_summary.jsonl"
     ),
 }
+
+
+def select_scope(changed_paths: list[str]) -> str:
+    """Only proven feature-only changes may skip the notebook audit."""
+    def feature_only(path: str) -> bool:
+        return (
+            path.startswith("src/hydrosight/features/")
+            or (path.startswith("tests/test_feature_") and path.endswith(".py"))
+            or (path.startswith(("docs/", "document_confluence/")) and path.endswith(".md"))
+            or path == "README.md"
+        )
+
+    return "features" if (
+        any(path.startswith("src/hydrosight/features/") for path in changed_paths)
+        and all(feature_only(path) for path in changed_paths)
+    ) else "all"
+
+
+def resolve_scope(commit: str, before: str, ref: str) -> str:
+    """Compare the whole push, not just its last commit. Fail closed to a full audit."""
+    try:
+        if not re.fullmatch(r"[0-9a-f]{40}", before or "") or before == "0" * 40:
+            # A new branch can be compared with main only when it contains
+            # the current main commit. Divergent or unavailable history is unsafe.
+            if ref == "refs/heads/main" or not ref.startswith("refs/heads/"):
+                return "all"
+            main = subprocess.check_output(
+                ["git", "rev-parse", "refs/remotes/origin/main"], text=True
+            ).strip()
+            ancestor = subprocess.check_output(
+                ["git", "merge-base", commit, main], text=True
+            ).strip()
+            if ancestor != main:
+                return "all"
+            before = main
+        changed = subprocess.check_output(
+            ["git", "diff", "--name-only", "--no-renames", "-z", before, commit],
+            text=True,
+        ).split("\0")
+        return select_scope([path for path in changed if path])
+    except (subprocess.CalledProcessError, OSError):
+        return "all"
 
 
 def adapt_cell(source: str) -> ast.Module:
@@ -101,7 +145,6 @@ def run_notebook(path: Path, approved, commit: str) -> dict:
 
 
 def compare_baseline() -> dict:
-    import pandas as pd
     from hydrosight.features import feature_engineering as features
     from hydrosight.preprocessing.spatial_relationships import (
         assign_pipes_to_grid, aggregate_pipe_features,
@@ -122,27 +165,13 @@ def compare_baseline() -> dict:
             f"Baseline sector mismatch: baseline only={sorted(only_baseline)[:20]}, "
             f"canonical only={sorted(only_canonical)[:20]}"
         )
-    history = pd.read_csv(
-        ROOT / "data/pipeline/break_history/breaks_by_sector_month.csv", parse_dates=["month"]
-    )
-    study = history.loc[history["month"].dt.year.between(2016, 2025)]
-    features.print_historical_baseline(study, canonical)
     return result
 
 
-def verify_weather_features() -> dict:
-    """Check real reference coverage and the exclusion of unavailable temperatures."""
+def verify_weather_features(weather, result, references) -> dict:
+    """Check the actual feature results and exclusion of unavailable temperatures."""
     import pandas as pd
     from hydrosight.features import feature_engineering as features
-
-    history = pd.read_csv(
-        ROOT / "data/pipeline/break_history/breaks_by_sector_month.csv", parse_dates=["month"]
-    )
-    grid = features.load_spatial_grid()
-    targets = features.build_target_variable(grid, history)
-    references = targets["reference_date"].unique()
-    weather = features.load_processed_data("weather")
-    result = features.aggregate_weather_features(weather, references)
     assert result["reference_date"].is_unique
     assert set(result["reference_date"]) == set(pd.to_datetime(references))
     missing_columns = [c for c in result if c.endswith("_missing_days_last_30d")]
@@ -171,7 +200,6 @@ def verify_weather_features() -> dict:
             expected = result.loc[result["reference_date"].eq(reference)].reset_index(drop=True)
             pd.testing.assert_frame_equal(actual, expected)
 
-    features.print_weather_summary(result)
     report = {
         "reference_dates": len(result),
         "first_reference": str(result["reference_date"].min().date()),
@@ -180,71 +208,223 @@ def verify_weather_features() -> dict:
         "affected_reference_windows": affected_references,
         "excluded_temperature_measurements": excluded_measurements,
         "missing_aggregates": int(result.isna().sum().sum()),
+        "missing_days": {column: int(result[column].sum()) for column in missing_columns},
+        "windows_with_missing_days": {
+            column: int(result[column].gt(0).sum()) for column in missing_columns
+        },
     }
     print("PASS: real weather feature coverage and availability", json.dumps(report), flush=True)
     return report
 
 
-def main() -> None:
-    import matplotlib
-    matplotlib.use("Agg")
+def verify_features() -> dict:
+    """Validate the same results produced by the operational entry point."""
+    import numpy as np
+    import pandas as pd
+    from hydrosight.features import feature_engineering as features
+
+    run = features.main()
+    target, temporal, weather = run["target"], run["temporal"], run["weather"]
+    keys = ["cell_id", "reference_date"]
+    references = pd.DatetimeIndex(target["reference_date"].unique()).sort_values()
+    eligible = run["pipe_sector_ids"]
+    assert not target.empty, "Empty target"
+    assert not target[keys].isna().any().any(), "Missing target keys"
+    assert not target.duplicated(keys).any(), "Duplicate target keys"
+    assert set(target["cell_id"]) == eligible, "Target sector population mismatch"
+    assert target["target_6m"].isin([0, 1]).all(), "Invalid target labels"
+    assert references.equals(pd.date_range(references.min(), references.max(), freq="MS")), "Missing reference months"
+    assert len(target) == len(eligible) * len(references), "Incomplete sector-month target"
+    assert not temporal[keys].isna().any().any(), "Missing temporal keys"
+    assert pd.MultiIndex.from_frame(target[keys]).sort_values().equals(
+        pd.MultiIndex.from_frame(temporal[keys]).sort_values()
+    ), "Temporal keys do not match target keys"
+
+    temporal_checks = run["temporal_checks"]
+    assert all(temporal_checks[k] == 0 for k in (
+        "duplicate_keys", "missing_values", "negative_values", "invalid_windows"
+    )), temporal_checks
+    columns = ["breaks_last_1m", "breaks_last_3m", "breaks_last_6m", "breaks_last_12m"]
+    assert set(temporal.columns) == set(keys + columns), "Unexpected temporal columns"
+    assert np.isfinite(temporal[columns].to_numpy()).all(), "Non-finite temporal values"
+    assert all(pd.api.types.is_integer_dtype(temporal[c]) for c in columns), "Non-integer break counts"
+    weather_report = verify_weather_features(run["weather_input"], weather, references)
+    positives = int(target["target_6m"].sum())
+    return {
+        "grid_sectors": run["grid_sectors"],
+        "eligible_sectors": len(eligible),
+        "target_rows": len(target),
+        "target_positive": positives,
+        "target_negative": len(target) - positives,
+        "target_positive_rate": positives / len(target),
+        "target_duplicate_keys": int(target.duplicated(keys).sum()),
+        "reference_dates": len(references),
+        "first_reference": str(references.min().date()),
+        "last_reference": str(references.max().date()),
+        "baseline": run["baseline"],
+        "temporal": {**temporal_checks, "feature_columns": len(columns)},
+        "weather": weather_report,
+    }
+
+
+def render_summary(report: dict) -> str:
+    """Render only measured results; skipped checks are never reported as passed."""
+    scope = report["scope"]
+    lines = [
+        "## HYDROSIGHT real-data validation", "",
+        f"- Commit: `{report['commit']}`",
+        f"- Scope: **{scope}**",
+        f"- Result: **{'FAIL' if report['failures'] else 'PASS'}**", "",
+        "### EDA notebook equivalence", "",
+    ]
+    if scope == "features":
+        lines.append("**SKIPPED** — feature-only validation; notebooks were not executed.")
+    else:
+        lines.extend([
+            "| Notebook | Executed cells | Rows | Columns | Result |",
+            "|---|---:|---:|---:|---|",
+        ])
+        for row in report["notebooks"]:
+            lines.append(f"| {row['notebook']} | {row['executed_cells']} | {row['rows']} | {row['columns']} | PASS |")
+        for failure in report["failures"]:
+            if failure["check"] in DATASETS:
+                lines.append(f"| {failure['check']} | — | — | — | FAIL |")
+    lines.extend(["", "### Independent spatial equivalence", ""])
+    spatial = report["spatial_equivalence"]
+    if spatial is not None:
+        lines.extend([
+            "| Metric | Value |", "|---|---:|",
+            f"| Independently calculated sectors | {spatial['baseline_sectors']:,} |",
+            f"| Canonical sectors | {spatial['canonical_sectors']:,} |",
+            f"| Independent only | {spatial['baseline_only']:,} |",
+            f"| Canonical only | {spatial['canonical_only']:,} |",
+        ])
+    elif scope == "features":
+        lines.append("**SKIPPED** — independent pipe geometry recalculation not requested.")
+    else:
+        lines.append("**FAIL** — see failure details below.")
+    lines.extend(["", "### Feature Engineering — implemented calculations", ""])
+    feature = report["features"]
+    if feature is not None:
+        temporal, weather = feature["temporal"], feature["weather"]
+        metrics = [
+            ("Grid sectors", f"{feature['grid_sectors']:,}"),
+            ("Eligible sectors", f"{feature['eligible_sectors']:,}"),
+            ("Reference dates", f"{feature['reference_dates']:,}"),
+            ("First reference", feature["first_reference"]),
+            ("Last reference", feature["last_reference"]),
+            ("Target rows", f"{feature['target_rows']:,}"),
+            ("Positive targets", f"{feature['target_positive']:,}"),
+            ("Negative targets", f"{feature['target_negative']:,}"),
+            ("Positive target rate", f"{feature['target_positive_rate']:.2%}"),
+            ("Duplicate target keys", feature["target_duplicate_keys"]),
+            ("Temporal feature rows", f"{temporal['rows']:,}"),
+            ("Temporal feature columns", temporal["feature_columns"]),
+            ("Duplicate temporal keys", temporal["duplicate_keys"]),
+            ("Missing temporal values", temporal["missing_values"]),
+            ("Negative temporal values", temporal["negative_values"]),
+            ("Invalid temporal windows", temporal["invalid_windows"]),
+            ("Weather feature rows", weather["reference_dates"]),
+            ("Weather feature columns", weather["feature_columns"]),
+            ("Unavailable temperatures excluded", weather["excluded_temperature_measurements"]),
+            ("Affected reference windows", weather["affected_reference_windows"]),
+            ("Missing weather aggregates", weather["missing_aggregates"]),
+        ]
+        lines.extend(["| Metric | Value |", "|---|---:|"])
+        lines.extend(f"| {label} | {value} |" for label, value in metrics)
+        baseline = feature["baseline"]
+        lines.extend([
+            "", "### Historical baseline", "",
+            f"Priority sectors: {baseline['priority_sectors']:,} (ranked on 2016–2023).", "",
+            "| Year | Captured breaks | Observed breaks | Capture rate |",
+            "|---|---:|---:|---:|",
+        ])
+        for year in baseline["years"]:
+            rate = year["capture_rate"]
+            display = f"{rate:.1%}" if rate is not None else "N/A"
+            lines.append(f"| {year['year']} | {year['captured_breaks']} | {year['observed_breaks']} | {display} |")
+        lines.extend([
+            "", "### Weather coverage — 30-day windows", "",
+            "| Missing-day indicator | Total missing days across windows | Affected windows |",
+            "|---|---:|---:|",
+        ])
+        for column, count in weather["missing_days"].items():
+            lines.append(f"| {column} | {count} | {weather['windows_with_missing_days'][column]} |")
+        lines.extend(["", "Final consolidated feature dataset: **not yet persisted**."])
+    else:
+        lines.append("**FAIL** — feature validation did not complete.")
+    lines.extend(["", "### Input and workspace integrity", "",
+                  f"**{report['integrity']}** — approved source bytes and DVC status checked before execution; checkout and DVC status checked afterwards."])
+    if report["failures"]:
+        lines.extend(["", "### Failed checks", ""])
+        lines.extend(f"- {failure['check']}: {failure['error']}" for failure in report["failures"])
+    return "\n".join(lines) + "\n"
+
+
+def main(scope: str = "all") -> None:
     from hydrosight.eda.notebook_runtime import assert_checkout
     from hydrosight.source_snapshots import approved_sources
 
     os.chdir(ROOT)
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    assert_checkout(ROOT, commit)
-    # A strict pull is performed by the workflow. Never regenerate stale outputs here.
-    status = json.loads(subprocess.check_output(["dvc", "status", "--json"], text=True))
-    if status:
-        raise RuntimeError(f"DVC inputs or outputs are not current: {status}")
-    approved = approved_sources(ROOT, verify_files=True)
-    print("Git commit:", commit)
-    print("Headless mode: skip Colab setup/browser download and external basemap tiles only.")
-    results = []
-    failures = []
-    for name in DATASETS:
+    if scope == "auto":
+        scope = resolve_scope(commit, os.environ.get("PUSH_BEFORE", ""), os.environ.get("GITHUB_REF", ""))
+    if scope not in {"all", "features"}:
+        raise ValueError(f"Unknown validation scope: {scope}")
+    print(f"Git commit: {commit}\nValidation scope: {scope}", flush=True)
+    report = {"commit": commit, "scope": scope, "notebooks": [],
+              "spatial_equivalence": None, "features": None, "integrity": "FAIL", "failures": []}
+
+    def check(name, action):
         try:
-            results.append(run_notebook(NOTEBOOKS / name, approved, commit))
+            return action()
         except Exception as error:
             import traceback
             traceback.print_exc()
-            failures.append({"notebook": name, "error": str(error)})
-    baseline = None
-    try:
-        baseline = compare_baseline()
-    except Exception as error:
-        import traceback
-        traceback.print_exc()
-        failures.append({"notebook": "spatial baseline", "error": str(error)})
-    weather = None
-    try:
-        weather = verify_weather_features()
-    except Exception as error:
-        import traceback
-        traceback.print_exc()
-        failures.append({"notebook": "weather features", "error": str(error)})
-    assert_checkout(ROOT, commit)
-    final_status = json.loads(subprocess.check_output(["dvc", "status", "--json"], text=True))
-    if final_status:
-        raise RuntimeError(f"Validation modified operational data: {final_status}")
-    report = {"commit": commit, "notebooks": results, "baseline": baseline, "weather_features": weather, "failures": failures}
+            report["failures"].append({"check": name, "error": str(error)})
+            return None
+
+    def validate_inputs():
+        assert_checkout(ROOT, commit)
+        status = json.loads(subprocess.check_output(["dvc", "status", "--json"], text=True))
+        if status:
+            raise RuntimeError(f"DVC inputs or outputs are not current: {status}")
+        return approved_sources(ROOT, verify_files=True)
+
+    approved = check("Approved DVC inputs", validate_inputs)
+    if approved is not None:
+        if scope == "all":
+            import matplotlib
+            matplotlib.use("Agg")
+            print("Headless mode: skip Colab setup/browser download and external basemap tiles only.")
+            for name in DATASETS:
+                result = check(name, lambda: run_notebook(NOTEBOOKS / name, approved, commit))
+                if result is not None:
+                    report["notebooks"].append(result)
+            report["spatial_equivalence"] = check("Independent spatial equivalence", compare_baseline)
+        else:
+            print("SKIPPED: notebook execution and independent pipe geometry recalculation.", flush=True)
+        report["features"] = check("Feature Engineering", verify_features)
+
+        def validate_final_status():
+            assert_checkout(ROOT, commit)
+            final_status = json.loads(subprocess.check_output(["dvc", "status", "--json"], text=True))
+            if final_status:
+                raise RuntimeError(f"Validation modified operational data: {final_status}")
+            return "PASS"
+
+        report["integrity"] = check("Final workspace and DVC integrity", validate_final_status) or "FAIL"
+
     print("REAL_DATA_PARITY_RESULT", json.dumps(report), flush=True)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as stream:
-            stream.write("### Real-data notebook and baseline validation\n\n")
-            stream.write("| Notebook | Executed cells | Rows | Columns | Result |\n")
-            stream.write("|---|---:|---:|---:|---|\n")
-            for row in results:
-                stream.write(f"| {row['notebook']} | {row['executed_cells']} | {row['rows']} | {row['columns']} | PASS |\n")
-            for failure in failures:
-                stream.write(f"| {failure['notebook']} | — | — | — | FAIL |\n")
-            stream.write("\nBaseline: " + json.dumps(baseline) + "\n")
-            stream.write("\nWeather features: " + json.dumps(weather) + "\n")
-    if failures:
-        raise SystemExit(f"{len(failures)} real-data checks failed; inspect the cell-level tracebacks.")
+            stream.write(render_summary(report))
+    if report["failures"]:
+        raise SystemExit(f"{len(report['failures'])} real-data checks failed; inspect the tracebacks.")
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--scope", choices=["all", "features", "auto"], default="all")
+    main(parser.parse_args().scope)

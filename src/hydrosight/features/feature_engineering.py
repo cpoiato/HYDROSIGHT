@@ -461,7 +461,7 @@ def save_feature_dataframe():
 def print_historical_baseline(
     breaks_in_period: pd.DataFrame,
     pipe_cells: set[str],
-) -> None:
+) -> dict:
     history = breaks_in_period.loc[breaks_in_period["month"].dt.year.le(2023)]
     historical_counts = history.groupby("cell_id")["break_count"].sum()
 
@@ -480,6 +480,7 @@ def print_historical_baseline(
     print()
     print(f"{'Test year':<10} {'Captured breaks':>16} {'Total breaks':>13} {'Capture rate':>13}")
 
+    years = []
     for year in (2024, 2025):
         year_breaks = breaks_in_period.loc[breaks_in_period["month"].dt.year.eq(year)]
         total = year_breaks["break_count"].sum()
@@ -487,11 +488,20 @@ def print_historical_baseline(
             year_breaks["cell_id"].isin(priority_cells), "break_count"
         ].sum()
 
-        print(f"{year:<10} {captured:>16,} {total:>13,} {captured / total:>13.1%}")
+        rate = float(captured / total) if total else None
+        displayed_rate = f"{rate:.1%}" if rate is not None else "N/A"
+        print(f"{year:<10} {captured:>16,} {total:>13,} {displayed_rate:>13}")
+        years.append({
+            "year": year, "captured_breaks": int(captured),
+            "observed_breaks": int(total), "capture_rate": rate,
+        })
+
+    return {"priority_sectors": top_sector_count, "years": years}
 
 
 
-def main() -> None:
+def main() -> dict:
+    """Run the implemented feature calculations; return their actual results for validation."""
     grid = load_spatial_grid()
 
     gdf_hospitals_grid = assign_hospitals_to_grid(
@@ -519,7 +529,7 @@ def main() -> None:
         df_break_history["month"].dt.year.between(2016, 2025)
     ]
 
-    print_historical_baseline(breaks_in_period, pipe_sector_ids)
+    baseline = print_historical_baseline(breaks_in_period, pipe_sector_ids)
 
 
     df_target = build_target_variable(grid, df_break_history)
@@ -566,72 +576,39 @@ def main() -> None:
     print_weather_summary(df_weather_features)
 
     df_temporal_features = build_temporal_features(df_break_history,df_target_model)
-    print("Temporal feature last 12 month - Total rows:", len(df_temporal_features))
-
-    print(
-        "Duplicates:",
-        df_temporal_features.duplicated(
-            ["cell_id", "reference_date"]
-        ).sum()
-    )
-
-    print(
-        "Missing values:",
-        df_temporal_features["breaks_last_12m"].isna().sum()
-    )
-
-    print(
-        df_temporal_features[
-            [
-                "breaks_last_1m",
-                "breaks_last_3m",
-                "breaks_last_6m",
-                "breaks_last_12m"
-            ]
-        ].describe()
-    )
-
     temporal_columns = [
-        "breaks_last_1m",
-        "breaks_last_3m",
-        "breaks_last_6m",
-        "breaks_last_12m"
+        "breaks_last_1m", "breaks_last_3m", "breaks_last_6m", "breaks_last_12m"
     ]
-
+    windows = df_temporal_features[temporal_columns]
+    temporal_checks = {
+        "rows": len(df_temporal_features),
+        "duplicate_keys": int(df_temporal_features.duplicated(["cell_id", "reference_date"]).sum()),
+        "missing_values": int(windows.isna().sum().sum()),
+        "negative_values": int(windows.lt(0).sum().sum()),
+        "invalid_windows": int(
+            (windows["breaks_last_1m"].gt(windows["breaks_last_3m"])
+             | windows["breaks_last_3m"].gt(windows["breaks_last_6m"])
+             | windows["breaks_last_6m"].gt(windows["breaks_last_12m"])).sum()
+        ),
+    }
     print("\n=== TEMPORAL FEATURES VALIDATION ===")
+    print(windows.describe())
+    print(json.dumps(temporal_checks, indent=2))
+    print("First observed break:", df_break_history["month"].min())
+    print("First model reference:", df_target_model["reference_date"].min())
 
-    print(
-        "Missing values:",
-        df_temporal_features[temporal_columns].isna().sum().sum()
-    )
+    # In-memory results only; the final feature dataset is not yet persisted.
+    return {
+        "grid_sectors": len(grid),
+        "pipe_sector_ids": pipe_sector_ids,
+        "baseline": baseline,
+        "target": df_target_model,
+        "temporal": df_temporal_features,
+        "temporal_checks": temporal_checks,
+        "weather": df_weather_features,
+        "weather_input": df_weather,
+    }
 
-    print(
-        "Negative values:",
-        (df_temporal_features[temporal_columns] < 0).sum().sum()
-    )
 
-    print(
-        "Invalid temporal windows:",
-        (
-                (df_temporal_features["breaks_last_1m"]
-                 > df_temporal_features["breaks_last_3m"])
-                |
-                (df_temporal_features["breaks_last_3m"]
-                 > df_temporal_features["breaks_last_6m"])
-                |
-                (df_temporal_features["breaks_last_6m"]
-                 > df_temporal_features["breaks_last_12m"])
-        ).sum()
-    )
-
-    print(
-        "First observed break:",
-        df_break_history["month"].min()
-    )
-
-    print(
-        "First model reference:",
-        df_target_model["reference_date"].min()
-    )
 if __name__ == "__main__":
     main()

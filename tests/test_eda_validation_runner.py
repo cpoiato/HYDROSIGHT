@@ -41,5 +41,106 @@ def test_feature_changes_trigger_read_only_real_data_validation():
     assert workflow["permissions"]["contents"] == "read"
     job = workflow["jobs"]["parity"]
     runs = "\n".join(step.get("run", "") for step in job["steps"])
-    assert runs.index("dvc pull -r r2") < runs.index("python -m hydrosight.features.feature_engineering")
+    assert runs.index("dvc pull -r r2") < runs.index("python scripts/verify_eda_parity.py")
+    assert "src/hydrosight/eda/**" in triggers["push"]["paths"]
+    assert "dvc.lock" in triggers["push"]["paths"]
+    assert "src/hydrosight/preprocessing/**" in triggers["push"]["paths"]
+    assert "requirements-eda.txt" in triggers["push"]["paths"]
+    assert triggers["workflow_dispatch"]["inputs"]["scope"]["default"] == "all"
+    checkout = next(step for step in job["steps"] if step.get("uses", "").startswith("actions/checkout@"))
+    assert checkout["with"]["fetch-depth"] == 0
     assert "dvc push" not in runs and "dvc repro" not in runs
+
+
+import subprocess
+from unittest.mock import patch
+
+import pytest
+
+
+@pytest.mark.parametrize("paths, expected", [
+    (["src/hydrosight/features/feature_engineering.py"], "features"),
+    (["src/hydrosight/features/feature_engineering.py", "tests/test_feature_weather.py", "docs/github-actions-dvc.md"], "features"),
+    (["src/hydrosight/features/feature_engineering.py", "dvc.lock"], "all"),
+    (["src/hydrosight/features/feature_engineering.py", "requirements-eda.txt"], "all"),
+    (["src/hydrosight/features/feature_engineering.py", "src/hydrosight/eda/notebooks/03_eda_weather.ipynb"], "all"),
+    (["src/hydrosight/features/feature_engineering.py", "src/hydrosight/preprocessing/weather.py"], "all"),
+    (["src/hydrosight/features/feature_engineering.py", "scripts/verify_eda_parity.py"], "all"),
+    ([], "all"),
+])
+def test_scope_classifies_the_entire_change_set(paths, expected):
+    assert module.select_scope(paths) == expected
+
+
+def test_resolve_scope_uses_entire_push_and_disables_rename_detection():
+    before, head = "a" * 40, "b" * 40
+    with patch.object(module.subprocess, "check_output", return_value="src/hydrosight/features/feature_engineering.py\0") as git:
+        assert module.resolve_scope(head, before, "refs/heads/main") == "features"
+    git.assert_called_once_with(
+        ["git", "diff", "--name-only", "--no-renames", "-z", before, head], text=True
+    )
+
+
+def test_new_branch_uses_main_only_when_main_is_its_ancestor():
+    head, main = "b" * 40, "a" * 40
+    with patch.object(module.subprocess, "check_output", side_effect=[
+        main, main, "src/hydrosight/features/feature_engineering.py\0"
+    ]):
+        assert module.resolve_scope(head, "0" * 40, "refs/heads/feature") == "features"
+    with patch.object(module.subprocess, "check_output", side_effect=[main, "c" * 40]):
+        assert module.resolve_scope(head, "0" * 40, "refs/heads/feature") == "all"
+
+
+def test_missing_git_history_requires_full_audit():
+    with patch.object(module.subprocess, "check_output", side_effect=subprocess.CalledProcessError(128, "git")):
+        assert module.resolve_scope("b" * 40, "a" * 40, "refs/heads/main") == "all"
+
+
+def test_features_mode_skips_notebooks_and_independent_geometry(monkeypatch, tmp_path):
+    # Test-only stubs verify orchestration; no simulated operational outputs.
+    from hydrosight.eda import notebook_runtime
+    from hydrosight import source_snapshots
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
+    with (
+        patch.object(module.subprocess, "check_output", side_effect=["test-commit", "{}", "{}"]),
+        patch.object(notebook_runtime, "assert_checkout"),
+        patch.object(source_snapshots, "approved_sources", return_value={"test": "snapshot"}),
+        patch.object(module.os, "chdir"),
+        patch.object(module, "run_notebook") as notebook,
+        patch.object(module, "compare_baseline") as spatial,
+        patch.object(module, "verify_features", return_value=None) as features,
+    ):
+        module.main("features")
+    notebook.assert_not_called()
+    spatial.assert_not_called()
+    features.assert_called_once_with()
+    summary = (tmp_path / "summary.md").read_text()
+    assert "**SKIPPED**" in summary
+    assert "notebooks were not executed" in summary
+
+
+def test_summary_contains_measured_feature_results():
+    report = {
+        "commit": "test", "scope": "features", "notebooks": [],
+        "spatial_equivalence": None, "integrity": "PASS", "failures": [],
+        "features": {
+            "grid_sectors": 3, "eligible_sectors": 2, "reference_dates": 2,
+            "target_rows": 4, "target_positive": 1, "target_negative": 3,
+            "target_positive_rate": 0.25, "target_duplicate_keys": 0,
+            "first_reference": "2024-01-01", "last_reference": "2024-02-01",
+            "baseline": {"priority_sectors": 1, "years": [
+                {"year": 2024, "captured_breaks": 1, "observed_breaks": 2, "capture_rate": 0.5}]},
+            "temporal": {"rows": 4, "feature_columns": 4, "duplicate_keys": 0,
+                         "missing_values": 0, "negative_values": 0, "invalid_windows": 0},
+            "weather": {"reference_dates": 2, "feature_columns": 12,
+                        "excluded_temperature_measurements": 1, "affected_reference_windows": 1,
+                        "missing_aggregates": 0, "missing_days": {"precip_missing_days_last_30d": 3},
+                        "windows_with_missing_days": {"precip_missing_days_last_30d": 2}},
+        },
+    }
+    summary = module.render_summary(report)
+    for expected in ("| Target rows | 4 |", "| Positive targets | 1 |",
+                     "| Temporal feature columns | 4 |", "| Weather feature columns | 12 |",
+                     "| 2024 | 1 | 2 | 50.0% |", "| precip_missing_days_last_30d | 3 | 2 |",
+                     "not yet persisted", "**SKIPPED**"):
+        assert expected in summary
