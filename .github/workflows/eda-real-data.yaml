@@ -2,18 +2,37 @@ name: HYDROSIGHT Real-data EDA Validation
 
 on:
   workflow_dispatch:
+    inputs:
+      scope:
+        description: "Full EDA and features, or features only"
+        type: choice
+        options: [all, features]
+        default: all
+        required: true
   push:
     paths:
       - .github/workflows/eda-real-data.yaml
       - scripts/verify_eda_parity.py
       - src/hydrosight/features/**
+      - src/hydrosight/eda/**
+      - src/hydrosight/preprocessing/**
+      - src/hydrosight/source_snapshots.py
+      - src/hydrosight/main.py
+      - requirements-eda.txt
+      - .dvc/config
+      - dvc.yaml
+      - dvc.lock
+      - data/**/*.dvc
+      - data/processed/spatial_grid_manifest.json
+      - reports/download_manifest_*.json
+      - reports/download_weather_history_*.json
 
 permissions:
   contents: read
 
 jobs:
   parity:
-    name: Verify six notebooks and implemented features
+    name: Validate reviewed data and selected scope
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -23,6 +42,8 @@ jobs:
       MPLBACKEND: Agg
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
@@ -33,10 +54,8 @@ jobs:
           python -m pip freeze
       - name: Retrieve only the reviewed DVC data
         run: dvc pull -r r2
-      - name: Execute all EDA analyses and compare locked outputs
-        run: python scripts/verify_eda_parity.py
-      - name: Run the integrated feature engineering entry point
-        run: |
-          python -m hydrosight.features.feature_engineering
-          git diff --exit-code HEAD --
-          python -c 'import json, subprocess; status = json.loads(subprocess.check_output(["dvc", "status", "--json"], text=True)); assert not status, status'
+      - name: Validate selected scope and publish results
+        env:
+          VALIDATION_SCOPE: ${{ inputs.scope || 'auto' }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: python scripts/verify_eda_parity.py --scope "$VALIDATION_SCOPE"

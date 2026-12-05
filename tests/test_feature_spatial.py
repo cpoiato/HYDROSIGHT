@@ -79,9 +79,12 @@ def test_main_uses_same_population_for_baseline_and_temporal_targets(sectors, gr
         patch.object(features, "build_target_variable", return_value=targets),
         patch.object(features, "build_temporal_features", wraps=features.build_temporal_features) as temporal,
     ):
-        features.main()
+        result = features.main()
 
     read_summary.assert_called_once_with()
+    assert result["pipe_sector_ids"] == {"A", "C"}
+    pd.testing.assert_frame_equal(result["target"], targets.loc[[0, 2]])
+    assert result["temporal_checks"]["rows"] == 2
     assert baseline.call_args.args[1] == {"A", "C"}
     selected_targets = temporal.call_args.args[1]
     pd.testing.assert_frame_equal(selected_targets, targets.loc[[0, 2]])
