@@ -155,3 +155,14 @@ def test_feature_engineering_dvc_contract():
     assert acquisition_reports.issubset(stage["deps"])
     assert "dvc.lock" not in stage["deps"]
     assert "/feature_engineering" in (root / "data/pipeline/.gitignore").read_text().splitlines()
+
+
+def test_feature_outputs_are_not_tracked_by_git():
+    import subprocess
+
+    root = Path(__file__).resolve().parents[1]
+    tracked = subprocess.check_output(
+        ["git", "ls-files", "--", "data/pipeline/feature_engineering/"],
+        cwd=root, text=True,
+    )
+    assert not tracked.strip(), "Feature artifacts belong to DVC, not Git"
