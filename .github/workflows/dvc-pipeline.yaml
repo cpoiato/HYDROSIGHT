@@ -22,6 +22,7 @@ on:
       - dvc.yaml
       - dvc.lock
       - data/**/*.dvc
+      - data/pipeline/feature_engineering/**
       - data/processed/spatial_grid_manifest.json
       - src/hydrosight/main.py
       - src/hydrosight/source_snapshots.py
