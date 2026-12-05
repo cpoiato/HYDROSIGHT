@@ -26,17 +26,21 @@
 | Dashboard Streamlit/Plotly | Cartographie et explication des résultats issus de l’API |
 | CI/CD GitHub Actions et Docker | Tests, analyse statique, versionnement, construction et déploiement expérimental |
 
+## État de la chaîne de données après les PR 24 et 25
+
+Git/DVC et Cloudflare R2 versionnent les données et les résultats du prétraitement. Le Feature Engineering consomme le résumé spatial canonique pour la population commune à la baseline et au modèle (longueur positive), sans refaire l'association des conduites. La cible et les variables historiques/météorologiques sont implémentées et contrôlées sur données réelles; le dataset final n'est pas encore persisté. Les services et le déploiement proposés ci-dessus ne sont pas présentés comme opérationnels.
+
 ## 3. Séparation prédiction / impact
 
 Le **score prédictif** est construit avec les ruptures historiques et des variables connues à la date de référence. La **priorité opérationnelle** exploite ensuite les localisations actuelles des hôpitaux et écoles, indépendamment de la formation du modèle. On ne déduit pas d’une distance géographique l’appartenance à une même zone hydraulique.
 
 ## 4. Barrières anti-fuite
 
-- Pour une prévision à la fin de l’année T−1, aucune observation de T ne contribue aux variables.
+- Pour chaque référence mensuelle, les variables de rupture utilisent les 1, 3, 6 et 12 mois précédents et les variables météo les 30 jours précédents. La cible binaire couvre le mois de référence et les cinq mois suivants. Aucune observation de cette fenêtre future n'alimente les variables.
 - Transformation, imputation, encodage, sélection de variables et calibrage s’ajustent uniquement aux partitions d’entraînement.
 - Test final sur 2024–2025, sélection des hyperparamètres exclusivement sur des années antérieures; ne pas réutiliser le holdout comme validation itérative.
 - Inventaire actuel de 60 740 tronçons conservé en référence contemporaine, sans attribuer son matériau/longueur historique aux années anciennes.
-- Vérifier les règles de disponibilité des données météorologiques avant de considérer un décalage temporel comme suffisant.
+- La sélection météo exige une date de disponibilité strictement antérieure à la référence pour les températures, y compris interpolées; les mesures de précipitation et de neige conservent leurs jours manquants. Le délai de publication des sources reste à vérifier.
 
 ## 5. Exploitabilité et sécurité
 

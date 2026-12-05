@@ -11,7 +11,7 @@ Ce document sépare les **constats mesurés** des **tests à réaliser**. Il n�
 - Climat historique : 6 209 observations récupérées, avec au moins 300 jours de température chaque année entre 2016 et 2025. La présence et la qualité de la neige et des précipitations restent à contrôler individuellement.
 - Services actuels : 5 hôpitaux et 506 écoles, géométries valides; hors variables ML.
 
-## 2. Benchmarks déjà obtenus — capture top 10 %
+## 2. Benchmarks exploratoires historiques — capture top 10 %
 
 | Maille | Année | Exposition actuelle approximative | Récence | Total historique |
 | --- | --- | --- | --- | --- |
@@ -22,11 +22,22 @@ Ce document sépare les **constats mesurés** des **tests à réaliser**. Il n�
 
 Ces chiffres décrivent des méthodes statistiques, et non une performance ML. Le nombre de secteurs évalués est de 2 398 à 500 m et 697 à 1 km; l’inventaire actuel a servi à filtrer les cellules et ne constitue pas une exposition historiquement valide.
 
+### Référence actuelle validée (grille de 500 m)
+
+La population canonique est constituée des 2 516 secteurs dont la longueur de conduites est strictement positive, sur 3 615 cellules. Les PR 24 et 25 ont confirmé l'identité des secteurs avec la référence indépendante. Les 252 secteurs prioritaires sont classés selon les ruptures enregistrées de 2016 à 2023.
+
+| Année de test | Ruptures capturées | Ruptures observées | Taux |
+| --- | ---: | ---: | ---: |
+| 2024 | 77 | 178 | 43,3 % |
+| 2025 | 72 | 160 | 45,0 % |
+
+Ces valeurs remplacent la référence opérationnelle ancienne pour la population actuelle; les benchmarks ci-dessus restent des résultats exploratoires historiques. La comparaison future devra utiliser les mêmes données, critères et fenêtres d'évaluation.
+
 ## 3. Protocole de validation prévu
 
 1. Figer la grille, les règles d’inclusion des secteurs, la définition de la cible et les dates de coupure sans consulter le résultat de l’année future.
 2. Contrôler les doublons potentiels (21 correspondances jour/position/type; 30 paires très proches le même jour) sans les supprimer automatiquement.
-3. Créer les variables d’antériorité des ruptures (1, 3, 5 ans), voisinage et météo historique avec décalage de disponibilité documenté.
+3. Utiliser les variables déjà implémentées : ruptures sur 1, 3, 6 et 12 mois précédant la référence, et météo des 30 jours précédents (six agrégats et six compteurs de jours manquants). Finaliser les caractéristiques géographiques admissibles et l’assemblage. Cible binaire sur les six mois calendaires à compter de la référence mensuelle incluse.
 4. Utiliser une validation chronologique glissante sur années antérieures; conserver 2024–2025 comme test final, à ne pas réutiliser pour le choix d’hyperparamètres.
 5. Comparer plusieurs modèles simples et supervisés selon capture top 10 %, précision/rappel, PR-AUC si classification, et MAE si prédiction de comptages.
 6. Tester l’apport marginal du climat par ablation, en comparaison exacte avec le modèle sans climat.
@@ -34,7 +45,7 @@ Ces chiffres décrivent des méthodes statistiques, et non une performance ML. L
 
 ## 4. Validation de l’absence de fuite temporelle
 
-Pour une année cible Y, les observations de rupture et météorologiques retenues comme caractéristiques doivent être antérieures à la date de référence au début de Y et réellement disponibles à cette date. Les encodages, normalisations, imputations et calibrages sont ajustés sur l’entraînement uniquement. Des tests automatiques doivent échouer lorsqu’une variable utilise une date future; la présence d’un rapport d’audit ne suffit pas à prouver l’absence de fuite.
+Pour chaque date de référence mensuelle, les observations de rupture et météorologiques retenues comme caractéristiques doivent être strictement antérieures à cette date. Les températures interpolées sont filtrées selon leur date de disponibilité strictement antérieure à la référence; les dates d'observation servent de proxy pour les précipitations et la neige, sans certification du délai de publication. La validation réelle du PR 25 a confirmé 122 références, 12 variables météo, huit mesures indisponibles exclues dans trois fenêtres et aucun agrégat manquant. La couverture historique des étiquettes et les partitions futures restent à valider. Les encodages, normalisations, imputations et calibrages sont ajustés sur l’entraînement uniquement. Des tests automatiques doivent échouer lorsqu’une variable utilise une date future; la présence d’un rapport d’audit ne suffit pas à prouver l’absence de fuite.
 
 ## 5. Actualisation, supervision et réentraînement
 
@@ -46,9 +57,9 @@ Comparer au moins deux captures datées de dpcu-jr23 au moyen d’identifiants s
 | --- | --- |
 | Données réelles historiques et points spatiaux | Acquis |
 | Climat, hôpitaux, écoles téléchargés | Acquis |
-| Anti-fuite validée automatiquement | À démontrer |
+| Anti-fuite validée automatiquement | Tests des fenêtres historiques et de la disponibilité météo réussis; validation du dataset final et des partitions à réaliser |
 | ML supérieur aux références de manière robuste | À démontrer |
 | Nouvelles observations réelles entre captures | À démontrer |
-| Microservice, dashboard, CI/CD et surveillance | Non réalisés |
+| Microservice, dashboard, CI/CD et surveillance | CI et reproduction DVC/validation réelle opérationnelles; microservice, déploiement et surveillance à réaliser |
 
 **Décision actuelle :** poursuivre le benchmark expérimental sectoriel; ne pas certifier encore la faisabilité complète du système MLOps.

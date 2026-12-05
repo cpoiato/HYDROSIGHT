@@ -57,7 +57,11 @@ Périmètre du prototype : données réelles publiques de Calgary; grille fixe d
 
 **Unité de prévision :** une cellule géographique de 500 m × 500 m, identifiée par son secteur, et une date de référence mensuelle fixée au premier jour du mois.
 
-**Historique utilisé pour la variable temporelle :** les 12 mois calendaires précédant strictement la date de référence (ruptures enregistrées dans le secteur, sans inclure le mois de référence). Cette période historique de 12 mois ne constitue pas l’horizon prédit.
+**Historique utilisé pour les variables temporelles :** les 1, 3, 6 et 12 mois calendaires précédant strictement la date de référence (ruptures enregistrées dans le secteur, sans inclure le mois de référence). Ces périodes historiques ne constituent pas l’horizon prédit.
+
+**Population du modèle et de la baseline :** secteurs dont la longueur de conduites est strictement positive dans le résumé spatial DVC canonique. L’inventaire actuel ne constitue pas un état historique du réseau.
+
+**Fenêtre météorologique :** les 30 jours calendaires précédant strictement la référence. Moyenne, minimum et maximum des températures, jours de gel-dégel (minimum strictement négatif et maximum strictement positif), cumuls observés de précipitation et neige, avec six compteurs de jours manquants ou indisponibles. Les températures utilisées doivent être disponibles avant la référence; les agrégats entièrement inconnus restent manquants.
 
 **Horizon prédit :** les 6 mois calendaires à compter du mois de référence, inclusivement. La cible binaire vaut 1 si au moins une rupture est enregistrée dans le secteur pendant cette fenêtre de six mois; elle vaut 0 si aucune rupture n’est enregistrée, sous réserve de la fiabilité et de la couverture des observations.
 

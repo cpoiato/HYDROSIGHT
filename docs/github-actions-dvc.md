@@ -56,6 +56,7 @@ Automated tests execute the relevant operational cells independently on test-onl
 | Manual `preview` | Reproduce on selected branch with read credentials; report whether publication would be needed, without uploading or opening a PR. |
 | Manual `publish` on main | Reproduce and validate; publish to R2 using write credentials only if tracked DVC metadata changed, then open a review PR. |
 | Relevant push to main with variable enabled | Same selective publish process. |
+| Manual dispatch or push changing the real-data EDA workflow, its verification script, or feature modules | Strict DVC pull, six EDA equivalence checks, canonical sector and weather checks, and execution of the current feature module; no reproduction or publication. |
 
 There is no scheduled execution. No ordinary pull request invokes the remote-data workflow automatically. No automatic merge, synthetic production data, new source ingestion or model retraining is performed. Only changed `dvc.lock` and `data/pipeline/.gitignore` are staged by the automated publication workflow. Review CI results, including when PRs created by `GITHUB_TOKEN` do not trigger additional workflows.
 
@@ -100,3 +101,19 @@ For an intentional, reviewed publication, use write credentials, execute `dvc pu
 ## Real-data EDA equivalence validation
 
 Run **HYDROSIGHT Real-data EDA Validation** on the reviewed main commit after DVC validation. It uses read-only R2 credentials and a strict pull; it never reproduces, publishes, or changes the operational lock. The script executes the scientific code cells from all six notebooks in isolated namespaces, replacing only the Colab-specific startup with the already validated checkout and source selection, and omitting browser downloads and external basemap tiles. Exploratory JSONL exports are compared to the locked operational outputs. The baseline sector set is independently checked against sectors with positive mapped pipe length, and the existing historical baseline is printed. The run reports all failures rather than stopping at the first notebook. This is headless scientific execution, not a test of the Colab authentication or browser interface.
+
+## Feature engineering — implemented steps 1 and 2
+
+The feature module uses `sector_summary.jsonl` as the sole operational source of sectors with positive mapped pipe length. The same IDs feed the historical baseline and target filtering. Spatial recalculation is retained only as an independent verification in `verify_eda_parity.py`. The current inventory is not a historical network snapshot; neither the full-period observed break total nor current hospitals/schools are occurrence predictors.
+
+The weather function builds one row per distinct reference date, from the 30 calendar days strictly before it. It computes mean daily mean temperature, the lowest daily minimum and highest daily maximum, strict freeze-thaw counts (minimum below zero and maximum above zero, both available), observed precipitation and snow sums, and six missing-day counts. Temperature availability must strictly precede the reference date. Entirely unknown aggregates remain null, not zero. Missing-day counts include missing calendar records and temperatures unavailable at the reference date. Precipitation and snowfall use observation dates as their availability proxy; the source's publication latency is not certified.
+
+Real-data validation of PR #25: 122 references (2016-01-01 through 2026-02-01), 12 weather feature columns, eight unavailable temperature measurements excluded in three reference windows, zero missing aggregate cells. The verified baseline and target population contains 2,516 identical sector IDs. These counts describe the approved snapshots, not hard-coded production constraints.
+
+Local diagnostic execution after a strict DVC pull and a clean checkout:
+
+```bash
+PYTHONPATH=src python -m hydrosight.features.feature_engineering
+```
+
+This command exercises the implemented calculations but does not yet assemble, validate or persist a final feature dataset. `main.py`, the three existing DVC stages and `dvc.lock` remain unchanged until the completed dataset has a stable output contract. Do not expose a partial feature stage as a finished production stage.
