@@ -77,6 +77,17 @@ def test_main_uses_same_population_for_baseline_and_temporal_targets(sectors, gr
             return_value=pd.DataFrame({
                 "reference_date": pd.to_datetime(["2024-01-01"]),
                 "temp_mean_last_30d": [2.0],
+                "temp_min_last_30d": [-5.0],
+                "temp_max_last_30d": [8.0],
+                "freeze_thaw_days_last_30d": [4],
+                "precip_mm_last_30d": [10.0],
+                "snow_cm_last_30d": [5.0],
+                "temp_mean_missing_days_last_30d": [0],
+                "temp_min_missing_days_last_30d": [0],
+                "temp_max_missing_days_last_30d": [0],
+                "freeze_thaw_missing_days_last_30d": [0],
+                "precip_missing_days_last_30d": [0],
+                "snow_missing_days_last_30d": [0],
             }),
         ) as weather,
         patch.object(features, "print_weather_summary"),
@@ -103,6 +114,19 @@ def test_main_uses_same_population_for_baseline_and_temporal_targets(sectors, gr
     assert result["features"]["temp_mean_last_30d"].tolist() == [2.0, 2.0]
     assert result["features"]["target_6m"].tolist() == [1, 1]
     assert not {"pipe_length_m", "hospital_count", "school_count", "_merge"} & set(result["features"].columns)
+    checks = result["feature_checks"]
+    assert checks["status"] == "PASS"
+    assert checks["rows"] == 2
+    assert checks["columns"] == 19
+    assert checks["predictor_columns"] == 16
+    assert checks["unique_sectors"] == 2
+    assert checks["reference_dates"] == 1
+    assert checks["duplicate_keys"] == 0
+    assert checks["target_positive"] == 2
+    assert checks["target_negative"] == 0
+    assert checks["temporal_missing_values"] == 0
+    assert len(checks["weather_missing_values"]) == 6
+    assert all(value == 0 for value in checks["weather_missing_values"].values())
     weather.assert_called_once()
     pd.testing.assert_index_equal(
         pd.DatetimeIndex(weather.call_args.args[1]),
