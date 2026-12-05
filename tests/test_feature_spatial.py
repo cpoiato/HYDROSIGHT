@@ -113,11 +113,11 @@ def test_feature_module_does_not_recompute_pipe_geometry():
             assert name not in prohibited
 
 
-def test_geographic_context_keeps_every_sector_and_counts_distinct_memberships(sectors, grid):
+def test_geographic_context_keeps_every_sector_and_counts_distinct_memberships(sectors):
     # One hospital matches two cells, one duplicate pair, one outside.
     hospitals = pd.DataFrame({"cell_id": ["A", "B", "B", None]}, index=[0, 0, 0, 1])
     schools = pd.DataFrame({"cell_id": ["C", "C", None]}, index=[0, 1, 2])
-    result, diagnostics = features.aggregate_geographic_features(sectors, grid, hospitals, schools)
+    result, diagnostics = features.aggregate_geographic_features(sectors, hospitals, schools)
     assert result["cell_id"].tolist() == ["A", "B", "C"]
     assert result["pipe_length_m"].tolist() == [150.0, 0.0, 0.01]
     assert result["hospital_count"].tolist() == [1, 1, 0]
@@ -131,11 +131,11 @@ def test_geographic_context_keeps_every_sector_and_counts_distinct_memberships(s
     assert set(result.columns) == {"cell_id", "pipe_length_m", "hospital_count", "school_count"}
 
 
-def test_geographic_context_rejects_unknown_sector(sectors, grid):
+def test_geographic_context_rejects_unknown_sector(sectors):
     hospitals = pd.DataFrame({"cell_id": ["unknown"]})
     schools = pd.DataFrame({"cell_id": ["A"]})
     with pytest.raises(ValueError, match="Unknown sector"):
-        features.aggregate_geographic_features(sectors, grid, hospitals, schools)
+        features.aggregate_geographic_features(sectors, hospitals, schools)
 
 
 def test_services_use_geometry_not_dataframe_index():

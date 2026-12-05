@@ -222,7 +222,6 @@ def print_weather_summary(weather_features: pd.DataFrame) -> None:
 
 def aggregate_geographic_features(
     df_sectors: pd.DataFrame,
-    grid: gpd.GeoDataFrame,
     hospitals: gpd.GeoDataFrame,
     schools: gpd.GeoDataFrame,
 ) -> tuple[pd.DataFrame, dict]:
@@ -232,18 +231,10 @@ def aggregate_geographic_features(
     service record at most once per intersected sector; a facility on a
     boundary can contribute to several sectors. Preserve outside-grid counts.
     """
-    # The main entry point validates the canonical sector population before
-    # calling this function. Keep context limited to the three explicit fields.
+    # Precondition: select_pipe_sectors has validated this canonical summary
+    # against the active grid. Do not repeat sector selection or its validation.
     context = df_sectors[["cell_id", "pipe_length_m"]].copy()
     context["pipe_length_m"] = pd.to_numeric(context["pipe_length_m"], errors="raise")
-    if (
-        context["cell_id"].isna().any() or not context["cell_id"].is_unique
-        or set(context["cell_id"]) != set(grid["cell_id"])
-        or context["pipe_length_m"].isna().any()
-        or not np.isfinite(context["pipe_length_m"]).all()
-        or context["pipe_length_m"].lt(0).any()
-    ):
-        raise ValueError("Invalid geographic context input.")
 
     context = context.sort_values("cell_id").reset_index(drop=True)
     diagnostics = {}
@@ -558,7 +549,7 @@ def main() -> dict:
     df_sectors = load_sector_summary()
     pipe_sector_ids = select_pipe_sectors(df_sectors, grid)
     geographic, geographic_checks = aggregate_geographic_features(
-        df_sectors, grid, gdf_hospitals_grid, gdf_schools_grid
+        df_sectors, gdf_hospitals_grid, gdf_schools_grid
     )
     print("\n=== CURRENT GEOGRAPHIC CONTEXT (not ML predictors) ===")
     print(json.dumps(geographic_checks, indent=2))
