@@ -130,6 +130,61 @@ def compare_baseline() -> dict:
     return result
 
 
+def verify_weather_features() -> dict:
+    """Check real reference coverage and the exclusion of unavailable temperatures."""
+    import pandas as pd
+    from hydrosight.features import feature_engineering as features
+
+    history = pd.read_csv(
+        ROOT / "data/pipeline/break_history/breaks_by_sector_month.csv", parse_dates=["month"]
+    )
+    grid = features.load_spatial_grid()
+    targets = features.build_target_variable(grid, history)
+    references = targets["reference_date"].unique()
+    weather = features.load_processed_data("weather")
+    result = features.aggregate_weather_features(weather, references)
+    assert result["reference_date"].is_unique
+    assert set(result["reference_date"]) == set(pd.to_datetime(references))
+    missing_columns = [c for c in result if c.endswith("_missing_days_last_30d")]
+    assert result[missing_columns].ge(0).all().all()
+    assert result[missing_columns].le(30).all().all()
+
+    # Change unavailable observations in each reference window. None may
+    # change its features, including freeze-thaw counts. Test-only copies
+    # are never saved or used as operational inputs.
+    dates = pd.to_datetime(weather["date"])
+    affected_references = 0
+    excluded_measurements = 0
+    for reference in result["reference_date"]:
+        changed = weather.copy()
+        affected = 0
+        window = dates.ge(reference - pd.Timedelta(days=30)) & dates.lt(reference)
+        for column in ("temp_mean_c", "temp_min_c", "temp_max_c"):
+            available = pd.to_datetime(weather[f"{column}_available_date"])
+            unavailable = window & available.ge(reference) & weather[column].notna()
+            affected += int(unavailable.sum())
+            changed.loc[unavailable, column] += 1000
+        if affected:
+            affected_references += 1
+            excluded_measurements += affected
+            actual = features.aggregate_weather_features(changed, [reference])
+            expected = result.loc[result["reference_date"].eq(reference)].reset_index(drop=True)
+            pd.testing.assert_frame_equal(actual, expected)
+
+    features.print_weather_summary(result)
+    report = {
+        "reference_dates": len(result),
+        "first_reference": str(result["reference_date"].min().date()),
+        "last_reference": str(result["reference_date"].max().date()),
+        "feature_columns": len(result.columns) - 1,
+        "affected_reference_windows": affected_references,
+        "excluded_temperature_measurements": excluded_measurements,
+        "missing_aggregates": int(result.isna().sum().sum()),
+    }
+    print("PASS: real weather feature coverage and availability", json.dumps(report), flush=True)
+    return report
+
+
 def main() -> None:
     import matplotlib
     matplotlib.use("Agg")
@@ -162,11 +217,18 @@ def main() -> None:
         import traceback
         traceback.print_exc()
         failures.append({"notebook": "spatial baseline", "error": str(error)})
+    weather = None
+    try:
+        weather = verify_weather_features()
+    except Exception as error:
+        import traceback
+        traceback.print_exc()
+        failures.append({"notebook": "weather features", "error": str(error)})
     assert_checkout(ROOT, commit)
     final_status = json.loads(subprocess.check_output(["dvc", "status", "--json"], text=True))
     if final_status:
         raise RuntimeError(f"Validation modified operational data: {final_status}")
-    report = {"commit": commit, "notebooks": results, "baseline": baseline, "failures": failures}
+    report = {"commit": commit, "notebooks": results, "baseline": baseline, "weather_features": weather, "failures": failures}
     print("REAL_DATA_PARITY_RESULT", json.dumps(report), flush=True)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
@@ -179,6 +241,7 @@ def main() -> None:
             for failure in failures:
                 stream.write(f"| {failure['notebook']} | — | — | — | FAIL |\n")
             stream.write("\nBaseline: " + json.dumps(baseline) + "\n")
+            stream.write("\nWeather features: " + json.dumps(weather) + "\n")
     if failures:
         raise SystemExit(f"{len(failures)} real-data checks failed; inspect the cell-level tracebacks.")
 

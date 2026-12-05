@@ -125,31 +125,107 @@ def assign_schools_to_grid(
 
 
 
-def aggregate_weather_features(df_weather: pd.DataFrame) -> pd.DataFrame:
-    dates = pd.to_datetime(df_weather["date"])
-    weather = df_weather.loc[dates.dt.year.between(2016, 2025)].copy()
-    weather["month"] = dates.loc[weather.index].dt.to_period("M")
+def aggregate_weather_features(
+    df_weather: pd.DataFrame, reference_dates
+) -> pd.DataFrame:
+    """Build point-in-time weather features for the previous 30 calendar days.
 
-    monthly = weather.groupby("month").agg(
-        precipitation_days=("precip_mm", "count"),
-        snowfall_days=("snow_cm", "count"),
-        precipitation_mm=("precip_mm", lambda values: values.sum(min_count=1)),
-        snowfall_cm=("snow_cm", lambda values: values.sum(min_count=1)),
-    )
-    monthly.insert(0, "calendar_days", monthly.index.days_in_month)
-    return monthly
+    The window is [reference_date - 30 days, reference_date).
+    Temperature estimates may only be used after their dependency date.
+    Missing calendar days and unavailable measurements count as missing;
+    precipitation and snowfall totals sum observed values only.
+    """
+    temperature = {
+        "temp_mean_c": ("temp_mean_last_30d", "mean"),
+        "temp_min_c": ("temp_min_last_30d", "min"),
+        "temp_max_c": ("temp_max_last_30d", "max"),
+    }
+    measurements = [*temperature, "precip_mm", "snow_cm"]
+    availability = [f"{column}_available_date" for column in temperature]
+    required = {"date", *measurements, *availability}
+    if not required.issubset(df_weather.columns):
+        raise ValueError(f"Missing weather columns: {sorted(required - set(df_weather.columns))}")
+
+    weather = df_weather[["date", *measurements, *availability]].copy()
+    weather["date"] = pd.to_datetime(weather["date"], errors="raise")
+    dates = weather["date"]
+    if (
+        weather.empty or dates.isna().any() or not dates.is_unique
+        or dates.dt.tz is not None or not dates.eq(dates.dt.normalize()).all()
+    ):
+        raise ValueError("Expected unique, non-null daily weather dates.")
+    if "station_id" in df_weather and df_weather["station_id"].nunique(dropna=False) != 1:
+        raise ValueError("Expected a single weather station.")
+
+    for column in measurements:
+        weather[column] = pd.to_numeric(weather[column], errors="raise")
+        if not np.isfinite(weather[column].dropna()).all():
+            raise ValueError(f"Non-finite weather measurement: {column}")
+    for column in temperature:
+        key = f"{column}_available_date"
+        weather[key] = pd.to_datetime(weather[key], errors="raise")
+        if (
+            weather[key].dt.tz is not None
+            or not weather[key].dropna().eq(weather[key].dropna().dt.normalize()).all()
+            or not weather[key].isna().equals(weather[column].isna())
+            or weather[key].lt(dates).any()
+        ):
+            raise ValueError(f"Invalid temperature availability: {key}")
+
+    references = pd.DatetimeIndex(pd.to_datetime(reference_dates, errors="raise"))
+    if (
+        references.empty or references.hasnans or references.tz is not None
+        or not (references == references.normalize()).all()
+    ):
+        raise ValueError("Expected non-null daily reference dates.")
+    references = references.unique().sort_values()
+    weather = weather.set_index("date").sort_index()
+    rows = []
+
+    for reference in references:
+        calendar = pd.date_range(
+            reference - pd.Timedelta(days=30), periods=30, freq="D"
+        )
+        window = weather.reindex(calendar)
+        row = {"reference_date": reference}
+
+        for column, (feature, operation) in temperature.items():
+            usable = window[column].where(
+                window[f"{column}_available_date"].lt(reference)
+            )
+            row[feature] = getattr(usable, operation)()
+            row[f"{column.removesuffix('_c')}_missing_days_last_30d"] = int(usable.isna().sum())
+            window[column] = usable
+
+        paired = window["temp_min_c"].notna() & window["temp_max_c"].notna()
+        row["freeze_thaw_days_last_30d"] = (
+            int((paired & window["temp_min_c"].lt(0) & window["temp_max_c"].gt(0)).sum())
+            if paired.any() else np.nan
+        )
+        row["freeze_thaw_missing_days_last_30d"] = int((~paired).sum())
+
+        for column, prefix in (("precip_mm", "precip"), ("snow_cm", "snow")):
+            row[f"{column}_last_30d"] = window[column].sum(min_count=1)
+            row[f"{prefix}_missing_days_last_30d"] = int(window[column].isna().sum())
+
+        rows.append(row)
+
+    return pd.DataFrame(rows)
 
 
-def print_weather_summary(monthly_weather: pd.DataFrame) -> None:
-    print("\n=== Monthly weather coverage (2016–2025) ===")
-    print("Months covered:", len(monthly_weather))
+def print_weather_summary(weather_features: pd.DataFrame) -> None:
+    print("\n=== Previous 30-day weather features ===")
+    print("Reference dates:", len(weather_features))
+    print("First reference:", weather_features["reference_date"].min())
+    print("Last reference:", weather_features["reference_date"].max())
+    missing_columns = [
+        column for column in weather_features if column.endswith("_missing_days_last_30d")
+    ]
+    print("Reference windows with missing or unavailable measurements:")
+    print(weather_features[missing_columns].gt(0).sum().to_string())
+    print("Missing aggregate values:")
+    print(weather_features.isna().sum().to_string())
 
-    for label, column in [
-        ("Precipitation", "precipitation_days"),
-        ("Snowfall", "snowfall_days"),
-    ]:
-        missing_days = monthly_weather["calendar_days"] - monthly_weather[column]
-        print(f"{label}: {missing_days.gt(0).sum()} months with missing measurements")
 
 def aggregate_geographic_features():
     pass
@@ -446,9 +522,6 @@ def main() -> None:
     print_historical_baseline(breaks_in_period, pipe_sector_ids)
 
 
-    monthly_weather = aggregate_weather_features(df_weather)
-    print_weather_summary(monthly_weather)
-
     df_target = build_target_variable(grid, df_break_history)
 
     print("Unique sectors:", df_target["cell_id"].nunique())
@@ -486,6 +559,11 @@ def main() -> None:
     print("Sectors:", df_target_model["cell_id"].nunique())
     print("Observations:", len(df_target_model))
     print(df_target_model["target_6m"].value_counts())
+
+    df_weather_features = aggregate_weather_features(
+        df_weather, df_target_model["reference_date"].unique()
+    )
+    print_weather_summary(df_weather_features)
 
     df_temporal_features = build_temporal_features(df_break_history,df_target_model)
     print("Temporal feature last 12 month - Total rows:", len(df_temporal_features))
