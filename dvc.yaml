@@ -71,3 +71,22 @@ stages:
       - data/pipeline/break_history
     outs:
       - data/pipeline/spatial_relationships
+
+  feature_engineering:
+    cmd: PYTHONPATH=src python -m hydrosight.main feature-engineering
+    deps:
+      - src/hydrosight/main.py
+      - src/hydrosight/features/feature_engineering.py
+      - src/hydrosight/source_snapshots.py
+      - requirements-eda.txt
+      - reports/download_manifest_20261024T153107Z.json
+      - reports/download_weather_history_20261026T180018Z.json
+      - data/processed/spatial_grid.geojson
+      - data/processed/spatial_grid_manifest.json
+      - data/pipeline/preprocessed/weather.jsonl
+      - data/pipeline/preprocessed/hospitals.jsonl
+      - data/pipeline/preprocessed/schools.jsonl
+      - data/pipeline/break_history/breaks_by_sector_month.csv
+      - data/pipeline/spatial_relationships/sector_summary.jsonl
+    outs:
+      - data/pipeline/feature_engineering

@@ -25,7 +25,8 @@ def test_dvc_pipeline_has_no_schedule_or_unfiltered_push():
     assert not re.search(r"(?m)^  schedule:\s*$", workflow)
     assert re.search(r"(?m)^  push:\s*\n    branches: \[main\]\s*\n    paths:", workflow)
     assert "src/hydrosight/eda/" not in workflow
-    assert "src/hydrosight/features/" not in workflow
+    assert "src/hydrosight/features/**" in workflow
+    assert "requirements-eda.txt" in workflow
 
 
 def test_automatic_dvc_runs_only_when_enabled():

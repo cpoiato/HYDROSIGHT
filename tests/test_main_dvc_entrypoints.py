@@ -116,6 +116,42 @@ def test_dvc_commands_point_to_main_without_duplicate_stage_implementations():
         assert "      - src/hydrosight/main.py" in match.group(1)
 
 
-def test_features_command_not_exposed_before_implementation():
-    # Do not claim feature engineering is executable until US-13 is implemented.
-    assert not hasattr(app, "run_features")
+def test_feature_engineering_cli_delegates_to_canonical_module():
+    from hydrosight.features import feature_engineering
+
+    with patch.object(feature_engineering, "main") as build, patch.object(
+        sys, "argv", ["hydrosight", "feature-engineering"]
+    ):
+        app.main()
+    build.assert_called_once_with()
+
+
+def test_feature_engineering_dvc_contract():
+    import yaml
+
+    root = Path(__file__).resolve().parents[1]
+    stages = yaml.safe_load((root / "dvc.yaml").read_text())["stages"]
+    assert {"preprocess", "break_history", "spatial_relationships", "feature_engineering"}.issubset(stages)
+    stage = stages["feature_engineering"]
+    assert stage["cmd"] == "PYTHONPATH=src python -m hydrosight.main feature-engineering"
+    assert stage["outs"] == ["data/pipeline/feature_engineering"]
+    assert {
+        "src/hydrosight/main.py",
+        "src/hydrosight/features/feature_engineering.py",
+        "src/hydrosight/source_snapshots.py",
+        "requirements-eda.txt",
+        "data/processed/spatial_grid.geojson",
+        "data/processed/spatial_grid_manifest.json",
+        "data/pipeline/preprocessed/weather.jsonl",
+        "data/pipeline/preprocessed/hospitals.jsonl",
+        "data/pipeline/preprocessed/schools.jsonl",
+        "data/pipeline/break_history/breaks_by_sector_month.csv",
+        "data/pipeline/spatial_relationships/sector_summary.jsonl",
+    }.issubset(stage["deps"])
+    acquisition_reports = {
+        path for path in stages["preprocess"]["deps"]
+        if path.startswith(("reports/download_manifest_", "reports/download_weather_history_"))
+    }
+    assert acquisition_reports.issubset(stage["deps"])
+    assert "dvc.lock" not in stage["deps"]
+    assert "/feature_engineering" in (root / "data/pipeline/.gitignore").read_text().splitlines()

@@ -13,6 +13,7 @@ import re
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 NOTEBOOKS = ROOT / "src/hydrosight/eda/notebooks"
@@ -27,6 +28,29 @@ DATASETS = {
         "spatial_relationships", "spatial_relationships/sector_summary.jsonl"
     ),
 }
+
+
+def publication_pending(status: dict) -> bool:
+    """Defer automatic audits only for known changed pipeline dependencies.
+
+    Missing or changed outputs and unknown status categories must not be
+    mistaken for a reviewed publication in progress.
+    """
+    stages = {"preprocess", "break_history", "spatial_relationships", "feature_engineering"}
+    return bool(status) and all(
+        name in stages and isinstance(changes, list) and bool(changes)
+        and all(
+            change == "changed command"
+            or (
+                isinstance(change, dict)
+                and set(change) == {"changed deps"}
+                and bool(change["changed deps"])
+                and all(value in {"modified", "new"} for value in change["changed deps"].values())
+            )
+            for change in changes
+        )
+        for name, changes in status.items()
+    )
 
 
 def select_scope(changed_paths: list[str]) -> str:
@@ -223,7 +247,28 @@ def verify_features() -> dict:
     import pandas as pd
     from hydrosight.features import feature_engineering as features
 
-    run = features.main()
+    with TemporaryDirectory(prefix="hydrosight-feature-validation-") as directory:
+        temporary = Path(directory)
+        run = features.main(output_dir=temporary)
+        expected_report = {
+            "features": run["feature_checks"],
+            "geographic_context": run["geographic_checks"],
+        }
+        for folder in (temporary, features.FEATURE_OUTPUT_DIR):
+            for key, filename in (
+                ("features", "features.parquet"),
+                ("geographic_context", "geographic_context.parquet"),
+            ):
+                pd.testing.assert_frame_equal(
+                    pd.read_parquet(folder / filename),
+                    run[key].reset_index(drop=True),
+                    check_exact=True,
+                )
+            actual_report = json.loads(
+                (folder / "validation_report.json").read_text(encoding="utf-8")
+            )
+            assert actual_report == expected_report, f"Feature report differs: {folder}"
+    print("PASS: persisted feature and geographic data match canonical calculations", flush=True)
     target, temporal, weather = run["target"], run["temporal"], run["weather"]
     keys = ["cell_id", "reference_date"]
     references = pd.DatetimeIndex(target["reference_date"].unique()).sort_values()
@@ -287,6 +332,8 @@ def verify_features() -> dict:
         "temporal": {**temporal_checks, "feature_columns": len(columns)},
         "weather": weather_report,
         "geographic_context": geographic_report,
+        "consolidated": run["feature_checks"],
+        "persistence": "PASS",
     }
 
 
@@ -387,7 +434,14 @@ def render_summary(report: dict) -> str:
                 f"{details['unassigned_records']} | {details['multi_sector_records']} | "
                 f"{details['sector_memberships']} | {details['sectors_with_service']} |"
             )
-        lines.extend(["", "Final consolidated feature dataset: **not yet persisted**."])
+        consolidated = feature["consolidated"]
+        lines.extend([
+            "", "### Consolidated feature artifacts", "",
+            f"- Validation: **{consolidated['status']}**",
+            f"- Dataset: {consolidated['rows']:,} rows × {consolidated['columns']} columns",
+            f"- Predictors: {consolidated['predictor_columns']}",
+            f"- Persisted Parquet and JSON equivalence: **{feature['persistence']}**",
+        ])
     else:
         lines.append("**FAIL** — feature validation did not complete.")
     lines.extend(["", "### Input and workspace integrity", "",

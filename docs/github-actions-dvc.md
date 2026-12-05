@@ -4,13 +4,13 @@
 
 Cloudflare R2 is the sole DVC remote. Git tracks source code, EDA notebooks, tests, manifests, DVC pointers, `dvc.yaml`, and `dvc.lock`; R2 stores content-addressed data objects. The configured remote is `r2`, with URL `s3://hydrosight/dvc`, the account-specific R2 endpoint and region `auto` in `.dvc/config`.
 
-The current pipeline uses fixed official source snapshots from October 2026 and a versioned 500 m spatial grid. It reproduces three stages: `preprocess` (five JSONL datasets), `break_history` (CSV and quality JSON), and `spatial_relationships` (sector summary JSONL). Feature engineering does not yet persist a final dataset and is not a DVC stage. Model training, acquisition of new observations, drift monitoring and retraining are not implemented by this workflow.
+The current pipeline uses fixed official source snapshots from October 2026 and a versioned 500 m spatial grid. It defines four stages: `preprocess` (five JSONL datasets), `break_history` (CSV and quality JSON), `spatial_relationships` (sector summary JSONL), and `feature_engineering` (validated Parquet datasets and JSON quality report). The feature artifacts become reviewed operational data only after the DVC publication workflow succeeds and its metadata PR is merged. Model training, acquisition of new observations, drift monitoring and retraining are not implemented by this workflow.
 
 ## Acquisition and source approval
 
 The default `python download_calgary_data.py` (also `--all`) refreshes the five sources, including weather from 2010 through the acquisition year. Use `--history-only` for the separate 1960–2009 historical station. Run from a clean, materialized `data/raw.dvc` state. New real source files and dated reports are candidates; a failed/partial acquisition preserves successful files and its dated report but never replaces the latest successful full-acquisition report. Review or archive unversioned partial files before starting another acquisition. `--version-dvc` records a successful acquisition locally; it never publishes or selects it.
 
-Approval is a reviewed change to the existing `preprocess` stage of `dvc.yaml`: update the six selected source arguments and corresponding file dependencies as needed, and include the matching immutable dated acquisition reports as dependencies. Keep reports for any unchanged source. Verify that the corresponding files exist in the materialized raw snapshot and pass the recorded hashes; version raw data and publish with authorized R2 credentials before approving the Git metadata. Do not select by file modification time or by `latest_download_manifest.json`. The latter is informational only. New combined weather files have SHA-256 and size in their reports; the two original combined files lack acquisition hashes and are verified against existing DVC lock MD5 and size instead.
+Approval is a reviewed change to the existing `preprocess` stage of `dvc.yaml`: update the six selected source arguments and corresponding file dependencies as needed, and include the matching immutable dated acquisition reports as dependencies. Keep reports for any unchanged source. Keep the acquisition-report dependencies of `feature_engineering` synchronized with the selected preprocessing reports, because the feature target cutoff consumes their provenance. Verify that the corresponding files exist in the materialized raw snapshot and pass the recorded hashes; version raw data and publish with authorized R2 credentials before approving the Git metadata. Do not select by file modification time or by `latest_download_manifest.json`. The latter is informational only. New combined weather files have SHA-256 and size in their reports; the two original combined files lack acquisition hashes and are verified against existing DVC lock MD5 and size instead.
 
 `hydrosight.source_snapshots.approved_sources(root)` exposes this same selection to notebooks and returns the exact source path, immutable report path and acquisition timestamp. `verify_files=True` checks local bytes against recorded hashes. DVC preprocessing verifies the selected sources before producing operational outputs. The target cutoff reads the selected water-break acquisition report and rejects a selection absent from the preprocessing lock; this does not certify historical coverage or prove the current pipeline outputs are up to date. Reproduce and validate the complete pipeline before training.
 
@@ -56,8 +56,8 @@ Automated tests execute the relevant operational cells independently on test-onl
 | Manual `preview` | Reproduce on selected branch with read credentials; report whether publication would be needed, without uploading or opening a PR. |
 | Manual `publish` on main | Reproduce and validate; publish to R2 using write credentials only if tracked DVC metadata changed, then open a review PR. |
 | Relevant push to main with variable enabled | Same selective publish process. |
-| Feature-only push (feature modules, optionally related tests and Markdown documentation) | Strict DVC pull and validation of the actual implemented feature calculations, without executing the notebooks or independently recomputing pipe geometry. |
-| Push affecting EDA, data dependencies, requirements or validation infrastructure, or uncertain change history | Full read-only validation: six notebooks, independent spatial equivalence and implemented features. |
+| Feature-only push (feature modules, optionally related tests and Markdown documentation) | Main-branch DVC reproduction and selective publication when enabled. The read-only EDA audit defers explicitly when the reviewed lock is pending; when current, feature-only scope validates the calculations and persisted artifacts. |
+| Push affecting EDA, data dependencies, requirements or validation infrastructure, or uncertain change history | Full read-only validation of six notebooks, independent spatial equivalence and persisted features when the lock is current. A missing initial feature lock or changed pipeline dependencies defers the automatic audit, not manual validation. A deferred audit is not a pass. Missing or modified locked outputs are not silently accepted. |
 | Manual real-data validation | Select `all` (default) or explicitly select `features`. |
 
 There is no scheduled execution. No ordinary pull request invokes the remote-data workflow automatically. No automatic merge, synthetic production data, new source ingestion or model retraining is performed. Only changed `dvc.lock` and `data/pipeline/.gitignore` are staged by the automated publication workflow. Review CI results, including when PRs created by `GITHUB_TOKEN` do not trigger additional workflows.
@@ -69,7 +69,7 @@ From the repository root, use Python 3.13:
 ```bash
 python3.13 -m venv .venv
 source .venv/bin/activate
-python -m pip install "dvc[s3]" pytest numpy pandas geopandas shapely nbformat PyYAML "pyOpenSSL==25.3.0"
+python -m pip install "dvc[s3]" pytest numpy pandas geopandas shapely nbformat PyYAML pyarrow "pyOpenSSL==25.3.0"
 python -m pip check
 ```
 
@@ -88,7 +88,7 @@ dvc status -c
 dvc dag
 ```
 
-Expected: the only remote is `r2`; the three committed stages are reproducible; tests and grid/history quality checks pass. Review any change to the lockfile. Remote synchronization alone does not prove scientific validity or unchanged workspace contents.
+Expected: the only remote is `r2`; the four committed stages are reproducible after the reviewed feature lock is merged; tests and grid/history quality checks pass. Review any change to the lockfile. Remote synchronization alone does not prove scientific validity or unchanged workspace contents.
 
 For an intentional, reviewed publication, use write credentials, execute `dvc push -r r2`, verify `dvc status -c`, and commit only reviewed metadata on a branch for a PR. Never commit local credentials or cache objects. Unset credential environment variables at the end of the session. Respect [data licensing requirements](DATA_LICENSES.md).
 
@@ -104,7 +104,7 @@ For an intentional, reviewed publication, use write credentials, execute `dvc pu
 
 Run **HYDROSIGHT Real-data EDA Validation** on the reviewed main commit after DVC validation. It uses read-only R2 credentials and a strict pull; it never reproduces, publishes, or changes the operational lock. In full mode the script executes the scientific code cells from all six notebooks in isolated namespaces, replacing only the Colab-specific startup with the already validated checkout and source selection, and omitting browser downloads and external basemap tiles. Exploratory JSONL exports are compared to the locked operational outputs. The baseline sector set is independently checked against sectors with positive mapped pipe length, and the existing historical baseline is printed. The run reports all failures rather than stopping at the first notebook. Automatic scope compares the entire push; for a new branch, feature-only mode is allowed only when it contains the current main commit and the change set is exclusively feature-related. Unknown history falls back to full validation. The GitHub Actions summary explicitly distinguishes skipped notebook/spatial checks from passed checks and reports target counts, temporal integrity, historical baseline and weather coverage from the single feature entry-point execution. Both scopes verify approved source bytes, a clean checkout and unchanged DVC status. This is headless scientific execution, not a test of the Colab authentication or browser interface.
 
-## Feature engineering — implemented steps 1–3
+## Feature engineering — validated artifacts and DVC integration
 
 The feature module uses `sector_summary.jsonl` as the sole operational source of sectors with positive mapped pipe length. The same IDs feed the historical baseline and target filtering. Spatial recalculation is retained only as an independent verification in `verify_eda_parity.py`. The current inventory is not a historical network snapshot; neither the full-period observed break total nor current hospitals/schools are occurrence predictors.
 
@@ -114,14 +114,24 @@ Real-data validation of PR #25: 122 references (2016-01-01 through 2026-02-01), 
 
 ### Current geographic context
 
-The geographic result has one row per active grid sector and only four fields: `cell_id`, `pipe_length_m`, `hospital_count`, `school_count`. Pipe length is read from the canonical summary, without a new pipe geometry join. Each cleaned hospital or school record is counted once per intersected sector; boundary or polygon intersections may span several sectors. Unassigned records and multi-sector memberships are reported separately; zero counts mean no record intersected the sector in the current cleaned snapshot, not proof of absence of service. No current infrastructure attribute or essential service count is a historical occurrence predictor. No new calculation of pipe count, average diameter or material diversity is needed for the current model. The geographic context is kept separate from the historical target and feature tables; the final persistence step will version it separately.
+The geographic result has one row per active grid sector and only four fields: `cell_id`, `pipe_length_m`, `hospital_count`, `school_count`. Pipe length is read from the canonical summary, without a new pipe geometry join. Each cleaned hospital or school record is counted once per intersected sector; boundary or polygon intersections may span several sectors. Unassigned records and multi-sector memberships are reported separately; zero counts mean no record intersected the sector in the current cleaned snapshot, not proof of absence of service. No current infrastructure attribute or essential service count is a historical occurrence predictor. No new calculation of pipe count, average diameter or material diversity is needed for the current model. The geographic context is kept separate from the historical target and feature tables; the persistence step versions it separately from the historical feature dataset.
 
-The real-data summary includes geographic coverage and service membership diagnostics. No new workflow, upstream output or scientific rule is introduced.
+The real-data summary includes geographic coverage, service membership diagnostics and persisted feature equivalence. Existing upstream scientific rules remain unchanged.
 
 Local diagnostic execution after a strict DVC pull and a clean checkout:
 
 ```bash
-PYTHONPATH=src python -m hydrosight.features.feature_engineering
+PYTHONPATH=src python -m hydrosight.main feature-engineering
 ```
 
-This command exercises the implemented calculations but does not yet assemble, validate or persist a final feature dataset. `main.py`, the three existing DVC stages and `dvc.lock` remain unchanged until the completed dataset has a stable output contract. Do not expose a partial feature stage as a finished production stage.
+The command builds, validates and writes the artifacts in `data/pipeline/feature_engineering/`. Use it for individual local development; use `dvc repro` for operational reproduction. Do not add Parquet files to Git or run `dvc add` on stage outputs.
+
+| Artifact | Contract |
+| --- | --- |
+| `features.parquet` | One row per eligible sector and monthly reference; 2 identifiers, 16 predictors and the six-month binary target (19 columns). |
+| `geographic_context.parquet` | Current context, one row per active sector; four columns, separate from historical predictors. |
+| `validation_report.json` | Canonical feature validation and current geographic diagnostics, without execution timestamps. |
+
+PyArrow is required for Parquet. The tests use only temporary directories and test-only fixtures; read-only real-data validation independently recalculates in temporary storage and compares values, column order, dtypes and the JSON report with the locked artifacts. The DVC publication gate runs those same feature checks after reproduction, before any R2 write. Dependencies are not yet fully pinned across platforms; byte reproducibility across different library versions is not assumed.
+
+For the initial publication, merge the implementation PR only after CI passes, then run the existing DVC publish operation (or allow the enabled automatic main workflow to run). Review the generated `dvc.lock` metadata PR, verify successful R2 publication, merge the metadata PR, and run the strict read-only validation on main. No dataset is considered published merely because the stage is configured.
