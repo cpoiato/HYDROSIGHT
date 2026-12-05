@@ -53,8 +53,8 @@ stages:
       size: 30113
     - path: src/hydrosight/main.py
       hash: md5
-      md5: 2da1c8cd6b8bffcb8ee3a5a53f5b2c79
-      size: 12888
+      md5: ac99c47b6efc479ab19be028a986d415
+      size: 13314
     - path: src/hydrosight/preprocessing/hospitals.py
       hash: md5
       md5: ea80b961b38b4b30f32dbfe711ab35f6
@@ -110,8 +110,8 @@ stages:
       size: 216
     - path: src/hydrosight/main.py
       hash: md5
-      md5: 2da1c8cd6b8bffcb8ee3a5a53f5b2c79
-      size: 12888
+      md5: ac99c47b6efc479ab19be028a986d415
+      size: 13314
     - path: src/hydrosight/preprocessing/break_history.py
       hash: md5
       md5: 613f9fa8135e5e5b9930ce30482086da
@@ -154,8 +154,8 @@ stages:
       size: 216
     - path: src/hydrosight/main.py
       hash: md5
-      md5: 2da1c8cd6b8bffcb8ee3a5a53f5b2c79
-      size: 12888
+      md5: ac99c47b6efc479ab19be028a986d415
+      size: 13314
     - path: src/hydrosight/preprocessing/spatial_relationships.py
       hash: md5
       md5: d1dd11d5beb91835b499a56ebb71aa0e
@@ -166,3 +166,64 @@ stages:
       md5: 96cc9c0a2ddb36f40980a628a76a5cbe.dir
       size: 701742
       nfiles: 1
+  feature_engineering:
+    cmd: PYTHONPATH=src python -m hydrosight.main feature-engineering
+    deps:
+    - path: data/pipeline/break_history/breaks_by_sector_month.csv
+      hash: md5
+      md5: 3cf05c85df65e1f48fc8df08fbe0d2e0
+      size: 1007583
+    - path: data/pipeline/preprocessed/hospitals.jsonl
+      hash: md5
+      md5: 9ba62df0740654ad0cadf6a3e0b3d1c2
+      size: 2774
+    - path: data/pipeline/preprocessed/schools.jsonl
+      hash: md5
+      md5: 4f7ba45a91f71a99d7233156aa0749ab
+      size: 414286
+    - path: data/pipeline/preprocessed/weather.jsonl
+      hash: md5
+      md5: 23155059372d7e9c2dc20537bf8fad32
+      size: 1478867
+    - path: data/pipeline/spatial_relationships/sector_summary.jsonl
+      hash: md5
+      md5: e50b99c1ed21a92f6fb26be708e34986
+      size: 701742
+    - path: data/processed/spatial_grid.geojson
+      hash: md5
+      md5: 3df43b2ddbce0dfad5d5789af0177752
+      size: 1488746
+    - path: data/processed/spatial_grid_manifest.json
+      hash: md5
+      md5: 5ba7fc9c0b9f913cb08302fd1b88891e
+      size: 216
+    - path: reports/download_manifest_20261024T153107Z.json
+      hash: md5
+      md5: e7af21a857052312c7f379ad73b8beeb
+      size: 12587
+    - path: reports/download_weather_history_20261026T180018Z.json
+      hash: md5
+      md5: bcad614df3a77c7dac9ae2f1dcfe91b0
+      size: 30113
+    - path: requirements-eda.txt
+      hash: md5
+      md5: 8cb7a05a66b179f6cc33d9fae300465e
+      size: 172
+    - path: src/hydrosight/features/feature_engineering.py
+      hash: md5
+      md5: 4bc56f30bd85370ac3d342a1ac87e7fc
+      size: 35667
+    - path: src/hydrosight/main.py
+      hash: md5
+      md5: ac99c47b6efc479ab19be028a986d415
+      size: 13314
+    - path: src/hydrosight/source_snapshots.py
+      hash: md5
+      md5: 80d0a1d9faa5e82ece2e4923ea51400d
+      size: 5693
+    outs:
+    - path: data/pipeline/feature_engineering
+      hash: md5
+      md5: 7b794e3e07dc8d9b9ccc7db7c0b984fd.dir
+      size: 333343
+      nfiles: 3
