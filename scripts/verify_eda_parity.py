@@ -103,17 +103,16 @@ def run_notebook(path: Path, approved, commit: str) -> dict:
 def compare_baseline() -> dict:
     import pandas as pd
     from hydrosight.features import feature_engineering as features
+    from hydrosight.preprocessing.spatial_relationships import (
+        assign_pipes_to_grid, aggregate_pipe_features,
+    )
 
     grid = features.load_spatial_grid()
-    pairs = features.assign_pipes_to_grid(features.load_processed_data("pipes"), grid)
-    aggregated = features.aggregate_pipe_features(pairs, grid)
-    sectors = pd.read_json(
-        ROOT / "data/pipeline/spatial_relationships/sector_summary.jsonl", lines=True
-    )
-    if not sectors["cell_id"].is_unique or set(sectors["cell_id"]) != set(grid["cell_id"]):
-        raise AssertionError("Sector summary does not match the active grid")
+    # Independent reference calculation is confined to this explicit validation.
+    pairs = assign_pipes_to_grid(features.load_processed_data("pipes"), grid)
+    aggregated = aggregate_pipe_features(pairs, grid)
     baseline = set(aggregated["cell_id"].dropna())
-    canonical = set(sectors.loc[sectors["pipe_length_m"] > 0, "cell_id"])
+    canonical = features.select_pipe_sectors(features.load_sector_summary(), grid)
     only_baseline, only_canonical = baseline - canonical, canonical - baseline
     result = {"baseline_sectors": len(baseline), "canonical_sectors": len(canonical),
               "baseline_only": len(only_baseline), "canonical_only": len(only_canonical)}
