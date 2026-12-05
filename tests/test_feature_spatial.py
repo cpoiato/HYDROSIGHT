@@ -72,7 +72,13 @@ def test_main_uses_same_population_for_baseline_and_temporal_targets(sectors, gr
         patch.object(features, "load_processed_data", side_effect=load),
         patch.object(features, "assign_hospitals_to_grid", return_value=pd.DataFrame({"cell_id": ["A"]})),
         patch.object(features, "assign_schools_to_grid", return_value=pd.DataFrame({"cell_id": ["C"]})),
-        patch.object(features, "aggregate_weather_features") as weather,
+        patch.object(
+            features, "aggregate_weather_features",
+            return_value=pd.DataFrame({
+                "reference_date": pd.to_datetime(["2024-01-01"]),
+                "temp_mean_last_30d": [2.0],
+            }),
+        ) as weather,
         patch.object(features, "print_weather_summary"),
         patch.object(features.pd, "read_csv", return_value=history),
         patch.object(features, "print_historical_baseline") as baseline,
@@ -93,6 +99,10 @@ def test_main_uses_same_population_for_baseline_and_temporal_targets(sectors, gr
     assert baseline.call_args.args[1] == {"A", "C"}
     selected_targets = temporal.call_args.args[1]
     pd.testing.assert_frame_equal(selected_targets, targets.loc[[0, 2]])
+    assert result["features"]["cell_id"].tolist() == ["A", "C"]
+    assert result["features"]["temp_mean_last_30d"].tolist() == [2.0, 2.0]
+    assert result["features"]["target_6m"].tolist() == [1, 1]
+    assert not {"pipe_length_m", "hospital_count", "school_count", "_merge"} & set(result["features"].columns)
     weather.assert_called_once()
     pd.testing.assert_index_equal(
         pd.DatetimeIndex(weather.call_args.args[1]),
