@@ -513,6 +513,325 @@ def build_feature_dataframe(
     return df_feature
 
 
+def validate_feature_dataframe(
+    df_feature: pd.DataFrame,
+    df_target_model: pd.DataFrame,
+) -> dict:
+    """Validate the consolidated historical feature dataset."""
+
+    identifier_columns = [
+        "cell_id",
+        "reference_date",
+    ]
+
+    target_columns = [
+        "target_6m",
+    ]
+
+    temporal_columns = [
+        "breaks_last_1m",
+        "breaks_last_3m",
+        "breaks_last_6m",
+        "breaks_last_12m",
+    ]
+
+    weather_measurements = [
+        "temp_mean_last_30d",
+        "temp_min_last_30d",
+        "temp_max_last_30d",
+        "freeze_thaw_days_last_30d",
+        "precip_mm_last_30d",
+        "snow_cm_last_30d",
+    ]
+
+    weather_missing_columns = [
+        "temp_mean_missing_days_last_30d",
+        "temp_min_missing_days_last_30d",
+        "temp_max_missing_days_last_30d",
+        "freeze_thaw_missing_days_last_30d",
+        "precip_missing_days_last_30d",
+        "snow_missing_days_last_30d",
+    ]
+
+    weather_columns = (
+        weather_measurements + weather_missing_columns
+    )
+
+    expected_columns = set(
+        identifier_columns
+        + target_columns
+        + temporal_columns
+        + weather_columns
+    )
+
+    # -------------------------------------------------
+    # 1. Structural validation
+    # -------------------------------------------------
+
+    if df_feature.empty:
+        raise ValueError("Feature dataframe is empty.")
+
+    if not df_feature.columns.is_unique:
+        raise ValueError("Duplicate column names detected.")
+
+    actual_columns = set(df_feature.columns)
+
+    missing_columns = expected_columns - actual_columns
+    unexpected_columns = actual_columns - expected_columns
+
+    if missing_columns:
+        raise ValueError(
+            f"Missing feature columns: {sorted(missing_columns)}"
+        )
+
+    if unexpected_columns:
+        raise ValueError(
+            f"Unexpected feature columns: "
+            f"{sorted(unexpected_columns)}"
+        )
+
+    if len(df_feature) != len(df_target_model):
+        raise ValueError(
+            "Feature row count differs from target row count."
+        )
+
+    # -------------------------------------------------
+    # 2. Identifier validation
+    # -------------------------------------------------
+
+    if df_feature[identifier_columns].isna().any().any():
+        raise ValueError("Missing feature identifiers.")
+
+    if df_feature.duplicated(identifier_columns).any():
+        raise ValueError("Duplicate sector-reference keys.")
+
+    reference_dates = df_feature["reference_date"]
+
+    if not pd.api.types.is_datetime64_any_dtype(
+        reference_dates
+    ):
+        raise ValueError("Invalid reference date type.")
+
+    if reference_dates.dt.tz is not None:
+        raise ValueError("Unexpected reference date timezone.")
+
+    if not reference_dates.dt.is_month_start.all():
+        raise ValueError(
+            "Reference dates must be the first day of a month."
+        )
+
+    if not reference_dates.eq(
+        reference_dates.dt.normalize()
+    ).all():
+        raise ValueError("Reference dates must be normalized.")
+
+    # -------------------------------------------------
+    # 3. Target validation
+    # -------------------------------------------------
+
+    targets = df_feature["target_6m"]
+
+    if not pd.api.types.is_integer_dtype(targets):
+        raise ValueError("Target must use an integer dtype.")
+
+    if targets.isna().any():
+        raise ValueError("Missing target values.")
+
+    if not targets.isin([0, 1]).all():
+        raise ValueError("Target values must be binary.")
+
+    comparison_columns = (
+        identifier_columns + target_columns
+    )
+
+    original_target = (
+        df_target_model[comparison_columns]
+        .sort_values(identifier_columns)
+        .reset_index(drop=True)
+    )
+
+    consolidated_target = (
+        df_feature[comparison_columns]
+        .sort_values(identifier_columns)
+        .reset_index(drop=True)
+    )
+
+    if not original_target.equals(consolidated_target):
+        raise ValueError(
+            "Original target records were modified."
+        )
+
+    # -------------------------------------------------
+    # 4. Temporal feature validation
+    # -------------------------------------------------
+
+    temporal = df_feature[temporal_columns]
+
+    for column in temporal_columns:
+        if not pd.api.types.is_integer_dtype(
+            temporal[column]
+        ):
+            raise ValueError(
+                f"Invalid temporal feature dtype: {column}"
+            )
+
+    if temporal.isna().any().any():
+        raise ValueError("Missing temporal feature values.")
+
+    if temporal.lt(0).any().any():
+        raise ValueError("Negative temporal feature values.")
+
+    invalid_windows = (
+        temporal["breaks_last_1m"].gt(
+            temporal["breaks_last_3m"]
+        )
+        | temporal["breaks_last_3m"].gt(
+            temporal["breaks_last_6m"]
+        )
+        | temporal["breaks_last_6m"].gt(
+            temporal["breaks_last_12m"]
+        )
+    )
+
+    if invalid_windows.any():
+        raise ValueError(
+            "Inconsistent cumulative temporal windows."
+        )
+
+    # -------------------------------------------------
+    # 5. Weather feature validation
+    # -------------------------------------------------
+
+    for column in weather_columns:
+        values = df_feature[column]
+
+        if (
+            not pd.api.types.is_numeric_dtype(values)
+            or pd.api.types.is_bool_dtype(values)
+            or pd.api.types.is_complex_dtype(values)
+        ):
+            raise ValueError(
+                f"Invalid weather feature dtype: {column}"
+            )
+
+        if not np.isfinite(
+            values.dropna().to_numpy(dtype=float)
+        ).all():
+            raise ValueError(
+                f"Non-finite weather values: {column}"
+            )
+
+    missing_days = df_feature[weather_missing_columns]
+
+    if missing_days.isna().any().any():
+        raise ValueError("Missing weather quality indicators.")
+
+    if (
+        missing_days.lt(0).any().any()
+        or missing_days.gt(30).any().any()
+    ):
+        raise ValueError(
+            "Weather missing-day counts must be between 0 and 30."
+        )
+
+    if missing_days.mod(1).ne(0).any().any():
+        raise ValueError(
+            "Weather missing-day counts must be integers."
+        )
+
+    non_negative_weather = [
+        "freeze_thaw_days_last_30d",
+        "precip_mm_last_30d",
+        "snow_cm_last_30d",
+    ]
+
+    for column in non_negative_weather:
+        if df_feature[column].dropna().lt(0).any():
+            raise ValueError(
+                f"Negative weather measurement: {column}"
+            )
+
+    freeze_thaw = df_feature[
+        "freeze_thaw_days_last_30d"
+    ]
+
+    available_freeze_thaw_days = (
+        30 - df_feature[
+            "freeze_thaw_missing_days_last_30d"
+        ]
+    )
+
+    if freeze_thaw.dropna().mod(1).ne(0).any():
+        raise ValueError(
+            "Freeze-thaw counts must be integers."
+        )
+
+    if freeze_thaw.gt(available_freeze_thaw_days).any():
+        raise ValueError(
+            "Freeze-thaw counts exceed available days."
+        )
+
+    # -------------------------------------------------
+    # 6. Weather availability consistency
+    # -------------------------------------------------
+
+    for measurement, missing_column in zip(
+        weather_measurements,
+        weather_missing_columns,
+    ):
+        fully_missing = df_feature[missing_column].eq(30)
+
+        if not df_feature[measurement].isna().equals(
+            fully_missing
+        ):
+            raise ValueError(
+                f"Inconsistent weather availability: {measurement}"
+            )
+
+    # Weather features must be identical across sectors
+    # sharing the same reference date.
+    weather_variations = (
+        df_feature.groupby("reference_date")[weather_columns]
+        .nunique(dropna=False)
+    )
+
+    if weather_variations.gt(1).any().any():
+        raise ValueError(
+            "Inconsistent weather features across sectors."
+        )
+
+    # -------------------------------------------------
+    # 7. Validation report
+    # -------------------------------------------------
+
+    return {
+        "status": "PASS",
+        "rows": len(df_feature),
+        "columns": len(df_feature.columns),
+        "predictor_columns": (
+            len(temporal_columns) + len(weather_columns)
+        ),
+        "unique_sectors": int(
+            df_feature["cell_id"].nunique()
+        ),
+        "reference_dates": int(reference_dates.nunique()),
+        "first_reference": reference_dates.min().isoformat(),
+        "last_reference": reference_dates.max().isoformat(),
+        "duplicate_keys": 0,
+        "target_positive": int(targets.eq(1).sum()),
+        "target_negative": int(targets.eq(0).sum()),
+        "target_positive_rate": float(targets.mean()),
+        "temporal_missing_values": int(
+            temporal.isna().sum().sum()
+        ),
+        "weather_missing_values": {
+            column: int(df_feature[column].isna().sum())
+            for column in weather_measurements
+        },
+    }
+
+
+
 def save_feature_dataframe():
     pass
 
