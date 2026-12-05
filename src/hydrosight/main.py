@@ -1,4 +1,3 @@
-
 """HYDROSIGHT application entry point."""
 
 from __future__ import annotations
@@ -267,6 +266,13 @@ def run_spatial_relationships(args: argparse.Namespace) -> None:
     print(f"Saved {count:,} sectors to {args.output}")
 
 
+def run_feature_engineering() -> None:
+    """Delegate to the canonical feature engineering implementation."""
+    from hydrosight.features.feature_engineering import main as build_features
+
+    build_features()
+
+
 def run_inspection() -> None:
     """Inspect real processed datasets and the saved spatial grid."""
     import pandas as pd
@@ -420,6 +426,11 @@ def main() -> None:
         relationships.add_argument(name, type=Path, required=True)
 
     commands.add_parser(
+        "feature-engineering",
+        help="Build, validate and save machine learning features.",
+    )
+
+    commands.add_parser(
         "inspect",
         help="Inspect processed datasets and spatial grid schemas.",
     )
@@ -436,6 +447,8 @@ def main() -> None:
         run_break_history(args)
     elif args.command == "spatial-relationships":
         run_spatial_relationships(args)
+    elif args.command == "feature-engineering":
+        run_feature_engineering()
 
 
 if __name__ == "__main__":

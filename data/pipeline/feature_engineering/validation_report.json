@@ -1,0 +1,43 @@
+{
+  "features": {
+    "columns": 19,
+    "duplicate_keys": 0,
+    "first_reference": "2016-01-01T00:00:00",
+    "last_reference": "2026-02-01T00:00:00",
+    "predictor_columns": 16,
+    "reference_dates": 122,
+    "rows": 306952,
+    "status": "PASS",
+    "target_negative": 296276,
+    "target_positive": 10676,
+    "target_positive_rate": 0.03478068232166593,
+    "temporal_missing_values": 0,
+    "unique_sectors": 2516,
+    "weather_missing_values": {
+      "freeze_thaw_days_last_30d": 0,
+      "precip_mm_last_30d": 0,
+      "snow_cm_last_30d": 0,
+      "temp_max_last_30d": 0,
+      "temp_mean_last_30d": 0,
+      "temp_min_last_30d": 0
+    }
+  },
+  "geographic_context": {
+    "hospital": {
+      "assigned_records": 5,
+      "multi_sector_records": 0,
+      "sector_memberships": 5,
+      "sectors_with_service": 5,
+      "source_records": 5,
+      "unassigned_records": 0
+    },
+    "school": {
+      "assigned_records": 504,
+      "multi_sector_records": 0,
+      "sector_memberships": 504,
+      "sectors_with_service": 407,
+      "source_records": 504,
+      "unassigned_records": 0
+    }
+  }
+}

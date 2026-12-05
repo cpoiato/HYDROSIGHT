@@ -22,6 +22,7 @@ HOSPITALS_DIR = OUTPUT_DIR / "hospitals"
 SCHOOLS_DIR = OUTPUT_DIR / "schools"
 
 PIPELINE_DIR = PROJECT_ROOT / "data" / "pipeline" / "preprocessed"
+FEATURE_OUTPUT_DIR = (PROJECT_ROOT / "data" / "pipeline" / "feature_engineering")
 
 
 def load_processed_data(dataset_name: str) -> pd.DataFrame:
@@ -832,8 +833,69 @@ def validate_feature_dataframe(
 
 
 
-def save_feature_dataframe():
-    pass
+
+def save_feature_dataframe(
+    df_feature: pd.DataFrame,
+    geographic_context: pd.DataFrame,
+    feature_checks: dict,
+    geographic_checks: dict,
+    output_dir: Path = FEATURE_OUTPUT_DIR,
+) -> dict[str, Path]:
+    """Persist validated feature engineering artifacts."""
+
+    if feature_checks.get("status") != "PASS":
+        raise ValueError(
+            "Only validated feature datasets can be persisted."
+        )
+
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    feature_path = output_dir / "features.parquet"
+
+    geographic_path = (
+        output_dir / "geographic_context.parquet"
+    )
+
+    report_path = (
+        output_dir / "validation_report.json"
+    )
+
+    validation_report = {
+        "features": feature_checks,
+        "geographic_context": geographic_checks,
+    }
+
+    df_feature.to_parquet(
+        feature_path,
+        engine="pyarrow",
+        compression="snappy",
+        index=False,
+    )
+
+    geographic_context.to_parquet(
+        geographic_path,
+        engine="pyarrow",
+        compression="snappy",
+        index=False,
+    )
+
+    report_path.write_text(
+        json.dumps(
+            validation_report,
+            indent=2,
+            sort_keys=True,
+            allow_nan=False,
+        ) + "\n",
+        encoding="utf-8",
+    )
+
+    return {
+        "features": feature_path,
+        "geographic_context": geographic_path,
+        "validation_report": report_path,
+    }
+
 
 
 
@@ -990,6 +1052,17 @@ def main() -> dict:
 
     print("\n=== FEATURE DATAFRAME VALIDATION ===")
     print(json.dumps(feature_checks, indent=2))
+    saved_files = save_feature_dataframe(
+        df_feature=df_feature,
+        geographic_context=geographic,
+        feature_checks=feature_checks,
+        geographic_checks=geographic_checks,
+    )
+
+    print("\n=== FEATURE ENGINEERING OUTPUTS ===")
+
+    for name, path in saved_files.items():
+        print(f"{name}: {path}")
 
     # In-memory results only; the final feature dataset is not yet persisted.
     return {
