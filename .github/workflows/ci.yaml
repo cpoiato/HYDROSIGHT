@@ -20,7 +20,7 @@ jobs:
           python-version: "3.13"
 
       - name: Install validation dependencies
-        run: python -m pip install nbformat pytest numpy pandas geopandas shapely PyYAML
+        run: python -m pip install nbformat pytest numpy pandas geopandas shapely PyYAML pyarrow
 
       - name: Validate Python syntax
         run: python -m compileall -q src/hydrosight

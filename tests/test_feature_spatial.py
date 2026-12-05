@@ -50,7 +50,7 @@ def test_empty_pipe_population_rejected(sectors, grid):
         features.select_pipe_sectors(sectors, grid)
 
 
-def test_main_uses_same_population_for_baseline_and_temporal_targets(sectors, grid):
+def test_main_uses_same_population_for_baseline_and_temporal_targets(sectors, grid, tmp_path):
     history = pd.DataFrame({
         "cell_id": ["A", "B", "C"],
         "month": pd.to_datetime(["2024-01-01"] * 3),
@@ -96,7 +96,7 @@ def test_main_uses_same_population_for_baseline_and_temporal_targets(sectors, gr
         patch.object(features, "build_target_variable", return_value=targets),
         patch.object(features, "build_temporal_features", wraps=features.build_temporal_features) as temporal,
     ):
-        result = features.main()
+        result = features.main(output_dir=tmp_path)
 
     read_summary.assert_called_once_with()
     assert result["pipe_sector_ids"] == {"A", "C"}
@@ -127,6 +127,21 @@ def test_main_uses_same_population_for_baseline_and_temporal_targets(sectors, gr
     assert checks["temporal_missing_values"] == 0
     assert len(checks["weather_missing_values"]) == 6
     assert all(value == 0 for value in checks["weather_missing_values"].values())
+    pd.testing.assert_frame_equal(
+        pd.read_parquet(tmp_path / "features.parquet"),
+        result["features"].reset_index(drop=True),
+        check_exact=True,
+    )
+    pd.testing.assert_frame_equal(
+        pd.read_parquet(tmp_path / "geographic_context.parquet"),
+        result["geographic_context"].reset_index(drop=True),
+        check_exact=True,
+    )
+    import json
+    assert json.loads((tmp_path / "validation_report.json").read_text(encoding="utf-8")) == {
+        "features": checks,
+        "geographic_context": result["geographic_checks"],
+    }
     weather.assert_called_once()
     pd.testing.assert_index_equal(
         pd.DatetimeIndex(weather.call_args.args[1]),

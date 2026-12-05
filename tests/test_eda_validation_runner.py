@@ -136,6 +136,8 @@ def test_summary_contains_measured_feature_results():
                         "excluded_temperature_measurements": 1, "affected_reference_windows": 1,
                         "missing_aggregates": 0, "missing_days": {"precip_missing_days_last_30d": 3},
                         "windows_with_missing_days": {"precip_missing_days_last_30d": 2}},
+            "consolidated": {"status": "PASS", "rows": 4, "columns": 19, "predictor_columns": 16},
+            "persistence": "PASS",
             "geographic_context": {
                 "sector_rows": 3, "current_pipe_length_m": 150.01,
                 "services": {"hospital": {"source_records": 2, "assigned_records": 1,
@@ -149,5 +151,17 @@ def test_summary_contains_measured_feature_results():
                      "| Temporal feature columns | 4 |", "| Weather feature columns | 12 |",
                      "| 2024 | 1 | 2 | 50.0% |", "| precip_missing_days_last_30d | 3 | 2 |",
                      "| hospital | 2 | 1 | 1 | 1 | 2 | 2 |",
-                     "not historical ML predictors", "not yet persisted", "**SKIPPED**"):
+                     "not historical ML predictors", "Persisted Parquet and JSON equivalence: **PASS**", "**SKIPPED**"):
         assert expected in summary
+
+@pytest.mark.parametrize("status, expected", [
+    ({}, False),
+    ({"feature_engineering": [{"changed deps": {"feature.py": "modified"}}]}, True),
+    ({"preprocess": [{"changed deps": {"main.py": "modified"}}],
+      "feature_engineering": ["changed command"]}, True),
+    ({"feature_engineering": [{"changed outs": {"features.parquet": "deleted"}}]}, False),
+    ({"feature_engineering": [{"changed deps": {"input": "deleted"}}]}, False),
+    ({"unexpected": ["changed command"]}, False),
+])
+def test_publication_pending_never_defers_output_or_unknown_failures(status, expected):
+    assert module.publication_pending(status) == expected

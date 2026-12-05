@@ -49,7 +49,11 @@ if not Path("data/pipeline/break_history/breaks_by_sector_month.csv").is_file():
 print("PASS: real-data DVC history and spatial-grid consistency")
 PY
 
+# Verify persisted outputs against a fresh canonical calculation in temporary
+# storage. Never overwrite the just-produced DVC-managed artifacts.
+PYTHONPATH=src:. python -c 'from scripts.verify_eda_parity import verify_features; verify_features()'
 dvc status
+dvc status --json | python -c 'import json,sys; status=json.load(sys.stdin); sys.exit(f"Pipeline remains dirty: {status}" if status else 0)'
 
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
@@ -61,6 +65,11 @@ print("### Real-data pipeline validation")
 print("\n| Metric | Value |\n|---|---:|")
 for key in ("grid_version", "grid_cells", "source_records", "assigned_records", "unassigned_records", "border_ties_resolved", "sector_month_records"):
     print(f"| {key} | {quality[key]} |")
-print("\nDataset: official Calgary source snapshots already committed in DVC metadata. No new source extraction was performed.")
+features = json.loads(Path("data/pipeline/feature_engineering/validation_report.json").read_text(encoding="utf-8"))["features"]
+print("\\n### Validated feature artifacts")
+print("\\n| Metric | Value |\\n|---|---:|")
+for key in ("status", "rows", "columns", "predictor_columns", "unique_sectors", "reference_dates", "target_positive", "target_negative"):
+    print(f"| {key} | {features[key]} |")
+print("\\nDataset: official Calgary source snapshots already committed in DVC metadata. No new source extraction was performed.")
 PY
 fi

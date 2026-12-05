@@ -942,8 +942,8 @@ def print_historical_baseline(
 
 
 
-def main() -> dict:
-    """Run the implemented feature calculations; return their actual results for validation."""
+def main(output_dir: Path = FEATURE_OUTPUT_DIR) -> dict:
+    """Build, validate and persist features; return results for verification."""
     grid = load_spatial_grid()
 
     gdf_hospitals_grid = assign_hospitals_to_grid(
@@ -1057,6 +1057,7 @@ def main() -> dict:
         geographic_context=geographic,
         feature_checks=feature_checks,
         geographic_checks=geographic_checks,
+        output_dir=output_dir,
     )
 
     print("\n=== FEATURE ENGINEERING OUTPUTS ===")
@@ -1064,7 +1065,6 @@ def main() -> dict:
     for name, path in saved_files.items():
         print(f"{name}: {path}")
 
-    # In-memory results only; the final feature dataset is not yet persisted.
     return {
         "grid_sectors": len(grid),
         "pipe_sector_ids": pipe_sector_ids,
