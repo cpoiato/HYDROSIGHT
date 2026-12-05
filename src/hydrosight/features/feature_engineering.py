@@ -983,21 +983,14 @@ def main() -> dict:
     print("First model reference:", df_target_model["reference_date"].min())
 
     df_feature = build_feature_dataframe(df_target_model, df_temporal_features, df_weather_features)
-    print("\n=== FEATURE DATAFRAME SUMMARY ===")
-    print("Rows:", len(df_feature))
-    print("Columns:", len(df_feature.columns))
-    print("Duplicate keys:", df_feature.duplicated(
-        ["cell_id", "reference_date"]
-    ).sum())
+    feature_checks = validate_feature_dataframe(
+        df_feature,
+        df_target_model,
+    )
 
-    print("\nFeature columns:")
-    print(df_feature.columns.tolist())
+    print("\n=== FEATURE DATAFRAME VALIDATION ===")
+    print(json.dumps(feature_checks, indent=2))
 
-    print("\nMissing values:")
-    print(df_feature.isna().sum())
-
-    print("\nTarget distribution:")
-    print(df_feature["target_6m"].value_counts())
     # In-memory results only; the final feature dataset is not yet persisted.
     return {
         "grid_sectors": len(grid),
@@ -1010,7 +1003,8 @@ def main() -> dict:
         "weather_input": df_weather,
         "geographic_context": geographic,
         "geographic_checks": geographic_checks,
-        "features": df_feature
+        "features": df_feature,
+        "feature_checks": feature_checks,
     }
 
 
