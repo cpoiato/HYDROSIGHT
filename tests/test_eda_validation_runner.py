@@ -136,11 +136,18 @@ def test_summary_contains_measured_feature_results():
                         "excluded_temperature_measurements": 1, "affected_reference_windows": 1,
                         "missing_aggregates": 0, "missing_days": {"precip_missing_days_last_30d": 3},
                         "windows_with_missing_days": {"precip_missing_days_last_30d": 2}},
+            "geographic_context": {
+                "sector_rows": 3, "current_pipe_length_m": 150.01,
+                "services": {"hospital": {"source_records": 2, "assigned_records": 1,
+                    "unassigned_records": 1, "multi_sector_records": 1,
+                    "sector_memberships": 2, "sectors_with_service": 2}},
+            },
         },
     }
     summary = module.render_summary(report)
     for expected in ("| Target rows | 4 |", "| Positive targets | 1 |",
                      "| Temporal feature columns | 4 |", "| Weather feature columns | 12 |",
                      "| 2024 | 1 | 2 | 50.0% |", "| precip_missing_days_last_30d | 3 | 2 |",
-                     "not yet persisted", "**SKIPPED**"):
+                     "| hospital | 2 | 1 | 1 | 1 | 2 | 2 |",
+                     "not historical ML predictors", "not yet persisted", "**SKIPPED**"):
         assert expected in summary

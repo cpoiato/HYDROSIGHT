@@ -77,52 +77,45 @@ def extract_geometry(value):
 
     return shape(value)
 
-def assign_hospitals_to_grid(
-    df_hospitals: pd.DataFrame,
-    grid: gpd.GeoDataFrame
+def _assign_services_to_grid(
+    services: pd.DataFrame, grid: gpd.GeoDataFrame
 ) -> gpd.GeoDataFrame:
+    """Intersect cleaned current service records with the active grid.
 
-    hospitals = gpd.GeoDataFrame(
-        df_hospitals.copy(),
-        geometry=df_hospitals["features"].apply(extract_geometry),
-        crs="EPSG:4326"
+    The reset index identifies a source record within this snapshot only.
+    A boundary intersection may legitimately match more than one cell.
+    """
+    if services.empty:
+        raise ValueError("No essential service records in the cleaned snapshot.")
+    if grid.crs is None or grid["cell_id"].isna().any() or not grid["cell_id"].is_unique:
+        raise ValueError("Invalid active grid.")
+    records = services.reset_index(drop=True).copy()
+    locations = gpd.GeoDataFrame(
+        records,
+        geometry=records["features"].apply(extract_geometry),
+        crs="EPSG:4326",
+    ).to_crs(grid.crs)
+    if locations.geometry.isna().any() or locations.geometry.is_empty.any() or not locations.geometry.is_valid.all():
+        raise ValueError("Invalid essential service geometry.")
+    assigned = gpd.sjoin(
+        locations, grid[["cell_id", "geometry"]],
+        how="left", predicate="intersects",
     )
+    if set(assigned.index) != set(locations.index):
+        raise ValueError("Essential service assignment lost source records.")
+    return assigned
 
-    hospitals = hospitals.to_crs(grid.crs)
 
-    gdf_hospitals_grid = gpd.sjoin(
-        hospitals,
-        grid[["cell_id", "geometry"]],
-        how="left",
-        predicate="intersects"
-    )
+def assign_hospitals_to_grid(
+    df_hospitals: pd.DataFrame, grid: gpd.GeoDataFrame
+) -> gpd.GeoDataFrame:
+    return _assign_services_to_grid(df_hospitals, grid)
 
-    return gdf_hospitals_grid
 
 def assign_schools_to_grid(
-    df_schools: pd.DataFrame,
-    grid: gpd.GeoDataFrame
+    df_schools: pd.DataFrame, grid: gpd.GeoDataFrame
 ) -> gpd.GeoDataFrame:
-
-    schools = gpd.GeoDataFrame(
-        df_schools.copy(),
-        geometry=df_schools["features"].apply(extract_geometry),
-        crs="EPSG:4326"
-    )
-
-    schools = schools.to_crs(grid.crs)
-
-    gdf_schools_grid = gpd.sjoin(
-        schools,
-        grid[["cell_id", "geometry"]],
-        how="left",
-        predicate="intersects"
-    )
-
-    return gdf_schools_grid
-
-
-
+    return _assign_services_to_grid(df_schools, grid)
 
 
 def aggregate_weather_features(
@@ -227,8 +220,55 @@ def print_weather_summary(weather_features: pd.DataFrame) -> None:
     print(weather_features.isna().sum().to_string())
 
 
-def aggregate_geographic_features():
-    pass
+def aggregate_geographic_features(
+    df_sectors: pd.DataFrame,
+    grid: gpd.GeoDataFrame,
+    hospitals: gpd.GeoDataFrame,
+    schools: gpd.GeoDataFrame,
+) -> tuple[pd.DataFrame, dict]:
+    """Build current geographic context, NOT historical occurrence predictors.
+
+    Pipe length comes from the locked spatial summary. Count each cleaned
+    service record at most once per intersected sector; a facility on a
+    boundary can contribute to several sectors. Preserve outside-grid counts.
+    """
+    # The main entry point validates the canonical sector population before
+    # calling this function. Keep context limited to the three explicit fields.
+    context = df_sectors[["cell_id", "pipe_length_m"]].copy()
+    context["pipe_length_m"] = pd.to_numeric(context["pipe_length_m"], errors="raise")
+    if (
+        context["cell_id"].isna().any() or not context["cell_id"].is_unique
+        or set(context["cell_id"]) != set(grid["cell_id"])
+        or context["pipe_length_m"].isna().any()
+        or not np.isfinite(context["pipe_length_m"]).all()
+        or context["pipe_length_m"].lt(0).any()
+    ):
+        raise ValueError("Invalid geographic context input.")
+
+    context = context.sort_values("cell_id").reset_index(drop=True)
+    diagnostics = {}
+    for name, assigned in (("hospital", hospitals), ("school", schools)):
+        records = pd.DataFrame({"source_row": assigned.index, "cell_id": assigned["cell_id"].to_numpy()})
+        if records.empty:
+            raise ValueError(f"No {name} assignment records.")
+        pairs = records.dropna(subset=["cell_id"]).drop_duplicates()
+        if not pairs["cell_id"].isin(context["cell_id"]).all():
+            raise ValueError(f"Unknown sector in {name} assignments.")
+        per_record = pairs.groupby("source_row")["cell_id"].nunique()
+        counts = pairs.groupby("cell_id")["source_row"].nunique()
+        context[f"{name}_count"] = context["cell_id"].map(counts).fillna(0).astype("int64")
+        assigned_records = len(per_record)
+        source_records = records["source_row"].nunique()
+        diagnostics[name] = {
+            "source_records": int(source_records),
+            "assigned_records": int(assigned_records),
+            "unassigned_records": int(source_records - assigned_records),
+            "multi_sector_records": int(per_record.gt(1).sum()),
+            "sector_memberships": int(len(pairs)),
+            "sectors_with_service": int(counts.size),
+        }
+    return context, diagnostics
+
 def build_temporal_features(df_break_history: pd.DataFrame,
     df_target:pd.DataFrame) -> pd.DataFrame:
     first_reference = df_target["reference_date"].min()
@@ -517,6 +557,11 @@ def main() -> dict:
     # Use the same approved sector population for the baseline and model.
     df_sectors = load_sector_summary()
     pipe_sector_ids = select_pipe_sectors(df_sectors, grid)
+    geographic, geographic_checks = aggregate_geographic_features(
+        df_sectors, grid, gdf_hospitals_grid, gdf_schools_grid
+    )
+    print("\n=== CURRENT GEOGRAPHIC CONTEXT (not ML predictors) ===")
+    print(json.dumps(geographic_checks, indent=2))
 
     # Load canonical break history from DVC
     df_break_history = pd.read_csv(
@@ -607,6 +652,8 @@ def main() -> dict:
         "temporal_checks": temporal_checks,
         "weather": df_weather_features,
         "weather_input": df_weather,
+        "geographic_context": geographic,
+        "geographic_checks": geographic_checks,
     }
 
 

@@ -249,6 +249,28 @@ def verify_features() -> dict:
     assert np.isfinite(temporal[columns].to_numpy()).all(), "Non-finite temporal values"
     assert all(pd.api.types.is_integer_dtype(temporal[c]) for c in columns), "Non-integer break counts"
     weather_report = verify_weather_features(run["weather_input"], weather, references)
+    geographic = run["geographic_context"]
+    geographic_columns = ["cell_id", "pipe_length_m", "hospital_count", "school_count"]
+    assert list(geographic.columns) == geographic_columns, "Unexpected geographic context columns"
+    assert len(geographic) == run["grid_sectors"], "Incomplete geographic context"
+    assert geographic["cell_id"].is_unique and geographic["cell_id"].notna().all()
+    assert set(geographic.loc[geographic["pipe_length_m"].gt(0), "cell_id"]) == eligible
+    assert not geographic.isna().any().any(), "Missing geographic context values"
+    assert np.isfinite(geographic[geographic_columns[1:]].to_numpy()).all()
+    assert geographic[geographic_columns[1:]].ge(0).all().all()
+    geographic_report = {
+        "sector_rows": len(geographic),
+        "current_pipe_length_m": float(geographic["pipe_length_m"].sum()),
+        "services": run["geographic_checks"],
+    }
+    for name, details in geographic_report["services"].items():
+        counts = geographic[f"{name}_count"]
+        assert pd.api.types.is_integer_dtype(counts)
+        assert int(counts.sum()) == details["sector_memberships"]
+        assert int(counts.gt(0).sum()) == details["sectors_with_service"]
+        assert details["assigned_records"] + details["unassigned_records"] == details["source_records"]
+        assert details["assigned_records"] <= details["sector_memberships"]
+        assert details["multi_sector_records"] <= details["assigned_records"]
     positives = int(target["target_6m"].sum())
     return {
         "grid_sectors": run["grid_sectors"],
@@ -264,6 +286,7 @@ def verify_features() -> dict:
         "baseline": run["baseline"],
         "temporal": {**temporal_checks, "feature_columns": len(columns)},
         "weather": weather_report,
+        "geographic_context": geographic_report,
     }
 
 
@@ -350,6 +373,20 @@ def render_summary(report: dict) -> str:
         ])
         for column, count in weather["missing_days"].items():
             lines.append(f"| {column} | {count} | {weather['windows_with_missing_days'][column]} |")
+        context = feature["geographic_context"]
+        lines.extend([
+            "", "### Current geographic context — not historical ML predictors", "",
+            f"- Sectors: {context['sector_rows']:,}",
+            f"- Current pipe length: {context['current_pipe_length_m']:,.2f} m", "",
+            "| Service | Source records | Assigned | Unassigned | Multi-sector records | Sector memberships | Sectors with service |",
+            "|---|---:|---:|---:|---:|---:|---:|",
+        ])
+        for name, details in context["services"].items():
+            lines.append(
+                f"| {name} | {details['source_records']} | {details['assigned_records']} | "
+                f"{details['unassigned_records']} | {details['multi_sector_records']} | "
+                f"{details['sector_memberships']} | {details['sectors_with_service']} |"
+            )
         lines.extend(["", "Final consolidated feature dataset: **not yet persisted**."])
     else:
         lines.append("**FAIL** — feature validation did not complete.")
