@@ -472,51 +472,45 @@ def calculate_last_available_month(
 
     return last_available_month
 
+
 def build_feature_dataframe(
     df_target_model: pd.DataFrame,
     df_temporal_features: pd.DataFrame,
     df_weather_features: pd.DataFrame,
 ) -> pd.DataFrame:
-    """Builds a feature dataframe for the target model."""
+    """Consolidate historical predictors and targets into a single dataset."""
 
-    def build_feature_dataframe(
-            df_target_model: pd.DataFrame,
-            df_temporal_features: pd.DataFrame,
-            df_weather_features: pd.DataFrame,
-    ) -> pd.DataFrame:
-        """Consolidate historical predictors and targets into a single dataset."""
+    # Merge target and temporal features
+    df_target_temporal = df_target_model.merge(
+        df_temporal_features,
+        on=["cell_id", "reference_date"],
+        how="left",
+        validate="one_to_one",
+        indicator=True,
+    )
 
-        # Merge target and temporal features
-        df_target_temporal = df_target_model.merge(
-            df_temporal_features,
-            on=["cell_id", "reference_date"],
-            how="left",
-            validate="one_to_one",
-            indicator=True,
-        )
+    if df_target_temporal["_merge"].ne("both").any():
+        raise ValueError("Missing temporal feature matches.")
 
-        if df_target_temporal["_merge"].ne("both").any():
-            raise ValueError("Missing temporal feature matches.")
+    df_target_temporal = df_target_temporal.drop(
+        columns=["_merge"]
+    )
 
-        df_target_temporal = df_target_temporal.drop(
-            columns=["_merge"]
-        )
+    # Merge weather features by reference date
+    df_feature = df_target_temporal.merge(
+        df_weather_features,
+        on="reference_date",
+        how="left",
+        validate="many_to_one",
+        indicator=True,
+    )
 
-        # Merge weather features by reference date
-        df_feature = df_target_temporal.merge(
-            df_weather_features,
-            on="reference_date",
-            how="left",
-            validate="many_to_one",
-            indicator=True,
-        )
+    if df_feature["_merge"].ne("both").any():
+        raise ValueError("Missing weather feature matches.")
 
-        if df_feature["_merge"].ne("both").any():
-            raise ValueError("Missing weather feature matches.")
+    df_feature = df_feature.drop(columns=["_merge"])
 
-        df_feature = df_feature.drop(columns=["_merge"])
-
-        return df_feature
+    return df_feature
 
 
 def save_feature_dataframe():
@@ -670,7 +664,6 @@ def main() -> dict:
     print("First model reference:", df_target_model["reference_date"].min())
 
     df_feature = build_feature_dataframe(df_target_model, df_temporal_features, df_weather_features)
-
     print("\n=== FEATURE DATAFRAME SUMMARY ===")
     print("Rows:", len(df_feature))
     print("Columns:", len(df_feature.columns))
@@ -698,7 +691,7 @@ def main() -> dict:
         "weather_input": df_weather,
         "geographic_context": geographic,
         "geographic_checks": geographic_checks,
-        "features": df_feature,
+        "features": df_feature
     }
 
 
