@@ -12,7 +12,7 @@ Les données historiques publiques sur les ruptures et les observations météor
 
 Les ruptures de conduites ne surviennent pas uniformément sur le territoire municipal. Certains secteurs peuvent présenter une fréquence de ruptures plus élevée que d'autres.
 
-Cependant, il demeure difficile de déterminer quels secteurs géographiques présentent les risques les plus élevés au cours des 12 prochains mois.
+Cependant, il demeure difficile de déterminer quels secteurs géographiques présentent les risques les plus élevés au cours des 6 prochains mois.
 
 Cette incertitude complique la priorisation des inspections préventives et l'allocation des ressources municipales.
 
@@ -24,4 +24,4 @@ Les utilisateurs secondaires sont les ingénieurs municipaux et les équipes res
 
 ## 4. Écrire une phrase-problème
 
-**Comment les gestionnaires municipaux de Calgary peuvent-ils mieux anticiper les risques de rupture de conduites d'eau potable par secteur géographique, sur un horizon de 12 mois, afin de prioriser les inspections préventives et d'optimiser l'utilisation des ressources disponibles ?**
+**Comment les gestionnaires municipaux de Calgary peuvent-ils mieux anticiper les risques de rupture de conduites d'eau potable par secteur géographique, sur un horizon de 6 mois, afin de prioriser les inspections préventives et d'optimiser l'utilisation des ressources disponibles ?**

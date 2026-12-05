@@ -26,8 +26,10 @@ Modèle logique initial proposé pour PostgreSQL/PostGIS. Les noms de tables ci-
 - Clés étrangères entre captures et observations, expériences et prévisions, ruptures et affectations.
 - Idempotence à l’import; distinguer les vrais identifiants des empreintes de rapprochement, sans fusionner aveuglément des événements proches.
 - Conserver la valeur brute, l’unité et les valeurs manquantes avec leur provenance.
-- Géométries avec système de coordonnées déclaré et contrôlé; cellules de 500 m et 1 km construites en coordonnées métriques.
-- Une prévision unique par exécution, secteur, horizon et date de référence.
+- Géométries avec système de coordonnées déclaré et contrôlé; grille canonique de cellules de 500 m construite en coordonnées métriques et découpée au périmètre municipal.
+- Une prévision unique par exécution, secteur, horizon et date de référence mensuelle. Horizon de six mois calendaires, référence incluse.
+- La population admissible provient du résumé spatial DVC (longueur de conduites positive); le filtre est commun à la baseline et au modèle.
+- Les mesures météo des 30 jours précédents restent associées à leur disponibilité. Conserver les compteurs de jours manquants; une mesure inconnue ne vaut pas zéro.
 - Les variables utilisent uniquement les observations autorisées à la date de référence; enregistrer pour chacune la date maximale des données contributrices.
 - Les services essentiels restent dans un jeu courant versionné et ne deviennent pas des variables d’entraînement.
 - Ne jamais réécrire les captures brutes ni effacer les prévisions historiques lors d’un réentraînement.

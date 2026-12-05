@@ -10,7 +10,7 @@ Cette charte définit l'identité visuelle, les principes d'expérience utilisat
 
 ## 1. Vision et positionnement
 
-**HYDROSIGHT — Water Infrastructure Risk Prediction** est une application d'aide à la décision qui présente, par secteur géographique, des estimations de risque de rupture des conduites d'eau potable sur un horizon de 12 mois. L'expérience doit permettre aux responsables municipaux de repérer rapidement les secteurs à examiner et de comprendre les données qui étayent les résultats.
+**HYDROSIGHT — Water Infrastructure Risk Prediction** est une application d'aide à la décision qui présente, par secteur géographique, des estimations de risque de rupture des conduites d'eau potable sur un horizon de 6 mois. L'expérience doit permettre aux responsables municipaux de repérer rapidement les secteurs à examiner et de comprendre les données qui étayent les résultats.
 
 La direction artistique retenue est **GovTech premium** : sobre, professionnelle, contemporaine, lisible et centrée sur la cartographie. Il s'agit d'une identité propre à HYDROSIGHT, et non de l'identité officielle de la Ville de Calgary.
 
@@ -66,7 +66,7 @@ L'interface privilégie une **carte centrale** et une navigation simple. La comp
 
 - **Dashboard :** vue générale des secteurs, indicateurs de synthèse et accès aux analyses.
 - **Map :** carte interactive, recherche ou sélection de secteur, légende, filtres et zoom.
-- **Predictions :** paramètres, horizon de 12 mois, résultats disponibles et interprétation.
+- **Predictions :** paramètres, horizon de 6 mois, résultats disponibles et interprétation.
 - **Data & Model :** sources, dates de mise à jour effectives, qualité des données, version du modèle et limites connues.
 
 Les panneaux et cartes de contenu utilisent des surfaces claires, des séparations discrètes, un arrondi modéré et des espacements réguliers. Privilégier la lisibilité à la décoration, limiter les ombres et conserver un langage de composants uniforme.
@@ -81,7 +81,7 @@ Le mode principal est la **sélection d'un secteur sur la carte**. L'utilisateur
 | **B — Formulaire** | Identifiant du secteur et date de référence. | Rechercher une région existante, vérifier l'éligibilité de ses données et exécuter la prédiction. |
 | **C — Ensemble des secteurs** | Commande d'analyse globale. | Produire une vue comparative des secteurs disposant de données suffisantes. |
 
-**Horizon cible :** 12 mois. Les caractéristiques des conduites, l'historique des ruptures et les données météorologiques utilisées doivent provenir de sources réelles, être disponibles à la date de référence et être compatibles avec le modèle effectivement entraîné. Ne pas inventer de données ou de résultats en production.
+**Horizon cible :** 6 mois calendaires à compter du mois de référence inclus. Les dates de référence sont mensuelles. Les caractéristiques des conduites, l'historique des ruptures et les données météorologiques utilisées doivent provenir de sources réelles, être disponibles à la date de référence et être compatibles avec le modèle effectivement entraîné. Ne pas inventer de données ou de résultats en production.
 
 ## 7. Composants d'interface
 
