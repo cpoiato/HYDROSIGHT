@@ -28,7 +28,7 @@
 
 ## État de la chaîne de données après les PR 24 et 25
 
-Git/DVC et Cloudflare R2 versionnent les données et les résultats du prétraitement. Le Feature Engineering consomme le résumé spatial canonique pour la population commune à la baseline et au modèle (longueur positive), sans refaire l'association des conduites. La cible et les variables historiques/météorologiques sont implémentées et contrôlées sur données réelles; le dataset final n'est pas encore persisté. Les services et le déploiement proposés ci-dessus ne sont pas présentés comme opérationnels.
+Git/DVC et Cloudflare R2 versionnent les données et les résultats du prétraitement. Le Feature Engineering consomme le résumé spatial canonique pour la population commune à la baseline et au modèle (longueur positive), sans refaire l'association des conduites. La cible et les variables historiques/météorologiques sont implémentées et contrôlées sur données réelles. Le contexte géographique courant (longueur de conduites, nombres d'hôpitaux et d'écoles par secteur) est construit séparément des prédicteurs historiques. Le dataset final n'est pas encore persisté. Les services et le déploiement proposés ci-dessus ne sont pas présentés comme opérationnels.
 
 ## 3. Séparation prédiction / impact
 

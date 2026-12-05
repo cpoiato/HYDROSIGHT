@@ -70,8 +70,8 @@ def test_main_uses_same_population_for_baseline_and_temporal_targets(sectors, gr
         patch.object(features, "load_spatial_grid", return_value=grid),
         patch.object(features, "load_sector_summary", return_value=sectors) as read_summary,
         patch.object(features, "load_processed_data", side_effect=load),
-        patch.object(features, "assign_hospitals_to_grid"),
-        patch.object(features, "assign_schools_to_grid"),
+        patch.object(features, "assign_hospitals_to_grid", return_value=pd.DataFrame({"cell_id": ["A"]})),
+        patch.object(features, "assign_schools_to_grid", return_value=pd.DataFrame({"cell_id": ["C"]})),
         patch.object(features, "aggregate_weather_features") as weather,
         patch.object(features, "print_weather_summary"),
         patch.object(features.pd, "read_csv", return_value=history),
@@ -85,6 +85,11 @@ def test_main_uses_same_population_for_baseline_and_temporal_targets(sectors, gr
     assert result["pipe_sector_ids"] == {"A", "C"}
     pd.testing.assert_frame_equal(result["target"], targets.loc[[0, 2]])
     assert result["temporal_checks"]["rows"] == 2
+    assert result["geographic_context"]["cell_id"].tolist() == ["A", "B", "C"]
+    assert result["geographic_context"]["hospital_count"].tolist() == [1, 0, 0]
+    assert result["geographic_context"]["school_count"].tolist() == [0, 0, 1]
+    assert not {"pipe_length_m", "hospital_count", "school_count"} & set(result["target"].columns)
+    assert not {"pipe_length_m", "hospital_count", "school_count"} & set(result["temporal"].columns)
     assert baseline.call_args.args[1] == {"A", "C"}
     selected_targets = temporal.call_args.args[1]
     pd.testing.assert_frame_equal(selected_targets, targets.loc[[0, 2]])
@@ -106,3 +111,59 @@ def test_feature_module_does_not_recompute_pipe_geometry():
                 node.func.attr if isinstance(node.func, ast.Attribute) else None
             )
             assert name not in prohibited
+
+
+def test_geographic_context_keeps_every_sector_and_counts_distinct_memberships(sectors):
+    # One hospital matches two cells, one duplicate pair, one outside.
+    hospitals = pd.DataFrame({"cell_id": ["A", "B", "B", None]}, index=[0, 0, 0, 1])
+    schools = pd.DataFrame({"cell_id": ["C", "C", None]}, index=[0, 1, 2])
+    result, diagnostics = features.aggregate_geographic_features(sectors, hospitals, schools)
+    assert result["cell_id"].tolist() == ["A", "B", "C"]
+    assert result["pipe_length_m"].tolist() == [150.0, 0.0, 0.01]
+    assert result["hospital_count"].tolist() == [1, 1, 0]
+    assert result["school_count"].tolist() == [0, 0, 2]
+    assert diagnostics["hospital"] == {
+        "source_records": 2, "assigned_records": 1, "unassigned_records": 1,
+        "multi_sector_records": 1, "sector_memberships": 2, "sectors_with_service": 2,
+    }
+    assert diagnostics["school"]["unassigned_records"] == 1
+    assert diagnostics["school"]["sector_memberships"] == 2
+    assert set(result.columns) == {"cell_id", "pipe_length_m", "hospital_count", "school_count"}
+
+
+def test_geographic_context_rejects_unknown_sector(sectors):
+    hospitals = pd.DataFrame({"cell_id": ["unknown"]})
+    schools = pd.DataFrame({"cell_id": ["A"]})
+    with pytest.raises(ValueError, match="Unknown sector"):
+        features.aggregate_geographic_features(sectors, hospitals, schools)
+
+
+def test_services_use_geometry_not_dataframe_index():
+    import geopandas as gpd
+    from shapely.geometry import box, Point, mapping
+
+    grid = gpd.GeoDataFrame(
+        {"cell_id": ["A", "B"]},
+        geometry=[box(-114.1, 51.0, -114.0, 51.1), box(-114.0, 51.0, -113.9, 51.1)],
+        crs="EPSG:4326",
+    )
+    source = pd.DataFrame({
+        "features": [
+            {"type": "Feature", "geometry": mapping(Point(-114.05, 51.05)), "properties": {}},
+            {"type": "Feature", "geometry": mapping(Point(-114.0, 51.05)), "properties": {}},
+            {"type": "Feature", "geometry": mapping(Point(-113.8, 51.05)), "properties": {}},
+        ],
+    }, index=[10, 10, 20])
+    hospitals = features.assign_hospitals_to_grid(source, grid)
+    schools = features.assign_schools_to_grid(source, grid)
+    assert set(hospitals.loc[0:0, "cell_id"]) == {"A"}
+    assert set(hospitals.loc[1:1, "cell_id"]) == {"A", "B"}
+    assert pd.isna(hospitals.loc[2, "cell_id"])
+    pd.testing.assert_series_equal(hospitals["cell_id"], schools["cell_id"])
+    assert source.index.tolist() == [10, 10, 20]
+
+
+def test_empty_service_snapshot_fails():
+    import geopandas as gpd
+    with pytest.raises(ValueError, match="No essential service"):
+        features.assign_hospitals_to_grid(pd.DataFrame(), gpd.GeoDataFrame())

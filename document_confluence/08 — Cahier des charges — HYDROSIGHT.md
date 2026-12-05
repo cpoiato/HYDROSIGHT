@@ -92,7 +92,7 @@ Hors périmètre : prédiction de la conduite exacte qui cassera, prévision heb
 | Ruptures d’eau — Calgary Open Data | Événements historiques et étiquettes; vérifier les dates, doublons et la couverture temporelle. |
 | Inventaire actuel des conduites | Contexte du réseau; ne pas supposer qu’il décrit le réseau tel qu’il était dans le passé. |
 | Observations météorologiques | Variables historiques (p. ex. gel/dégel), uniquement si disponibles à la date de référence. |
-| Hôpitaux et écoles | Localisation actuelle en contexte opérationnel; hors variables d’apprentissage. |
+| Hôpitaux et écoles | Localisation actuelle en contexte opérationnel; compter les enregistrements nettoyés par secteur intersecté, en signalant les affectations multiples et absentes; hors variables d’apprentissage. |
 
 Contraintes principales : sources publiques autorisées, qualité et complétude variables, géolocalisation fiable, horizon de prévision fixe de 6 mois et utilisation de données non fictives. La structure du modèle et du service web reste soumise aux validations expérimentales.
 

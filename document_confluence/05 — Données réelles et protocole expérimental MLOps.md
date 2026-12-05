@@ -37,7 +37,7 @@ Ces valeurs remplacent la référence opérationnelle ancienne pour la populatio
 
 1. Figer la grille, les règles d’inclusion des secteurs, la définition de la cible et les dates de coupure sans consulter le résultat de l’année future.
 2. Contrôler les doublons potentiels (21 correspondances jour/position/type; 30 paires très proches le même jour) sans les supprimer automatiquement.
-3. Utiliser les variables déjà implémentées : ruptures sur 1, 3, 6 et 12 mois précédant la référence, et météo des 30 jours précédents (six agrégats et six compteurs de jours manquants). Finaliser les caractéristiques géographiques admissibles et l’assemblage. Cible binaire sur les six mois calendaires à compter de la référence mensuelle incluse.
+3. Utiliser les variables déjà implémentées : ruptures sur 1, 3, 6 et 12 mois précédant la référence, et météo des 30 jours précédents (six agrégats et six compteurs de jours manquants). Le contexte géographique courant (longueur du réseau, nombres de services essentiels par secteur) est construit séparément, sans l’utiliser comme prédicteur historique. Finaliser l’assemblage des variables historiques. Cible binaire sur les six mois calendaires à compter de la référence mensuelle incluse.
 4. Utiliser une validation chronologique glissante sur années antérieures; conserver 2024–2025 comme test final, à ne pas réutiliser pour le choix d’hyperparamètres.
 5. Comparer plusieurs modèles simples et supervisés selon capture top 10 %, précision/rappel, PR-AUC si classification, et MAE si prédiction de comptages.
 6. Tester l’apport marginal du climat par ablation, en comparaison exacte avec le modèle sans climat.
