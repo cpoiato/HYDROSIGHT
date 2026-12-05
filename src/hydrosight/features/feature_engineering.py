@@ -9,7 +9,7 @@ import geopandas as gpd
 import pandas as pd
 from shapely.geometry import shape
 
-from hydrosight.preprocessing.spatial_relationships import aggregate_pipe_features, assign_pipes_to_grid
+import numpy as np
 
 
 
@@ -39,6 +39,34 @@ def load_spatial_grid() -> gpd.GeoDataFrame:
     grid_path = OUTPUT_DIR / "spatial_grid.geojson"
     return gpd.read_file(grid_path)
 
+
+
+def select_pipe_sectors(df_sectors: pd.DataFrame, grid: pd.DataFrame) -> set[str]:
+    """Select eligible sectors from the canonical DVC summary, never from a new spatial join."""
+    if not {"cell_id", "pipe_length_m"}.issubset(df_sectors.columns):
+        raise ValueError("Sector summary is missing required columns.")
+    for frame in (df_sectors, grid):
+        ids = frame["cell_id"]
+        if ids.isna().any() or not ids.is_unique:
+            raise ValueError("Invalid or duplicate sector identifiers.")
+    if set(df_sectors["cell_id"]) != set(grid["cell_id"]):
+        raise ValueError("Sector summary does not match the active grid.")
+
+    lengths = pd.to_numeric(df_sectors["pipe_length_m"], errors="raise")
+    if lengths.isna().any() or not np.isfinite(lengths).all() or lengths.lt(0).any():
+        raise ValueError("Invalid pipe lengths in the sector summary.")
+    selected = set(df_sectors.loc[lengths.gt(0), "cell_id"])
+    if not selected:
+        raise ValueError("No sectors with positive pipe length.")
+    return selected
+
+
+def load_sector_summary() -> pd.DataFrame:
+    """Load the persisted spatial relationships output."""
+    return pd.read_json(
+        PROJECT_ROOT / "data/pipeline/spatial_relationships/sector_summary.jsonl",
+        lines=True,
+    )
 
 
 def extract_geometry(value):
@@ -398,15 +426,11 @@ def main() -> None:
         load_processed_data("schools"), grid
     )
 
-    gdf_pipes_grid = assign_pipes_to_grid(
-        load_processed_data("pipes"), grid
-    )
-
     df_weather = load_processed_data("weather")
 
-    df_pipe_features = aggregate_pipe_features(
-        gdf_pipes_grid, grid
-    )
+    # Use the same approved sector population for the baseline and model.
+    df_sectors = load_sector_summary()
+    pipe_sector_ids = select_pipe_sectors(df_sectors, grid)
 
     # Load canonical break history from DVC
     df_break_history = pd.read_csv(
@@ -419,9 +443,7 @@ def main() -> None:
         df_break_history["month"].dt.year.between(2016, 2025)
     ]
 
-    pipe_cells = set(df_pipe_features["cell_id"].dropna())
-
-    print_historical_baseline(breaks_in_period, pipe_cells)
+    print_historical_baseline(breaks_in_period, pipe_sector_ids)
 
 
     monthly_weather = aggregate_weather_features(df_weather)
@@ -439,21 +461,6 @@ def main() -> None:
             positive_targets="sum",
             positive_rate="mean"
         )
-    )
-
-    # Load the canonical spatial relationships output
-    df_sectors = pd.read_json(
-        PROJECT_ROOT
-        / "data/pipeline/spatial_relationships/sector_summary.jsonl",
-        lines=True
-    )
-
-    # Identify sectors containing water mains
-    pipe_sector_ids = set(
-        df_sectors.loc[
-            df_sectors["pipe_length_m"] > 0,
-            "cell_id"
-        ]
     )
 
     # Compare targets by pipe presence
