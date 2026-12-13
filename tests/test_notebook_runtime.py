@@ -7,13 +7,44 @@ from unittest.mock import patch
 import pytest
 
 from hydrosight.eda.notebook_runtime import assert_checkout, prepare_notebook
+from scripts.verify_eda_parity import DATASETS
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
+NOTEBOOK_DIRECTORY = ROOT / "src/hydrosight/eda/notebooks"
+EXPLORATORY_NOTEBOOKS = {
+    "07_eda_historical_infrastructure_feasibility.ipynb",
+    "08_eda_feature_engineering.ipynb",
+}
+
+
+def test_notebook_inventory():
+    """Keep the six required parity notebooks and permit only reviewed additional names."""
+    actual = {path.name for path in NOTEBOOK_DIRECTORY.glob("*.ipynb")}
+    required = set(DATASETS)
+    assert required <= actual, f"Missing parity notebooks: {required - actual}"
+    assert actual <= required | EXPLORATORY_NOTEBOOKS, (
+        f"Unexpected notebook names: {actual - required - EXPLORATORY_NOTEBOOKS}"
+    )
+
+
+def test_exploratory_notebook_code():
+    """Check exploratory Python cells without executing them or accessing R2."""
+    for path in sorted(NOTEBOOK_DIRECTORY.glob("*.ipynb")):
+        if path.name not in EXPLORATORY_NOTEBOOKS:
+            continue
+        data = json.loads(path.read_text(encoding="utf-8"))
+        for cell in data["cells"]:
+            if cell["cell_type"] != "code":
+                continue
+            source = "".join(cell["source"])
+            if not any(line.lstrip().startswith(("%", "!")) for line in source.splitlines()):
+                ast.parse(source, filename=path.name)
+
+
 def test_all_notebooks_share_the_same_bootstrap_and_approved_sources():
-    notebooks = sorted((ROOT / "src/hydrosight/eda/notebooks").glob("*.ipynb"))
-    assert len(notebooks) == 6
+    notebooks = [NOTEBOOK_DIRECTORY / name for name in sorted(DATASETS)]
     bootstrap = []
     for path in notebooks:
         data = json.loads(path.read_text(encoding="utf-8"))
