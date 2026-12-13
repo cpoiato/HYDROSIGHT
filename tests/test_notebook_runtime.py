@@ -20,10 +20,10 @@ EXPLORATORY_NOTEBOOKS = {
 
 
 def test_notebook_inventory():
-    """Keep all operational notebooks and permit only reviewed exploratory names."""
+    """Keep the six required parity notebooks and permit only reviewed additional names."""
     actual = {path.name for path in NOTEBOOK_DIRECTORY.glob("*.ipynb")}
     required = set(DATASETS)
-    assert required <= actual, f"Missing operational notebooks: {required - actual}"
+    assert required <= actual, f"Missing parity notebooks: {required - actual}"
     assert actual <= required | EXPLORATORY_NOTEBOOKS, (
         f"Unexpected notebook names: {actual - required - EXPLORATORY_NOTEBOOKS}"
     )
