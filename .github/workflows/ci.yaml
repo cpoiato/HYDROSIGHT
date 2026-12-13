@@ -37,10 +37,8 @@ jobs:
           directory = Path("src/hydrosight/eda/notebooks")
           notebooks = sorted(directory.glob("*.ipynb"))
 
-          if len(notebooks) != 6:
-              raise SystemExit(
-                  f"Expected 6 notebooks, found {len(notebooks)}"
-              )
+          # The required operational inventory is checked by the unit tests.
+          # Structural validation applies to every allowed notebook.
 
           for path in notebooks:
               notebook = nbformat.read(path, as_version=4)

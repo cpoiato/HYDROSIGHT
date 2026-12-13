@@ -43,6 +43,14 @@ def test_feature_changes_trigger_read_only_real_data_validation():
     runs = "\n".join(step.get("run", "") for step in job["steps"])
     assert runs.index("dvc pull -r r2") < runs.index("python scripts/verify_eda_parity.py")
     assert "src/hydrosight/eda/**" in triggers["push"]["paths"]
+    paths = triggers["push"]["paths"]
+    for name in (
+        "07_eda_historical_infrastructure_feasibility.ipynb",
+        "08_eda_feature_engineering.ipynb",
+    ):
+        exclusion = f"!src/hydrosight/eda/notebooks/{name}"
+        assert exclusion in paths
+        assert paths.index(exclusion) > paths.index("src/hydrosight/eda/**")
     assert "dvc.lock" in triggers["push"]["paths"]
     assert "src/hydrosight/preprocessing/**" in triggers["push"]["paths"]
     assert "requirements-eda.txt" in triggers["push"]["paths"]

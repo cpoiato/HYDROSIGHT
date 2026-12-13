@@ -26,6 +26,10 @@ on:
       - data/processed/spatial_grid_manifest.json
       - reports/download_manifest_*.json
       - reports/download_weather_history_*.json
+      # Exploratory notebooks do not produce operational DVC artifacts.
+      # Other matching changes still trigger the existing real-data validation.
+      - '!src/hydrosight/eda/notebooks/07_eda_historical_infrastructure_feasibility.ipynb'
+      - '!src/hydrosight/eda/notebooks/08_eda_feature_engineering.ipynb'
 
 permissions:
   contents: read

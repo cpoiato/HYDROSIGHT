@@ -24,6 +24,12 @@ Notebook exports are timestamped JSONL evidence under `reports/eda/exports/<data
 
 Historical EDA conclusions describe their original snapshots. Rerun with approved data to regenerate execution evidence; the full real-data validation belongs to the reproduction phase.
 
+### Exploratory notebooks and synchronization readiness
+
+The six notebooks listed in `scripts/verify_eda_parity.py::DATASETS` remain mandatory and retain the existing operational parity checks. The optional exploratory notebooks `07_eda_historical_infrastructure_feasibility.ipynb` and `08_eda_feature_engineering.ipynb` may be added independently. Ordinary CI validates their notebook structure and Python cells without executing them or accessing R2. Changes exclusively to these two notebooks do not trigger the real-data EDA workflow; mixed changes affecting operational inputs retain the existing validation policy. No DVC stage or production output is modified.
+
+This is preparation only: automatic Drive synchronization and automatic merges are not enabled by these changes. Before enabling them, require the ordinary CI check on main, prevent direct pushes and bypasses, and authorize only the two exploratory notebook paths. Because the repository is public, publish sanitized notebook copies (no execution outputs, embedded attachments, credentials or private data); retain full execution evidence in Drive. Any conflict, failed check, unexpected file change or uncertain publication state must block automatic merging.
+
 ## Preprocessing parity and data contracts
 
 The water-break completeness rule refers to the five fields used in the original EDA (date, break type, status, longitude and latitude); additional optional source attributes are not grounds for removal. Pipe filtering uses the year of the approved dated pipe source, not the execution year. A standalone pipe preprocessing run requires a source filename ending in its UTC snapshot timestamp. The boundary validator is shared by all three geographic cleaners. Hospital diagnostics count excess identifiers, names and locations without removing any records. School diagnostics distinguish all records in duplicate groups from excess records, and the existing exact name/address/coordinate consolidation is retained. Both dictionary and JSON-string feature representations are inspected without replacing original features. Hospital and school operational exports use JSONL; raw sources, the municipal boundary and the spatial grid remain GeoJSON.
