@@ -130,7 +130,7 @@ def test_docker_shell_scripts_parse():
     """Validate the actual Bash scripts even when Docker is not available."""
     import subprocess
 
-    for name in ("run_docker_tests.sh", "validate_docker_dvc.sh", "verify_dvc_pipeline.sh"):
+    for name in ("run_docker_tests.sh", "validate_docker_dvc.sh", "verify_dvc_pipeline.sh", "run_dvc_ci.sh"):
         subprocess.run(["bash", "-n", str(ROOT / "scripts" / name)], check=True)
 
 
