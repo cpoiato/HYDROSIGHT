@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Run the existing canonical validation in strict mode inside Docker.
+set -euo pipefail
+
+if [[ "$(id -u)" == "0" ]]; then
+    echo "DVC validation must run as a non-root user." >&2
+    exit 1
+fi
+if [[ ! "${AWS_ACCESS_KEY_ID:-}" =~ ^[[:xdigit:]]{32}$ || ! "${AWS_SECRET_ACCESS_KEY:-}" =~ ^[[:xdigit:]]{64}$ ]]; then
+    echo "Read-only R2 S3 credentials are required." >&2
+    exit 1
+fi
+if [[ -e .dvc/config.local || -e .dvc/cache ]]; then
+    echo "Expected a disposable checkout without local DVC configuration or cache." >&2
+    exit 1
+fi
+if ! git diff --quiet HEAD --; then
+    echo "Expected a clean checkout." >&2
+    exit 1
+fi
+echo "Git commit: $(git rev-parse HEAD)"
+echo "Architecture: $(uname -m)"
+python --version
+dvc --version
+python -m pip check
+bash scripts/verify_dvc_pipeline.sh validate --force-reproduce

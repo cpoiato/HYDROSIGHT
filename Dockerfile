@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Development/test foundation. A production runtime is a separate later target.
-FROM python:3.13-slim-bookworm AS python-base
+FROM python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324 AS python-base
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \

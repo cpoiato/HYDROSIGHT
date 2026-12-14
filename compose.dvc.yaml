@@ -1,0 +1,16 @@
+# Real-data acceptance only: writable disposable checkout, network for R2 reads.
+# Never combine this override with compose.dev.yaml or compose.test.yaml.
+services:
+  workspace:
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    environment:
+      AWS_ACCESS_KEY_ID:
+      AWS_SECRET_ACCESS_KEY:
+      AWS_EC2_METADATA_DISABLED: "true"
+    volumes:
+      - type: bind
+        source: .
+        target: /workspace
+    command: ["bash", "scripts/validate_docker_dvc.sh"]

@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
-# Test an exact commit in a disposable checkout. No R2 credentials are needed.
+# Validate an exact commit in a disposable checkout. Default: offline tests.
 set -euo pipefail
+
+mode="${1:-}"
+if [[ "$#" -gt 1 || ( -n "$mode" && "$mode" != "--real-data" ) ]]; then
+    echo "Usage: bash scripts/run_docker_tests.sh [--real-data]" >&2
+    exit 2
+fi
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 command -v docker >/dev/null || { echo "Docker is required." >&2; exit 1; }
@@ -18,13 +24,18 @@ commit="$(git -C "$root" rev-parse HEAD)"
 temporary="$(mktemp -d "${TMPDIR:-/tmp}/hydrosight-test.XXXXXXXX")"
 temporary="$(cd "$temporary" && pwd -P)"
 checkout="$temporary/checkout"
-project="hydrosight-test-$(id -u)-$$"
+project="hydrosight-test-$(id -u)-$"
+override="compose.test.yaml"
+if [[ "$mode" == "--real-data" ]]; then
+    project="hydrosight-dvc-$(id -u)-$"
+    override="compose.dvc.yaml"
+fi
 export HYDROSIGHT_UID="$(id -u)" HYDROSIGHT_GID="$(id -g)"
 
 compose() {
     docker compose --env-file /dev/null --project-name "$project" \
         --project-directory "$checkout" \
-        -f "$checkout/compose.yaml" -f "$checkout/compose.test.yaml" "$@"
+        -f "$checkout/compose.yaml" -f "$checkout/$override" "$@"
 }
 
 cleanup() {
@@ -49,4 +60,30 @@ git -C "$checkout" remote remove origin
 echo "Validating Git commit: $commit"
 compose config --quiet
 compose build workspace
-compose run --rm --no-deps workspace
+if [[ "$mode" == "--real-data" ]]; then
+    # Only the designated read-only R2 credential pair is passed at runtime.
+    # No local DVC config, AWS profile, or write credentials are copied.
+    if [[ -z "${HYDROSIGHT_R2_READ_ACCESS_KEY_ID:-}" && -z "${HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY:-}" ]]; then
+        if [[ ! -t 0 ]]; then
+            echo "Set the two HYDROSIGHT_R2_READ_* variables or run interactively." >&2
+            exit 1
+        fi
+        echo "Use a bucket-scoped READ-ONLY Cloudflare R2 S3 credential pair."
+        read -r -s -p "R2 read Access Key ID: " HYDROSIGHT_R2_READ_ACCESS_KEY_ID
+        echo
+        read -r -s -p "R2 read Secret Access Key: " HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY
+        echo
+    fi
+    if [[ ! "${HYDROSIGHT_R2_READ_ACCESS_KEY_ID:-}" =~ ^[[:xdigit:]]{32}$ || ! "${HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY:-}" =~ ^[[:xdigit:]]{64}$ ]]; then
+        echo "Invalid R2 S3 read credential format or incomplete pair." >&2
+        exit 1
+    fi
+    # Subprocess-only environment. Never pass credential values as CLI arguments.
+    (
+        export AWS_ACCESS_KEY_ID="$HYDROSIGHT_R2_READ_ACCESS_KEY_ID"
+        export AWS_SECRET_ACCESS_KEY="$HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY"
+        compose run --rm --no-deps -T workspace
+    )
+else
+    compose run --rm --no-deps workspace
+fi

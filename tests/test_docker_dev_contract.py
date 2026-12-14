@@ -52,3 +52,32 @@ def test_development_is_explicitly_separate_from_test():
     assert "-r requirements-eda.txt" in requirements
     assert "-c docker/constraints-py313.txt" in requirements
     assert "pyOpenSSL==25.3.0" in requirements
+
+def test_real_data_service_is_separate_from_offline_tests():
+    dvc = service("compose.dvc.yaml")
+    assert dvc["read_only"] is True
+    assert dvc["volumes"] == [{"type": "bind", "source": ".", "target": "/workspace"}]
+    assert "network_mode" not in dvc
+    assert dvc["environment"] == {
+        "AWS_ACCESS_KEY_ID": None, "AWS_SECRET_ACCESS_KEY": None,
+        "AWS_EC2_METADATA_DISABLED": "true",
+    }
+    assert "env_file" not in dvc and "ports" not in dvc
+    assert dvc["command"] == ["bash", "scripts/validate_docker_dvc.sh"]
+    assert service("compose.test.yaml")["network_mode"] == "none"
+
+
+def test_strict_dvc_validation_reuses_canonical_script_without_publication():
+    entry = (ROOT / "scripts/validate_docker_dvc.sh").read_text()
+    script = (ROOT / "scripts/verify_dvc_pipeline.sh").read_text()
+    runner = (ROOT / "scripts/run_docker_tests.sh").read_text()
+    assert "bash scripts/verify_dvc_pipeline.sh validate --force-reproduce" in entry
+    assert "dvc pull -r r2" in script
+    assert "repro_args=(--force --no-run-cache)" in script
+    assert 'dvc repro "${repro_args[@]}"' in script
+    assert "git diff --quiet HEAD --" in script
+    assert "scripts/verify_eda_parity.py --scope all" in script
+    assert "dvc push" not in entry + script + runner
+    assert "HYDROSIGHT_R2_WRITE_" not in entry + runner
+    assert 'override="compose.test.yaml"' in runner
+    assert 'override="compose.dvc.yaml"' in runner

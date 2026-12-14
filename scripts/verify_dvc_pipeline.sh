@@ -10,8 +10,9 @@ fi
 # CI uses bucket-scoped S3 credentials; local execution uses the operator's
 # DVC local configuration or AWS credentials. Do not print or persist secrets.
 mode="${1:-validate}"
-if [[ "$mode" != "validate" && "$mode" != "publish" ]]; then
-  echo "Usage: bash scripts/verify_dvc_pipeline.sh [validate|publish]" >&2
+force_reproduction="${2:-}"
+if [[ "$#" -gt 2 || ( "$mode" != "validate" && "$mode" != "publish" ) || ( -n "$force_reproduction" && ( "$mode" != "validate" || "$force_reproduction" != "--force-reproduce" ) ) ]]; then
+  echo "Usage: bash scripts/verify_dvc_pipeline.sh [validate|publish] [--force-reproduce (validate only)]" >&2
   exit 2
 fi
 
@@ -24,10 +25,33 @@ fi
 
 # A new pipeline stage may have no published output yet; fetch existing snapshots
 # but let DVC regenerate only genuinely missing/changed derived stages.
-dvc pull --allow-missing
+repro_args=()
+if [[ "$force_reproduction" == "--force-reproduce" ]]; then
+  # This acceptance mode is strict: the reviewed baseline must be complete
+  # before recomputing, and the command must never use cached stage runs.
+  if ! git diff --quiet HEAD --; then
+    echo "Forced reproduction requires a clean, disposable checkout." >&2
+    exit 1
+  fi
+  dvc pull -r r2
+  dvc status --json | python -c 'import json,sys; status=json.load(sys.stdin); sys.exit(f"Reviewed baseline is not current: {status}" if status else 0)'
+  repro_args=(--force --no-run-cache)
+else
+  dvc pull --allow-missing
+fi
 # Missing derived outputs may be rebuilt; missing approved source files may not.
 PYTHONPATH=src python -c 'from hydrosight.source_snapshots import approved_sources; approved_sources(verify_files=True)'
-dvc repro
+dvc repro "${repro_args[@]}"
+if [[ "$force_reproduction" == "--force-reproduce" ]]; then
+  # A new lock hash is a failure of strict equivalence, not approval to publish.
+  if ! git diff --quiet HEAD --; then
+    echo "Forced reproduction differs from the reviewed revision. No publication is permitted." >&2
+    git diff -- dvc.lock dvc.yaml
+    git diff --stat HEAD --
+    exit 1
+  fi
+  echo "PASS: forced execution of reviewed DVC stages; tracked metadata unchanged"
+fi
 PYTHONPATH=src python -m pytest -q
 
 python - <<'PY'
@@ -51,9 +75,19 @@ PY
 
 # Verify persisted outputs against a fresh canonical calculation in temporary
 # storage. Never overwrite the just-produced DVC-managed artifacts.
-PYTHONPATH=src:. python -c 'from scripts.verify_eda_parity import verify_features; verify_features()'
+if [[ "$force_reproduction" == "--force-reproduce" ]]; then
+  # Reuse the full read-only scientific audit (includes feature validation).
+  PYTHONPATH=src:. python scripts/verify_eda_parity.py --scope all
+else
+  PYTHONPATH=src:. python -c 'from scripts.verify_eda_parity import verify_features; verify_features()'
+fi
 dvc status
 dvc status --json | python -c 'import json,sys; status=json.load(sys.stdin); sys.exit(f"Pipeline remains dirty: {status}" if status else 0)'
+if [[ "$force_reproduction" == "--force-reproduce" ]]; then
+  git diff --exit-code HEAD --
+  dvc status -c -r r2
+  echo "PASS: strict real-data DVC reproduction and full EDA parity"
+fi
 
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
