@@ -27,6 +27,7 @@ for directory in /tmp /var/tmp; do
     rm -f -- "$probe"
 done
 echo "PASS: required temporary directories are writable"
+python -c 'import getpass; assert getpass.getuser() == "hydrosight"; print("PASS: container username resolves")'
 echo "Git commit: $(git rev-parse HEAD)"
 echo "Architecture: $(uname -m)"
 python --version

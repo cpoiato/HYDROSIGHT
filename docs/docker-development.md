@@ -30,6 +30,10 @@ docker compose --env-file /dev/null -p hydrosight-dev -f compose.yaml -f compose
 ```
 
 The interactive development shell runs with the host user identity (non-root).
+The common Compose configuration supplies USER and LOGNAME as hydrosight so
+Python username resolution works even when the host numeric UID (e.g. macOS
+501) has no entry in the image passwd database. Filesystem ownership and the
+non-root UID/GID remain unchanged.
 The actual local checkout is writable, including any files you intentionally
 keep there; do not use this shell with untrusted code. No home directory,
 Docker socket or external credential files are mounted. The image contains

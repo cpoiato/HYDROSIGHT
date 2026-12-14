@@ -132,3 +132,23 @@ def test_docker_shell_scripts_parse():
 
     for name in ("run_docker_tests.sh", "validate_docker_dvc.sh", "verify_dvc_pipeline.sh"):
         subprocess.run(["bash", "-n", str(ROOT / "scripts" / name)], check=True)
+
+
+def test_container_username_resolves_for_unmapped_host_uid(monkeypatch):
+    """Exercise Python username resolution without a passwd entry (macOS UID)."""
+    import getpass
+    import pwd
+
+    base = service("compose.yaml")
+    assert base["user"] == "${HYDROSIGHT_UID:-1000}:${HYDROSIGHT_GID:-1000}"
+    for name in ("LOGNAME", "USER", "LNAME", "USERNAME"):
+        monkeypatch.delenv(name, raising=False)
+
+    def missing_uid(_uid):
+        raise KeyError("uid not found")
+
+    monkeypatch.setattr(pwd, "getpwuid", missing_uid)
+    for name in ("USER", "LOGNAME"):
+        assert base["environment"][name] == "hydrosight"
+        monkeypatch.setenv(name, base["environment"][name])
+    assert getpass.getuser() == "hydrosight"
