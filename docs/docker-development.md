@@ -13,7 +13,7 @@ The multi-stage dependency image uses Python 3.13 on Debian slim, consistent
 with the existing CI Python minor version. The candidate constraints were
 derived from actual successful reference CI, DVC and EDA job installation logs.
 These are not a fully resolved, hash-locked cross-platform dependency lock;
-the base image now uses the multi-platform digest observed in both successful PR #42 local builds. Those runs passed 210 tests, 9 subtests and eight notebook structural checks. AMD64 was explicitly requested; native AMD64 CI and fully hash-locked dependencies remain separate validation work.
+the base image retains the tag validated in PR #42. The digest copied from the earlier log was malformed; do not guess or truncate it. Obtain and verify the full multi-platform registry digest before pinning the image. Those runs passed 210 tests, 9 subtests and eight notebook structural checks. AMD64 was explicitly requested; native AMD64 CI and fully hash-locked dependencies remain separate validation work.
 A missing binary scientific wheel is a build failure, not permission to
 substitute another scientific dependency or change a dataset.
 

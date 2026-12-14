@@ -109,3 +109,25 @@ def test_compose_project_names_expand_to_valid_unique_names():
         assert selected == override
         names.append(name)
     assert len(set(names)) == 2
+
+
+def test_python_base_reference_is_valid():
+    """Catch malformed digest references before any Docker build."""
+    import re
+
+    dockerfile = (ROOT / "Dockerfile").read_text()
+    bases = [line for line in dockerfile.splitlines()
+             if line.startswith("FROM ") and line.endswith(" AS python-base")]
+    assert len(bases) == 1
+    assert re.fullmatch(
+        r"FROM python:3\.13-slim-bookworm(?:@sha256:[0-9a-f]{64})? AS python-base",
+        bases[0],
+    ), "Use the reviewed Python base tag or a complete SHA-256 digest."
+
+
+def test_docker_shell_scripts_parse():
+    """Validate the actual Bash scripts even when Docker is not available."""
+    import subprocess
+
+    for name in ("run_docker_tests.sh", "validate_docker_dvc.sh", "verify_dvc_pipeline.sh"):
+        subprocess.run(["bash", "-n", str(ROOT / "scripts" / name)], check=True)
