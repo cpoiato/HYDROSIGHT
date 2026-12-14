@@ -51,7 +51,7 @@ Automated tests execute the relevant operational cells independently on test-onl
 | `HYDROSIGHT_R2_WRITE_SECRET_ACCESS_KEY` | Publication secret access key |
 
 3. Confirm the committed `.dvc/config` selects `r2` and the correct bucket endpoint. Do not put credentials in this file. Install `dvc[s3]`.
-4. Open **Actions → HYDROSIGHT DVC Pipeline → Run workflow**, select `main` and `validate`. Inspect read-only ListObjectsV2, HeadObject and GetObject diagnostics, pipeline reproduction, tests, lockfile stability and remote status.
+4. Open **Actions → HYDROSIGHT DVC Pipeline → Run workflow**, select `main` and `validate`. Inspect read-only ListObjectsV2, HeadObject and GetObject diagnostics, forced reproduction, tests, full EDA parity, lockfile stability and remote status. The candidate validation job uses the shared Docker wrapper on native Linux AMD64. For a trusted review branch, select that branch and validate before merge. Never dispatch a credential-bearing workflow on unreviewed code.
 5. Only after successful validation, set repository variable `HYDROSIGHT_DVC_ENABLED` to `true` under **Settings → Secrets and variables → Actions → Variables** to enable selective publication after relevant pushes to main.
 6. Allow GitHub Actions to create pull requests under **Settings → Actions → General**, if required by repository policy. Review generated PRs before merging.
 
@@ -60,7 +60,7 @@ Automated tests execute the relevant operational cells independently on test-onl
 | Trigger | Behavior |
 | --- | --- |
 | Push or pull request | Ordinary HYDROSIGHT CI runs the shared offline Docker validation on native Linux AMD64: Python syntax, tests and all eight authorized notebook structures, without R2 credentials. |
-| Manual `validate` | Read-only R2 diagnostic, pull, reproduce, tests, quality checks, unchanged lockfile requirement, remote status. |
+| Manual `validate` | Native AMD64 Docker, read-only R2 diagnostic, strict pull, forced execution of all four stages without run cache, unchanged tracked metadata, tests, full EDA parity and remote status. Details are recorded in the validation log. |
 | Manual `preview` | Reproduce on selected branch with read credentials; report whether publication would be needed, without uploading or opening a PR. |
 | Manual `publish` on main | Reproduce and validate; publish to R2 using write credentials only if tracked DVC metadata changed, then open a review PR. |
 | Relevant push to main with variable enabled | Same selective publish process. |
@@ -68,7 +68,7 @@ Automated tests execute the relevant operational cells independently on test-onl
 | Push affecting EDA, data dependencies, requirements or validation infrastructure, or uncertain change history | Full read-only validation of six notebooks, independent spatial equivalence and persisted features when the lock is current. A missing initial feature lock or changed pipeline dependencies defers the automatic audit, not manual validation. A deferred audit is not a pass. Missing or modified locked outputs are not silently accepted. |
 | Manual real-data validation | Select `all` (default) or explicitly select `features`. |
 
-There is no scheduled execution. No ordinary pull request invokes the remote-data workflow automatically. No automatic merge, synthetic production data, new source ingestion or model retraining is performed. Only changed `dvc.lock` and `data/pipeline/.gitignore` are staged by the automated publication workflow. Review CI results, including when PRs created by `GITHUB_TOKEN` do not trigger additional workflows.
+Workflow-only changes to the DVC workflow do not trigger automatic publication; validate them manually. All existing source/data triggers and preview/publication conditions are retained. Preview/publication and the separate EDA workflow still use their previous environments until migrated in a subsequent reviewed change. There is no scheduled execution. No ordinary pull request invokes the remote-data workflow automatically. No automatic merge, synthetic production data, new source ingestion or model retraining is performed. Only changed `dvc.lock` and `data/pipeline/.gitignore` are staged by the automated publication workflow. Review CI results, including when PRs created by `GITHUB_TOKEN` do not trigger additional workflows.
 
 ## Local reproduction (macOS)
 

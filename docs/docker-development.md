@@ -1,6 +1,6 @@
 # Docker development and testing
 
-Scope: OPS-02 / HYD-54, development/test foundation, validated strict local Docker DVC reproduction, and candidate migration of ordinary CI to Docker. Production services, MLflow and migration of the remote-data workflows are not included. The four canonical DVC stages, source selection, datasets and notebooks are unchanged. Real-data reproduction is disposable and never publishes.
+Scope: OPS-02 / HYD-54, development/test foundation, validated strict local Docker DVC reproduction, validated ordinary CI on native AMD64, and candidate migration of manual DVC validation to Docker. Production services, MLflow and migration of preview/publication and the standalone EDA workflow are not included. The four canonical DVC stages, source selection, datasets and notebooks are unchanged. Real-data reproduction is disposable and never publishes.
 
 ## Prerequisites
 
@@ -120,6 +120,8 @@ This is not a new DVC stage or data producer.
 ## Boundaries and next step
 
 No DVC publication, no MLflow server, no production Compose, no API or frontend
-placeholders. Only ordinary CI is migrated in this milestone; remote-data DVC
-and EDA workflows remain unchanged. Validate ordinary CI before migrating them.
+placeholders. Ordinary CI has been validated in native AMD64. The manual DVC validate job
+now invokes the same strict Docker runner; verify its execution on the trusted
+candidate branch before merge. Preview/publication and standalone EDA workflows
+remain unchanged. Workflow-only DVC changes do not trigger automatic publication.
 The existing DVC publication guardrails remain mandatory. Only tests may use synthetic fixtures; no simulated production data.

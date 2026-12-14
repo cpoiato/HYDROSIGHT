@@ -33,4 +33,5 @@ echo "Architecture: $(uname -m)"
 python --version
 dvc --version
 python -m pip check
+python scripts/diagnose_r2_read.py
 bash scripts/verify_dvc_pipeline.sh validate --force-reproduce
