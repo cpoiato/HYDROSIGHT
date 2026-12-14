@@ -1,5 +1,7 @@
 # syntax=docker/dockerfile:1
 # Development/test foundation. A production runtime is a separate later target.
+# Pin only a registry-verified multi-platform digest; the validated tag is retained
+# until that evidence is available.
 FROM python:3.13-slim-bookworm AS python-base
 
 ENV PYTHONUNBUFFERED=1 \

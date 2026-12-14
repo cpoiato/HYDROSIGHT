@@ -1,9 +1,6 @@
 # Docker development and testing
 
-Scope: OPS-02 / HYD-54, initial development/test foundation. This does not
-containerize the DVC reproduction workflow, production services or MLflow yet.
-The four canonical DVC stages, source selection, datasets, notebooks and current
-GitHub Actions workflows are unchanged. No new production data is generated.
+Scope: OPS-02 / HYD-54, development/test foundation and candidate strict local Docker DVC reproduction. Production services, MLflow and GitHub Actions container migration are not included. The four canonical DVC stages, source selection, datasets and notebooks are unchanged. Real-data reproduction is disposable and never publishes.
 
 ## Prerequisites
 
@@ -16,8 +13,7 @@ The multi-stage dependency image uses Python 3.13 on Debian slim, consistent
 with the existing CI Python minor version. The candidate constraints were
 derived from actual successful reference CI, DVC and EDA job installation logs.
 These are not a fully resolved, hash-locked cross-platform dependency lock;
-the base tag is not yet digest-pinned. Validate on both Linux amd64 and arm64;
-record resolved versions and image identity before approving the foundation.
+the base image retains the tag validated in PR #42. The digest copied from the earlier log was malformed; do not guess or truncate it. Obtain and verify the full multi-platform registry digest before pinning the image. Those runs passed 210 tests, 9 subtests and eight notebook structural checks. AMD64 was explicitly requested; native AMD64 CI and fully hash-locked dependencies remain separate validation work.
 A missing binary scientific wheel is a build failure, not permission to
 substitute another scientific dependency or change a dataset.
 
@@ -34,6 +30,10 @@ docker compose --env-file /dev/null -p hydrosight-dev -f compose.yaml -f compose
 ```
 
 The interactive development shell runs with the host user identity (non-root).
+The common Compose configuration supplies USER and LOGNAME as hydrosight so
+Python username resolution works even when the host numeric UID (e.g. macOS
+501) has no entry in the image passwd database. Filesystem ownership and the
+non-root UID/GID remain unchanged.
 The actual local checkout is writable, including any files you intentionally
 keep there; do not use this shell with untrusted code. No home directory,
 Docker socket or external credential files are mounted. The image contains
@@ -72,11 +72,54 @@ and Compose versions, architecture, commit, installed versions and test
 summary. A failure blocks the next step; do not merge the draft PR simply
 because ordinary CI passes.
 
+## Strict real-data DVC acceptance
+
+Use a clean committed checkout and a bucket-scoped **read-only** R2 S3 access
+key pair. Do not use the write pair or the Cloudflare API token value.
+
+```bash
+bash scripts/run_docker_tests.sh --real-data
+```
+
+The script prompts for the two values without echo, or accepts the explicitly
+named `HYDROSIGHT_R2_READ_ACCESS_KEY_ID` and
+`HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY` environment variables. Do not paste
+keys into the shell command, a notebook, GitHub, a log or a shared document.
+The pair is forwarded only to the temporary container at runtime; users with
+Docker daemon access can inspect runtime environment variables. No secrets are
+used as build arguments or stored in image layers. Use a trusted checkout and
+trusted local Docker daemon. If supplying variables in a parent shell, unset
+them after the run.
+
+The same checkout wrapper and dependency image are used, but the DVC override
+allows network access and a writable **temporary** checkout. The container root
+remains read-only, with ephemeral writable mounts at /tmp and /var/tmp (DVC
+uses /var/tmp/dvc on Linux). The entrypoint checks both mounts before R2 access.
+No local DVC cache
+or config.local is copied. The test checkout is removed when the wrapper exits.
+The actual developer checkout and its datasets are not modified.
+
+Acceptance requires a strict pull of the reviewed data from R2, a clean DVC
+status and verified source bytes, and actual execution of all four stages via
+`dvc repro --force --no-run-cache`. The recomputed lock and tracked files must
+remain identical. The canonical validation script also runs the tests,
+history/grid checks and the existing full real-data EDA audit (01–06,
+independent spatial and feature equivalence). Notebooks 07–08 remain exploratory.
+A different lock hash, missing artifact, failed audit, or changed tracked file
+blocks acceptance; investigate rather than publishing or weakening checks.
+Before forced execution, the validator preserves temporary independent copies of
+the reviewed DVC outputs listed in dvc.lock. If tracked metadata changes, the
+failure branch compares file hashes, ordered records, schemas, field types and
+numeric differences (including maximum absolute deltas) and reports the
+geospatial runtime versions. Diagnostic results never change the failed exit
+status or authorize publication. Temporary copies are cleaned up on exit.
+The final DVC remote status is diagnostic, not a write operation. Expected
+final line: `PASS: strict real-data DVC reproduction and full EDA parity`.
+This is not a new DVC stage or data producer.
+
 ## Boundaries and next step
 
-No DVC pull/reproduction or publication, no MLflow server, no production
-Compose, no API or frontend placeholders, no changes to the existing CI
-workflows. Real-data equivalence in the container (including the four DVC
-stages and the existing validation script) is the next separately reviewed
-step. The existing DVC publication guardrails remain mandatory. Only tests
-may use synthetic fixtures; no simulated production data.
+No DVC publication, no MLflow server, no production Compose, no API or frontend
+placeholders, no changes to existing CI workflows. The strict Docker acceptance
+must pass before CI migration. The existing DVC publication guardrails remain
+mandatory. Only tests may use synthetic fixtures; no simulated production data.

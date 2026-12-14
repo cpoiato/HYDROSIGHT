@@ -10,6 +10,9 @@ services:
     init: true
     environment:
       HOME: /tmp
+      # Numeric host UID may have no passwd entry in the Linux image.
+      USER: hydrosight
+      LOGNAME: hydrosight
       MPLCONFIGDIR: /tmp/matplotlib
       PYTHONDONTWRITEBYTECODE: "1"
       GIT_OPTIONAL_LOCKS: "0"
