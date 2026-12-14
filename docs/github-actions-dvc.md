@@ -59,7 +59,7 @@ Automated tests execute the relevant operational cells independently on test-onl
 
 | Trigger | Behavior |
 | --- | --- |
-| Push or pull request | Ordinary HYDROSIGHT CI checks Python syntax, tests and six notebook structures, without R2 credentials. |
+| Push or pull request | Ordinary HYDROSIGHT CI runs the shared offline Docker validation on native Linux AMD64: Python syntax, tests and all eight authorized notebook structures, without R2 credentials. |
 | Manual `validate` | Read-only R2 diagnostic, pull, reproduce, tests, quality checks, unchanged lockfile requirement, remote status. |
 | Manual `preview` | Reproduce on selected branch with read credentials; report whether publication would be needed, without uploading or opening a PR. |
 | Manual `publish` on main | Reproduce and validate; publish to R2 using write credentials only if tracked DVC metadata changed, then open a review PR. |

@@ -152,3 +152,27 @@ def test_container_username_resolves_for_unmapped_host_uid(monkeypatch):
         assert base["environment"][name] == "hydrosight"
         monkeypatch.setenv(name, base["environment"][name])
     assert getpass.getuser() == "hydrosight"
+
+
+def test_required_ci_uses_the_isolated_docker_runner():
+    """Keep the same required check and prevent credential-bearing PR tests."""
+    workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yaml").read_text())
+    triggers = workflow.get("on", workflow.get(True))  # PyYAML YAML 1.1
+    assert set(triggers) == {"push", "pull_request"}
+    assert workflow["permissions"] == {"contents": "read"}
+    assert "env" not in workflow
+    job = workflow["jobs"]["validate"]
+    assert job["name"] == "Validate source code, tests and notebooks"
+    assert job["runs-on"] == "ubuntu-24.04"
+    assert job["env"] == {"DOCKER_DEFAULT_PLATFORM": "linux/amd64"}
+    assert job["steps"][0]["with"]["persist-credentials"] is False
+    assert job["steps"][-1]["run"] == "bash scripts/run_docker_tests.sh"
+    source = (ROOT / ".github/workflows/ci.yaml").read_text()
+    assert "secrets." not in source
+    assert "pull_request_target" not in source
+    assert "setup-python" not in source
+    assert "--real-data" not in source
+    assert "pip install" not in source
+    assert "compose run --rm --no-deps -T workspace" in (
+        ROOT / "scripts/run_docker_tests.sh"
+    ).read_text()

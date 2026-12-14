@@ -1,6 +1,6 @@
 # Docker development and testing
 
-Scope: OPS-02 / HYD-54, development/test foundation and candidate strict local Docker DVC reproduction. Production services, MLflow and GitHub Actions container migration are not included. The four canonical DVC stages, source selection, datasets and notebooks are unchanged. Real-data reproduction is disposable and never publishes.
+Scope: OPS-02 / HYD-54, development/test foundation, validated strict local Docker DVC reproduction, and candidate migration of ordinary CI to Docker. Production services, MLflow and migration of the remote-data workflows are not included. The four canonical DVC stages, source selection, datasets and notebooks are unchanged. Real-data reproduction is disposable and never publishes.
 
 ## Prerequisites
 
@@ -13,7 +13,7 @@ The multi-stage dependency image uses Python 3.13 on Debian slim, consistent
 with the existing CI Python minor version. The candidate constraints were
 derived from actual successful reference CI, DVC and EDA job installation logs.
 These are not a fully resolved, hash-locked cross-platform dependency lock;
-the base image retains the tag validated in PR #42. The digest copied from the earlier log was malformed; do not guess or truncate it. Obtain and verify the full multi-platform registry digest before pinning the image. Those runs passed 210 tests, 9 subtests and eight notebook structural checks. AMD64 was explicitly requested; native AMD64 CI and fully hash-locked dependencies remain separate validation work.
+the base image retains the tag validated in PR #42. The digest copied from the earlier log was malformed; do not guess or truncate it. Obtain and verify the full multi-platform registry digest before pinning the image. Those runs passed 210 tests, 9 subtests and eight notebook structural checks. AMD64 was explicitly requested. PR #43 then demonstrated strict real-data DVC reproduction under local Docker Desktop x86_64 (220 tests, 9 subtests, six parity notebooks, unchanged lock). ARM64 reproduced the model dataset byte-for-byte, with small numeric differences in geographic lengths (maximum 1.47e-8 m). Linux AMD64 is the reference for strict reproduction and future publication. The native AMD64 ordinary CI candidate and full dependency hash lock require validation.
 A missing binary scientific wheel is a build failure, not permission to
 substitute another scientific dependency or change a dataset.
 
@@ -67,10 +67,10 @@ Acceptance requires:
 - no tracked changes in the isolated checkout;
 - final PASS message and exit status zero.
 
-A passing ordinary GitHub CI check does not prove Docker works. Record Docker
-and Compose versions, architecture, commit, installed versions and test
-summary. A failure blocks the next step; do not merge the draft PR simply
-because ordinary CI passes.
+The migrated ordinary CI uses the same offline wrapper, on a native Linux AMD64
+runner, preserving the required check name. It must pass for the exact candidate
+revision. Record Docker and Compose versions, architecture, commit, installed
+versions and test summary. This does not replace real-data DVC acceptance.
 
 ## Strict real-data DVC acceptance
 
@@ -78,7 +78,7 @@ Use a clean committed checkout and a bucket-scoped **read-only** R2 S3 access
 key pair. Do not use the write pair or the Cloudflare API token value.
 
 ```bash
-bash scripts/run_docker_tests.sh --real-data
+DOCKER_DEFAULT_PLATFORM=linux/amd64 bash scripts/run_docker_tests.sh --real-data
 ```
 
 The script prompts for the two values without echo, or accepts the explicitly
@@ -120,6 +120,6 @@ This is not a new DVC stage or data producer.
 ## Boundaries and next step
 
 No DVC publication, no MLflow server, no production Compose, no API or frontend
-placeholders, no changes to existing CI workflows. The strict Docker acceptance
-must pass before CI migration. The existing DVC publication guardrails remain
-mandatory. Only tests may use synthetic fixtures; no simulated production data.
+placeholders. Only ordinary CI is migrated in this milestone; remote-data DVC
+and EDA workflows remain unchanged. Validate ordinary CI before migrating them.
+The existing DVC publication guardrails remain mandatory. Only tests may use synthetic fixtures; no simulated production data.
