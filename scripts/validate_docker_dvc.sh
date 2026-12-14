@@ -2,6 +2,15 @@
 # Run the existing canonical validation in strict mode inside Docker.
 set -euo pipefail
 
+if [[ "$#" -gt 1 || ( "$#" == 1 && "$1" != --selective ) ]]; then
+    echo "Usage: validate_docker_dvc.sh [--selective]" >&2
+    exit 2
+fi
+if [[ "${1:-}" == --selective && "$(uname -m)" != x86_64 ]]; then
+    echo "Selective DVC reproduction requires AMD64." >&2
+    exit 1
+fi
+
 if [[ "$(id -u)" == "0" ]]; then
     echo "DVC validation must run as a non-root user." >&2
     exit 1
@@ -34,4 +43,8 @@ python --version
 dvc --version
 python -m pip check
 python scripts/diagnose_r2_read.py
-bash scripts/verify_dvc_pipeline.sh validate --force-reproduce
+if [[ "${1:-}" == --selective ]]; then
+    bash scripts/verify_dvc_pipeline.sh publish
+else
+    bash scripts/verify_dvc_pipeline.sh validate --force-reproduce
+fi

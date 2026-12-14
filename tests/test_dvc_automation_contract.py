@@ -44,8 +44,8 @@ def test_dvc_publishing_requires_changed_metadata():
     publish_step = workflow.split("      - name: Publish new versioned data to Cloudflare R2", 1)[1].split("\n      - name:", 1)[0]
     pr_step = workflow.split("      - name: Open PR for changed DVC metadata", 1)[1]
     assert "if: github.ref == 'refs/heads/main' && steps.dvc_changes.outputs.changed == 'true' && inputs.operation != 'preview'" in publish_step
-    assert "if: steps.dvc_changes.outputs.changed == 'true' && inputs.operation != 'preview'" in pr_step
-    assert "dvc push" in publish_step
+    assert "if: github.ref == 'refs/heads/main' && steps.dvc_changes.outputs.changed == 'true' && inputs.operation != 'preview'" in pr_step
+    assert "bash scripts/run_dvc_ci.sh push" in publish_step
     assert "gh pr create" in pr_step
     assert "if: inputs.operation == 'preview'" in workflow
     assert "PREVIEW: No changes; real publication would skip dvc push and PR." in workflow
@@ -85,7 +85,7 @@ def test_r2_credentials_are_scoped_to_workflow_operations():
     write_secret = "AWS_SECRET_ACCESS_KEY: ${{ secrets.HYDROSIGHT_R2_WRITE_SECRET_ACCESS_KEY }}"
     for binding in (read_id, read_secret):
         assert binding.replace("AWS_", "HYDROSIGHT_R2_READ_", 1) in validation
-        assert binding in publication.split("\n    steps:", 1)[0]
+        assert binding in publication.split("      - name: Reproduce and validate before publishing", 1)[1].split("      - name:", 1)[0]
         assert workflow.count(binding) == 1
         assert binding not in write_step
     for binding in (write_id, write_secret):
@@ -94,11 +94,11 @@ def test_r2_credentials_are_scoped_to_workflow_operations():
         assert binding not in validation
     assert "github.ref == 'refs/heads/main'" in write_step
     assert "inputs.operation != 'preview'" in write_step
-    assert write_step.index("Missing Cloudflare R2 write credentials") < write_step.index("dvc push")
+    assert "bash scripts/run_dvc_ci.sh push" in write_step
     assert '${AWS_ACCESS_KEY_ID:-}' in script
     assert '${AWS_SECRET_ACCESS_KEY:-}' in script
     assert script.index("Missing GitHub secrets") < script.index("dvc pull --allow-missing")
-    assert re.findall(r'dvc\[([^\]]+)\]', workflow) == ["s3"]
+    assert "setup-python" not in workflow and "pip install" not in workflow
     secrets = set(re.findall(r"secrets\.([A-Z0-9_]+)", workflow))
     assert secrets == {
         "HYDROSIGHT_R2_READ_ACCESS_KEY_ID",
@@ -145,3 +145,63 @@ def test_docker_validation_keeps_read_diagnostics_and_strict_gate():
     for operation in ("put_object", "delete_object", "upload_file", "dvc push"):
         assert operation not in diagnostic
     compile(diagnostic, "diagnose_r2_read.py", "exec")
+
+
+def test_publication_reuses_one_image_and_scopes_credentials():
+    workflow = _workflow()
+    publication = workflow.split("\n  publish:\n", 1)[1]
+    helper = (ROOT / "scripts/run_dvc_ci.sh").read_text()
+    assert "DOCKER_DEFAULT_PLATFORM: linux/amd64" in publication
+    assert "persist-credentials: false" in publication
+    assert "bash scripts/run_dvc_ci.sh build" in publication
+    assert "bash scripts/run_dvc_ci.sh reproduce" in publication
+    assert "bash scripts/run_dvc_ci.sh push" in publication
+    assert "if: always()" in publication
+    assert "compose.dvc.yaml" in helper
+    assert "compose build workspace" in helper
+    assert helper.count("compose build workspace") == 1
+    assert helper.count("compose run --rm --no-deps --pull never -T") == 1
+    assert "--no-build --pull" not in helper
+    assert helper.count("run_built workspace") == 2  # smoke and upload
+    assert "run_built \\" in helper  # reproduction with summary path
+    assert "PASS: prebuilt AMD64 container starts without R2 credentials" in helper
+    run = helper.split("run_built() {", 1)[1].split("\n}", 1)[0]
+    assert run.count("check_image") == 2
+    assert 'metadata_hash > "$state/validated-metadata"' in helper
+    assert '$(metadata_hash)" == "$(cat "$state/validated-metadata")' in helper
+    assert "dvc push -r r2" in helper
+    assert helper.index("No changed DVC metadata; publication forbidden.") < helper.index("dvc push -r r2")
+    assert "R2 writes require publish on main." in helper
+    assert "Main advanced; rerun publication" in helper
+    assert "GH_TOKEN" not in helper
+    assert "GH_TOKEN" not in publication.split("      - name: Open PR", 1)[0]
+    assert "gh auth setup-git" in publication
+    assert "bash scripts/verify_dvc_pipeline.sh publish" in (ROOT / "scripts/validate_docker_dvc.sh").read_text()
+
+
+def test_publication_runner_rejects_local_execution():
+    import os
+    import subprocess
+
+    env = dict(os.environ, GITHUB_ACTIONS="false")
+    result = subprocess.run(
+        ["bash", str(ROOT / "scripts/run_dvc_ci.sh"), "push"],
+        env=env, text=True, capture_output=True,
+    )
+    assert result.returncode != 0
+    assert "Only a GitHub-hosted Actions job" in result.stderr
+
+
+def test_publication_runner_rejects_non_main_before_docker():
+    import os
+    import subprocess
+
+    env = dict(os.environ, GITHUB_ACTIONS="true", RUNNER_ENVIRONMENT="github-hosted",
+               GITHUB_RUN_ID="1", GITHUB_RUN_ATTEMPT="1", HYDROSIGHT_DVC_OPERATION="publish",
+               GITHUB_REF="refs/heads/review")
+    result = subprocess.run(
+        ["bash", str(ROOT / "scripts/run_dvc_ci.sh"), "push"],
+        env=env, text=True, capture_output=True,
+    )
+    assert result.returncode != 0
+    assert "Publication is restricted to main" in result.stderr
