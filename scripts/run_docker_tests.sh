@@ -24,11 +24,17 @@ commit="$(git -C "$root" rev-parse HEAD)"
 temporary="$(mktemp -d "${TMPDIR:-/tmp}/hydrosight-test.XXXXXXXX")"
 temporary="$(cd "$temporary" && pwd -P)"
 checkout="$temporary/checkout"
-project="hydrosight-test-$(id -u)-$"
+project_prefix="hydrosight-test"
 override="compose.test.yaml"
 if [[ "$mode" == "--real-data" ]]; then
-    project="hydrosight-dvc-$(id -u)-$"
+    project_prefix="hydrosight-dvc"
     override="compose.dvc.yaml"
+fi
+project="${project_prefix}-$(id -u)-$$"
+if [[ ! "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
+    echo "Invalid generated Compose project name." >&2
+    rm -rf -- "$temporary"
+    exit 1
 fi
 export HYDROSIGHT_UID="$(id -u)" HYDROSIGHT_GID="$(id -g)"
 

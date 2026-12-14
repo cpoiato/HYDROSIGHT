@@ -81,3 +81,31 @@ def test_strict_dvc_validation_reuses_canonical_script_without_publication():
     assert "HYDROSIGHT_R2_WRITE_" not in entry + runner
     assert 'override="compose.test.yaml"' in runner
     assert 'override="compose.dvc.yaml"' in runner
+
+
+def test_compose_project_names_expand_to_valid_unique_names():
+    """Exercise the actual Bash naming block in both modes, without Docker."""
+    import os
+    import re
+    import subprocess
+
+    runner = (ROOT / "scripts/run_docker_tests.sh").read_text()
+    block = runner.split('project_prefix="hydrosight-test"', 1)[1]
+    block = 'project_prefix="hydrosight-test"' + block.split(
+        'export HYDROSIGHT_UID=', 1
+    )[0]
+    names = []
+    for mode, prefix, override in (
+        ("", "hydrosight-test", "compose.test.yaml"),
+        ("--real-data", "hydrosight-dvc", "compose.dvc.yaml"),
+    ):
+        result = subprocess.check_output(
+            ["bash", "-c", block + '\nprintf "%s\\n%s\\n%s\\n" "$project" "$override" "$$"'],
+            env={**os.environ, "mode": mode}, text=True,
+        )
+        name, selected, pid = result.splitlines()
+        assert re.fullmatch(r"[a-z0-9][a-z0-9_-]*", name)
+        assert name == f"{prefix}-{os.getuid()}-{pid}"
+        assert selected == override
+        names.append(name)
+    assert len(set(names)) == 2
