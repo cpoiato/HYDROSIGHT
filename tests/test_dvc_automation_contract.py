@@ -84,9 +84,9 @@ def test_r2_credentials_are_scoped_to_workflow_operations():
     write_id = "AWS_ACCESS_KEY_ID: ${{ secrets.HYDROSIGHT_R2_WRITE_ACCESS_KEY_ID }}"
     write_secret = "AWS_SECRET_ACCESS_KEY: ${{ secrets.HYDROSIGHT_R2_WRITE_SECRET_ACCESS_KEY }}"
     for binding in (read_id, read_secret):
-        assert binding in validation
+        assert binding.replace("AWS_", "HYDROSIGHT_R2_READ_", 1) in validation
         assert binding in publication.split("\n    steps:", 1)[0]
-        assert workflow.count(binding) == 2
+        assert workflow.count(binding) == 1
         assert binding not in write_step
     for binding in (write_id, write_secret):
         assert binding in write_step
