@@ -1,0 +1,8 @@
+# Allowlist: no checkout, data, DVC cache, credentials, notebooks or test files
+# are copied into the dependency image. Workspaces are mounted at runtime.
+**
+!Dockerfile
+!requirements-eda.txt
+!requirements-dev.txt
+!docker/
+!docker/constraints-py313.txt

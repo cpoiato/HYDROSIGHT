@@ -1,0 +1,7 @@
+# Docker development/test dependencies; preserve the canonical EDA declaration.
+-r requirements-eda.txt
+-c docker/constraints-py313.txt
+pytest
+nbformat
+# Same TLS compatibility constraint as the existing DVC Actions workflow.
+pyOpenSSL==25.3.0
