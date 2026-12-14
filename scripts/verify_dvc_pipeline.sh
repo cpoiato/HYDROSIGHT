@@ -41,6 +41,12 @@ else
 fi
 # Missing derived outputs may be rebuilt; missing approved source files may not.
 PYTHONPATH=src python -c 'from hydrosight.source_snapshots import approved_sources; approved_sources(verify_files=True)'
+if [[ "$force_reproduction" == "--force-reproduce" ]]; then
+  # Preserve independent copies of reviewed outputs before DVC replaces them.
+  baseline_dir="$(mktemp -d "${TMPDIR:-/tmp}/hydrosight-dvc-baseline.XXXXXXXX")"
+  trap 'rm -rf -- "$baseline_dir"' EXIT
+  PYTHONPATH=src:. python scripts/compare_dvc_artifacts.py snapshot "$baseline_dir"
+fi
 dvc repro "${repro_args[@]}"
 if [[ "$force_reproduction" == "--force-reproduce" ]]; then
   # A new lock hash is a failure of strict equivalence, not approval to publish.
@@ -48,6 +54,7 @@ if [[ "$force_reproduction" == "--force-reproduce" ]]; then
     echo "Forced reproduction differs from the reviewed revision. No publication is permitted." >&2
     git diff -- dvc.lock dvc.yaml
     git diff --stat HEAD --
+    PYTHONPATH=src:. python scripts/compare_dvc_artifacts.py compare "$baseline_dir" || echo "Artifact diagnostic failed; inspect the error above." >&2
     exit 1
   fi
   echo "PASS: forced execution of reviewed DVC stages; tracked metadata unchanged"

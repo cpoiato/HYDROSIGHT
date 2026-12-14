@@ -107,6 +107,12 @@ history/grid checks and the existing full real-data EDA audit (01–06,
 independent spatial and feature equivalence). Notebooks 07–08 remain exploratory.
 A different lock hash, missing artifact, failed audit, or changed tracked file
 blocks acceptance; investigate rather than publishing or weakening checks.
+Before forced execution, the validator preserves temporary independent copies of
+the reviewed DVC outputs listed in dvc.lock. If tracked metadata changes, the
+failure branch compares file hashes, ordered records, schemas, field types and
+numeric differences (including maximum absolute deltas) and reports the
+geospatial runtime versions. Diagnostic results never change the failed exit
+status or authorize publication. Temporary copies are cleaned up on exit.
 The final DVC remote status is diagnostic, not a write operation. Expected
 final line: `PASS: strict real-data DVC reproduction and full EDA parity`.
 This is not a new DVC stage or data producer.
