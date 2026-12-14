@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.metadata
 import os
+import platform
 from pathlib import Path
 import subprocess
 import sys
@@ -27,6 +28,7 @@ def main() -> None:
     if any(os.environ.get(key) for key in forbidden):
         raise RuntimeError("Credentials must not be passed to isolated Docker tests.")
 
+    print(f"Architecture: {platform.machine()}", flush=True)
     print(f"Python: {sys.version.split()[0]}", flush=True)
     for name in ("dvc", "dvc-s3", "numpy", "pandas", "geopandas", "shapely",
                  "pyogrio", "pyproj", "pyarrow", "pytest", "nbformat"):

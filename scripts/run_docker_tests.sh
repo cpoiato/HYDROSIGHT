@@ -91,5 +91,5 @@ if [[ "$mode" == "--real-data" ]]; then
         compose run --rm --no-deps -T workspace
     )
 else
-    compose run --rm --no-deps workspace
+    compose run --rm --no-deps -T workspace
 fi
