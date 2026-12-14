@@ -5,4 +5,5 @@
 !requirements-eda.txt
 !requirements-dev.txt
 !docker/
+docker/**
 !docker/constraints-py313.txt

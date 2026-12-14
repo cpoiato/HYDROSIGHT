@@ -16,7 +16,7 @@ def test_dependency_image_context_is_allowlisted():
              if line.strip() and not line.startswith("#")]
     assert rules == [
         "**", "!Dockerfile", "!requirements-eda.txt", "!requirements-dev.txt",
-        "!docker/", "!docker/constraints-py313.txt",
+        "!docker/", "docker/**", "!docker/constraints-py313.txt",
     ]
     dockerfile = (ROOT / "Dockerfile").read_text()
     assert "COPY . " not in dockerfile
