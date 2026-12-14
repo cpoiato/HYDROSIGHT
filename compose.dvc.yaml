@@ -5,6 +5,8 @@ services:
     read_only: true
     tmpfs:
       - /tmp:mode=1777
+      # DVC's platformdirs site cache on Linux uses /var/tmp/dvc.
+      - /var/tmp:mode=1777
     environment:
       AWS_ACCESS_KEY_ID:
       AWS_SECRET_ACCESS_KEY:

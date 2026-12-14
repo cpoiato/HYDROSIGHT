@@ -88,7 +88,10 @@ trusted local Docker daemon. If supplying variables in a parent shell, unset
 them after the run.
 
 The same checkout wrapper and dependency image are used, but the DVC override
-allows network access and a writable **temporary** checkout. No local DVC cache
+allows network access and a writable **temporary** checkout. The container root
+remains read-only, with ephemeral writable mounts at /tmp and /var/tmp (DVC
+uses /var/tmp/dvc on Linux). The entrypoint checks both mounts before R2 access.
+No local DVC cache
 or config.local is copied. The test checkout is removed when the wrapper exits.
 The actual developer checkout and its datasets are not modified.
 

@@ -56,6 +56,7 @@ def test_development_is_explicitly_separate_from_test():
 def test_real_data_service_is_separate_from_offline_tests():
     dvc = service("compose.dvc.yaml")
     assert dvc["read_only"] is True
+    assert dvc["tmpfs"] == ["/tmp:mode=1777", "/var/tmp:mode=1777"]
     assert dvc["volumes"] == [{"type": "bind", "source": ".", "target": "/workspace"}]
     assert "network_mode" not in dvc
     assert dvc["environment"] == {

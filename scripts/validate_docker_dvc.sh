@@ -18,6 +18,15 @@ if ! git diff --quiet HEAD --; then
     echo "Expected a clean checkout." >&2
     exit 1
 fi
+# Verify real write access, not only the mount metadata, before contacting R2.
+for directory in /tmp /var/tmp; do
+    probe="$(mktemp "$directory/hydrosight-write-check.XXXXXXXX")" || {
+        echo "Required temporary directory is not writable: $directory" >&2
+        exit 1
+    }
+    rm -f -- "$probe"
+done
+echo "PASS: required temporary directories are writable"
 echo "Git commit: $(git rev-parse HEAD)"
 echo "Architecture: $(uname -m)"
 python --version
