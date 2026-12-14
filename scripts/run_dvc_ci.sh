@@ -36,6 +36,13 @@ check_image() {
     [[ "$(image_id)" == "$(cat "$state/image-id")" ]] || fail "Docker image changed after build."
     [[ "$(docker image inspect --format '{{.Architecture}}' "$image")" == amd64 ]] || fail "Expected AMD64 image."
 }
+# Compose run has --build (opt-in), not --no-build. Require the already
+# built image, forbid pulls, and verify its identity before and after use.
+run_built() {
+    check_image
+    compose run --rm --no-deps --pull never -T "$@"
+    check_image
+}
 check_revision() {
     [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]] || fail "Checkout revision changed."
     [[ ! -e .dvc/config.local ]] || fail "Local DVC configuration is forbidden."
@@ -67,7 +74,8 @@ case "$action" in
         compose config --quiet
         compose build workspace
         image_id > "$state/image-id"
-        check_image
+        # Exercise the actual Compose invocation before any R2 credentials.
+        run_built workspace bash -euc 'test "$(uname -m)" = x86_64; test "$(id -u)" != 0; echo "PASS: prebuilt AMD64 container starts without R2 credentials"'
         ;;
     reproduce)
         check_revision
@@ -77,7 +85,7 @@ case "$action" in
         check_pair
         # The canonical script writes the existing quality summary; no token or
         # write credential is forwarded. Preserve cache/metadata in this job.
-        compose run --rm --no-deps --no-build --pull never -T \
+        run_built \
             -e GITHUB_STEP_SUMMARY=/workspace/.git/hydrosight-ci-summary.md \
             workspace bash scripts/validate_docker_dvc.sh --selective
         check_metadata
@@ -98,7 +106,7 @@ case "$action" in
         check_pair
         # DVC itself verifies the local pipeline state before writing. The
         # same built image is used, without rebuilding or pulling a new tag.
-        compose run --rm --no-deps --no-build --pull never -T workspace \
+        run_built workspace \
             bash -euo pipefail -c 'test "$(uname -m)" = x86_64; dvc status --json | python -c "import json,sys; sys.exit(1 if json.load(sys.stdin) else 0)"; dvc push -r r2; dvc status -c -r r2'
         ;;
     cleanup)

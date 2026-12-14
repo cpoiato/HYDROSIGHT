@@ -160,7 +160,13 @@ def test_publication_reuses_one_image_and_scopes_credentials():
     assert "compose.dvc.yaml" in helper
     assert "compose build workspace" in helper
     assert helper.count("compose build workspace") == 1
-    assert helper.count("--no-build --pull never") == 2
+    assert helper.count("compose run --rm --no-deps --pull never -T") == 1
+    assert "--no-build --pull" not in helper
+    assert helper.count("run_built workspace") == 2  # smoke and upload
+    assert "run_built \\" in helper  # reproduction with summary path
+    assert "PASS: prebuilt AMD64 container starts without R2 credentials" in helper
+    run = helper.split("run_built() {", 1)[1].split("\n}", 1)[0]
+    assert run.count("check_image") == 2
     assert 'metadata_hash > "$state/validated-metadata"' in helper
     assert '$(metadata_hash)" == "$(cat "$state/validated-metadata")' in helper
     assert "dvc push -r r2" in helper
