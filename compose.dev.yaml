@@ -1,0 +1,10 @@
+# Trusted local development only. Do not mount the host home or Docker socket.
+services:
+  workspace:
+    stdin_open: true
+    tty: true
+    volumes:
+      - type: bind
+        source: .
+        target: /workspace
+    command: ["bash"]

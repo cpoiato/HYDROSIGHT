@@ -1,0 +1,19 @@
+# Common development/test service. No persistent production services yet.
+services:
+  workspace:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: development
+    working_dir: /workspace
+    user: "${HYDROSIGHT_UID:-1000}:${HYDROSIGHT_GID:-1000}"
+    init: true
+    environment:
+      HOME: /tmp
+      MPLCONFIGDIR: /tmp/matplotlib
+      PYTHONDONTWRITEBYTECODE: "1"
+      GIT_OPTIONAL_LOCKS: "0"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

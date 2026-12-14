@@ -1,0 +1,13 @@
+# Use scripts/run_docker_tests.sh, which supplies a fresh committed checkout.
+services:
+  workspace:
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    volumes:
+      - type: bind
+        source: .
+        target: /workspace
+        read_only: true
+    command: ["python", "scripts/validate_docker_dev.py"]
