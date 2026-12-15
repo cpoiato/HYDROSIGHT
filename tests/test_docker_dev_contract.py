@@ -16,7 +16,7 @@ def test_dependency_image_context_is_allowlisted():
              if line.strip() and not line.startswith("#")]
     assert rules == [
         "**", "!Dockerfile", "!requirements-eda.txt", "!requirements-dev.txt",
-        "!docker/", "docker/**", "!docker/constraints-py313.txt",
+        "!docker/", "docker/**", "!docker/constraints-py313.txt", "!docker/verify_dependencies.py",
     ]
     dockerfile = (ROOT / "Dockerfile").read_text()
     assert "COPY . " not in dockerfile
@@ -176,3 +176,27 @@ def test_required_ci_uses_the_isolated_docker_runner():
     assert "compose run --rm --no-deps -T workspace" in (
         ROOT / "scripts/run_docker_tests.sh"
     ).read_text()
+
+
+def test_dependency_evidence_rejects_version_drift_and_missing_hashes():
+    import importlib.util
+    import pytest
+
+    spec = importlib.util.spec_from_file_location("verify_dependencies", ROOT / "docker/verify_dependencies.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    constraints = "sample-package==1.2\ntzdata==2026.6\n"
+    report = {"install": [{"metadata": {"name": "sample_package", "version": "1.2"},
+                           "download_info": {"archive_info": {"hashes": {"sha256": "a" * 64}}}}]}
+    installed = {"sample_package": "1.2", "pip": "25.0"}
+    assert module.verify(constraints, report, installed) == {
+        "sample-package": {"version": "1.2", "sha256": "a" * 64}}
+    with pytest.raises(ValueError, match="Dependency drift"):
+        module.verify(constraints, report, {**installed, "sample_package": "1.3"})
+    with pytest.raises(ValueError, match="Dependency drift"):
+        module.verify(constraints, report, {**installed, "unexpected": "1.0"})
+    with pytest.raises(ValueError, match="does not cover"):
+        module.verify(constraints, {"install": []}, installed)
+    report["install"][0]["download_info"]["archive_info"]["hashes"]["sha256"] = "invalid"
+    with pytest.raises(ValueError, match="Invalid artifact evidence"):
+        module.verify(constraints, report, installed)

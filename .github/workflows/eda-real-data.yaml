@@ -21,6 +21,7 @@ on:
       - compose.dvc.yaml
       - requirements-dev.txt
       - docker/constraints-py313.txt
+      - docker/verify_dependencies.py
       - src/hydrosight/features/**
       - src/hydrosight/eda/**
       - src/hydrosight/preprocessing/**

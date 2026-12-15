@@ -7,3 +7,4 @@
 !docker/
 docker/**
 !docker/constraints-py313.txt
+!docker/verify_dependencies.py

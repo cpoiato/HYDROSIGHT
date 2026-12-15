@@ -241,6 +241,51 @@ def verify_weather_features(weather, result, references) -> dict:
     return report
 
 
+def verify_temporal_integrity(df_feature, df_break_history) -> dict:
+    """Independent notebook 08 section 8.7 audit; never generate features."""
+    import numpy as np
+    import pandas as pd
+
+    history = df_break_history.copy()
+    history["month"] = pd.to_datetime(history["month"])
+    references = pd.to_datetime(df_feature["reference_date"])
+    assert not df_feature.empty, "Empty feature dataset"
+    assert df_feature[["cell_id", "reference_date"]].notna().all().all()
+    assert not df_feature.duplicated(["cell_id", "reference_date"]).any()
+    assert references.dt.is_month_start.all() and references.eq(references.dt.normalize()).all()
+    assert not history.empty, "Empty break history"
+    assert history[["cell_id", "month", "break_count"]].notna().all().all()
+    assert history["month"].dt.is_month_start.all() and history["month"].eq(history["month"].dt.normalize()).all()
+    assert not history.duplicated(["cell_id", "month"]).any()
+    assert np.isfinite(history["break_count"].to_numpy()).all()
+    assert history["break_count"].ge(0).all() and (history["break_count"] % 1 == 0).all()
+    lookup = history.set_index(["cell_id", "month"])["break_count"]
+    monthly = {
+        offset: lookup.reindex(pd.MultiIndex.from_arrays([
+            df_feature["cell_id"], references + pd.DateOffset(months=offset)
+        ]), fill_value=0).to_numpy()
+        for offset in range(-12, 6)
+    }
+    expected = {
+        f"breaks_last_{window}m": sum(monthly[offset] for offset in range(-window, 0))
+        for window in (1, 3, 6, 12)
+    }
+    expected["target_6m"] = (sum(monthly[offset] for offset in range(6)) > 0).astype(int)
+    differences = {
+        column: int(np.count_nonzero(df_feature[column].to_numpy() != values))
+        for column, values in expected.items()
+    }
+    report = {
+        "observations": len(df_feature),
+        "validated_values": len(df_feature) * len(expected),
+        "differences": differences,
+        "status": "FAIL" if any(differences.values()) else "PASS",
+    }
+    print("INDEPENDENT_TEMPORAL_AUDIT", json.dumps(report), flush=True)
+    assert report["status"] == "PASS", f"Independent history/target integrity failed: {differences}"
+    return report
+
+
 def verify_features() -> dict:
     """Validate the same results produced by the operational entry point."""
     import numpy as np
@@ -293,6 +338,12 @@ def verify_features() -> dict:
     assert set(temporal.columns) == set(keys + columns), "Unexpected temporal columns"
     assert np.isfinite(temporal[columns].to_numpy()).all(), "Non-finite temporal values"
     assert all(pd.api.types.is_integer_dtype(temporal[c]) for c in columns), "Non-integer break counts"
+    # Compare the reviewed persisted feature dataset against independent sector-month
+    # lookups, rather than calling the production rolling/shift calculation again.
+    temporal_integrity = verify_temporal_integrity(
+        pd.read_parquet(features.FEATURE_OUTPUT_DIR / "features.parquet"),
+        pd.read_csv(ROOT / "data/pipeline/break_history/breaks_by_sector_month.csv"),
+    )
     weather_report = verify_weather_features(run["weather_input"], weather, references)
     geographic = run["geographic_context"]
     geographic_columns = ["cell_id", "pipe_length_m", "hospital_count", "school_count"]
@@ -331,6 +382,7 @@ def verify_features() -> dict:
         "baseline": run["baseline"],
         "temporal": {**temporal_checks, "feature_columns": len(columns)},
         "weather": weather_report,
+        "independent_temporal_integrity": temporal_integrity,
         "geographic_context": geographic_report,
         "consolidated": run["feature_checks"],
         "persistence": "PASS",
@@ -402,6 +454,14 @@ def render_summary(report: dict) -> str:
         ]
         lines.extend(["| Metric | Value |", "|---|---:|"])
         lines.extend(f"| {label} | {value} |" for label, value in metrics)
+        temporal_integrity = feature.get("independent_temporal_integrity")
+        if temporal_integrity is not None:
+            lines.extend(["", "### Independent temporal audit — notebook 08 section 8.7", "",
+                          f"- Observations: {temporal_integrity['observations']:,}",
+                          f"- Validated values: {temporal_integrity['validated_values']:,}",
+                          f"- Result: **{temporal_integrity['status']}**",
+                          "", "| Variable | Differences |", "|---|---:|"])
+            lines.extend(f"| {column} | {count} |" for column, count in temporal_integrity["differences"].items())
         baseline = feature["baseline"]
         lines.extend([
             "", "### Historical baseline", "",

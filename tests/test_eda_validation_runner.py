@@ -216,3 +216,45 @@ def test_eda_ci_scripts_parse_and_reject_local_execution():
     )
     assert result.returncode != 0
     assert "Expected a GitHub-hosted Actions job" in result.stderr
+
+
+def test_independent_temporal_audit_checks_all_boundaries():
+    import pandas as pd
+
+    # Test-only fixture: offsets -13 and +6 must not enter any feature or target.
+    history = pd.DataFrame({
+        "cell_id": ["A"] * 7 + ["B"],
+        "month": ["2022-12-01", "2023-01-01", "2023-07-01", "2023-10-01",
+                  "2023-12-01", "2024-06-01", "2024-07-01", "2024-01-01"],
+        "break_count": [99, 1, 2, 3, 4, 5, 99, 1],
+    })
+    features = pd.DataFrame({
+        "cell_id": ["A", "B"], "reference_date": pd.to_datetime(["2024-01-01"] * 2),
+        "breaks_last_1m": [4, 0], "breaks_last_3m": [7, 0],
+        "breaks_last_6m": [9, 0], "breaks_last_12m": [10, 0], "target_6m": [1, 1],
+    })
+    result = module.verify_temporal_integrity(features, history)
+    assert result["validated_values"] == 10
+    assert result["status"] == "PASS"
+    assert set(result["differences"].values()) == {0}
+    for column in result["differences"]:
+        modified = features.copy()
+        modified.loc[0, column] += 1
+        with pytest.raises(AssertionError, match="Independent history/target integrity failed"):
+            module.verify_temporal_integrity(modified, history)
+    # A future event at +6 is excluded; a month at reference is included.
+    future_only = history[history["month"] == "2024-07-01"]
+    zero = features.iloc[[0]].copy()
+    for column in result["differences"]:
+        zero[column] = 0
+    assert module.verify_temporal_integrity(zero, future_only)["status"] == "PASS"
+
+
+def test_independent_temporal_audit_rejects_duplicate_history():
+    import pandas as pd
+
+    history = pd.DataFrame({"cell_id": ["A", "A"], "month": ["2024-01-01"] * 2,
+                            "break_count": [1, 1]})
+    features = pd.DataFrame({"cell_id": ["A"], "reference_date": ["2024-02-01"]})
+    with pytest.raises(AssertionError):
+        module.verify_temporal_integrity(features, history)
