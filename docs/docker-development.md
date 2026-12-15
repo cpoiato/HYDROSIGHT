@@ -129,3 +129,10 @@ publishes. Validate preview before merge and the unchanged-data publish path
 after merge; exercise the changed-data upload path only for a genuine approved
 source/pipeline change. The standalone EDA audit uses the same native AMD64 development image and real-data Compose override, preserving full Git history, strict retrieval, automatic deferral, scope selection and the existing notebook-sync step name. R2 read credentials are scoped to retrieval; audit runs without R2 credentials and does not reproduce or publish DVC data. Workflow-only DVC changes do not trigger automatic publication.
 The existing DVC publication guardrails remain mandatory. Only tests may use synthetic fixtures; no simulated production data.
+
+
+## Reproducibility gate — independent temporal audit and dependency evidence
+
+The base image is pinned to the exact digest resolved by the successful AMD64 EDA build 49431205583. The Docker build checks every installed dependency against the existing version constraints (platform-dependent tzdata may be absent), rejects unreviewed versions/packages, and records the installation report SHA-256 for each downloaded artifact. The report is evidence for reviewing a future platform-specific hash lock, not an enforced pre-approved hash lock. OS package versions and source build dependencies are not fully locked. Native ARM64 compatibility must be rechecked after pinning; strict DVC byte reproduction remains AMD64 only.
+
+The existing feature validation executes the independent notebook 08 section 8.7 sector-month lookup against the persisted reviewed features and canonical monthly break history. It checks all four historical windows and the six-month target, reports every comparison and fails on any discrepancy. No production feature or target calculation, dataset, horizon or DVC stage is modified. This check does not establish municipal source completeness or upstream spatial accuracy.
