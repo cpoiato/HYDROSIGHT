@@ -17,6 +17,7 @@ def test_dependency_image_context_is_allowlisted():
     assert rules == [
         "**", "!Dockerfile", "!requirements-eda.txt", "!requirements-dev.txt",
         "!docker/", "docker/**", "!docker/constraints-py313.txt", "!docker/verify_dependencies.py",
+        "!docker/constraints-mlflow.txt", "!docker/start_mlflow.py",
     ]
     dockerfile = (ROOT / "Dockerfile").read_text()
     assert "COPY . " not in dockerfile

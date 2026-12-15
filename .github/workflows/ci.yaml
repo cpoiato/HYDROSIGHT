@@ -32,3 +32,18 @@ jobs:
 
       - name: Validate isolated Docker development and test environment
         run: bash scripts/run_docker_tests.sh
+
+
+  mlflow:
+    name: Validate isolated MLflow development services
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      DOCKER_DEFAULT_PLATFORM: linux/amd64
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test PostgreSQL and tracking artifact persistence
+        run: bash scripts/run_mlflow_tests.sh

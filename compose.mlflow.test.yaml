@@ -1,0 +1,24 @@
+# Automated tests ONLY: isolated actual services, temporary local artifact volume.
+# No port publishing, external network, R2 credentials or production observations.
+services:
+  workspace:
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+      - /var/tmp:mode=1777
+    volumes:
+      - type: bind
+        source: .
+        target: /workspace
+        read_only: true
+  mlflow:
+    environment:
+      HYDROSIGHT_MLFLOW_TEST_MODE: "true"
+      MLFLOW_ARTIFACTS_DESTINATION: file:///opt/hydrosight/mlflow-test-artifacts
+    volumes:
+      - mlflow-test-artifacts:/opt/hydrosight/mlflow-test-artifacts
+volumes:
+  mlflow-test-artifacts:
+networks:
+  default:
+    internal: true
