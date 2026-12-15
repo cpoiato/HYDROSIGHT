@@ -1,6 +1,6 @@
 # Docker development and testing
 
-Scope: OPS-02 / HYD-54, development/test foundation, validated strict local Docker DVC reproduction, validated ordinary CI on native AMD64, and validated manual DVC validation in Docker, and candidate migration of selective preview/publication. Production services, MLflow and migration of the standalone EDA workflow are not included. The four canonical DVC stages, source selection, datasets and notebooks are unchanged. Local strict real-data reproduction is disposable and never publishes.
+Scope: OPS-02 / HYD-54, development/test foundation, validated strict local Docker DVC reproduction, validated ordinary CI on native AMD64, and validated manual DVC validation in Docker, and validated selective preview/publication without changes, and candidate migration of standalone EDA validation. Production services and MLflow are not included. The four canonical DVC stages, source selection, datasets and notebooks are unchanged. Local strict real-data reproduction is disposable and never publishes.
 
 ## Prerequisites
 
@@ -127,5 +127,5 @@ once; only the conditional upload step receives R2 write credentials. Metadata
 and image identity are checked before upload. Local strict validation never
 publishes. Validate preview before merge and the unchanged-data publish path
 after merge; exercise the changed-data upload path only for a genuine approved
-source/pipeline change. The standalone EDA workflow remains unchanged. Workflow-only DVC changes do not trigger automatic publication.
+source/pipeline change. The standalone EDA audit uses the same native AMD64 development image and real-data Compose override, preserving full Git history, strict retrieval, automatic deferral, scope selection and the existing notebook-sync step name. R2 read credentials are scoped to retrieval; audit runs without R2 credentials and does not reproduce or publish DVC data. Workflow-only DVC changes do not trigger automatic publication.
 The existing DVC publication guardrails remain mandatory. Only tests may use synthetic fixtures; no simulated production data.
