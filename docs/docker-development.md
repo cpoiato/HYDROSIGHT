@@ -136,3 +136,8 @@ The existing DVC publication guardrails remain mandatory. Only tests may use syn
 The base image is pinned to the exact digest resolved by the successful AMD64 EDA build 49431205583. The Docker build checks every installed dependency against the existing version constraints (platform-dependent tzdata may be absent), rejects unreviewed versions/packages, and records the installation report SHA-256 for each downloaded artifact. The report is evidence for reviewing a future platform-specific hash lock, not an enforced pre-approved hash lock. OS package versions and source build dependencies are not fully locked. Native ARM64 compatibility must be rechecked after pinning; strict DVC byte reproduction remains AMD64 only.
 
 The existing feature validation executes the independent notebook 08 section 8.7 sector-month lookup against the persisted reviewed features and canonical monthly break history. It checks all four historical windows and the six-month target, reports every comparison and fails on any discrepancy. No production feature or target calculation, dataset, horizon or DVC stage is modified. This check does not establish municipal source completeness or upstream spatial accuracy.
+
+
+## Opt-in tracking development
+
+See [MLflow development tracking](mlflow-development.md) for the separate candidate training target, PostgreSQL tracking metadata and dedicated R2 artifact bucket. The existing dev/test/DVC image remains unchanged. The actual R2 acceptance and model-specific training dependencies remain separate validation gates.

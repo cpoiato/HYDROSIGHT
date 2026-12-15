@@ -8,3 +8,5 @@
 docker/**
 !docker/constraints-py313.txt
 !docker/verify_dependencies.py
+!docker/constraints-mlflow.txt
+!docker/start_mlflow.py

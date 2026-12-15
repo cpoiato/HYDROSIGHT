@@ -37,3 +37,35 @@ RUN python -m pip install --no-cache-dir \
 WORKDIR /workspace
 USER hydrosight
 CMD ["bash"]
+
+
+# Separate tracking client: keep the validated scientific/DVC image unchanged.
+FROM development AS training
+USER root
+WORKDIR /opt/hydrosight/dependencies
+COPY docker/constraints-mlflow.txt docker/
+RUN python -m pip freeze | sort > /tmp/scientific-versions.txt \
+    && python -m pip install --no-cache-dir -c docker/constraints-py313.txt \
+       -c docker/constraints-mlflow.txt mlflow-skinny \
+    && python -m pip check \
+    && python -m pip freeze | sort > /tmp/training-versions.txt \
+    && test -z "$(comm -23 /tmp/scientific-versions.txt /tmp/training-versions.txt)" \
+    && cat /tmp/training-versions.txt \
+    && rm /tmp/scientific-versions.txt /tmp/training-versions.txt
+WORKDIR /workspace
+USER hydrosight
+CMD ["bash"]
+
+# The tracking server has its own dependency environment; never install its
+# web/database dependencies into the validated scientific runtime.
+FROM python-base AS mlflow-server
+WORKDIR /opt/hydrosight/tracking
+COPY docker/constraints-mlflow.txt docker/start_mlflow.py ./
+RUN python -m pip install --no-cache-dir -c constraints-mlflow.txt \
+       mlflow psycopg2-binary boto3 \
+    && python -m pip check \
+    && python -m pip freeze \
+    && mkdir -p /opt/hydrosight/mlflow-test-artifacts \
+    && chown hydrosight:hydrosight /opt/hydrosight/mlflow-test-artifacts
+USER hydrosight
+CMD ["python", "start_mlflow.py"]

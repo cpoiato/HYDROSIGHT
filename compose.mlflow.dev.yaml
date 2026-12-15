@@ -1,0 +1,11 @@
+# Dedicated private R2 bucket for development; never reuse DVC write credentials.
+services:
+  mlflow:
+    ports:
+      - "127.0.0.1:5000:5000"
+    environment:
+      MLFLOW_ARTIFACTS_DESTINATION: s3://hydrosight-mlflow-dev/artifacts
+      MLFLOW_S3_ENDPOINT_URL: "${HYDROSIGHT_MLFLOW_R2_ENDPOINT:?Set the R2 S3 endpoint}"
+      AWS_ACCESS_KEY_ID: "${HYDROSIGHT_MLFLOW_R2_ACCESS_KEY_ID:?Set the dedicated MLflow R2 key}"
+      AWS_SECRET_ACCESS_KEY: "${HYDROSIGHT_MLFLOW_R2_SECRET_ACCESS_KEY:?Set the dedicated MLflow R2 secret}"
+      AWS_DEFAULT_REGION: auto
