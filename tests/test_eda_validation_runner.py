@@ -41,7 +41,35 @@ def test_feature_changes_trigger_read_only_real_data_validation():
     assert workflow["permissions"]["contents"] == "read"
     job = workflow["jobs"]["parity"]
     runs = "\n".join(step.get("run", "") for step in job["steps"])
-    assert runs.index("dvc pull -r r2") < runs.index("python scripts/verify_eda_parity.py")
+    assert runs.index("bash scripts/run_eda_ci.sh retrieve") < runs.index("bash scripts/run_eda_ci.sh audit")
+    assert job["env"] == {"DOCKER_DEFAULT_PLATFORM": "linux/amd64"}
+    assert job["name"] == "Validate reviewed data and selected scope"
+    steps = {step.get("name"): step for step in job["steps"]}
+    retrieve = steps["Retrieve only the reviewed DVC data"]
+    audit = steps["Validate selected scope and publish results"]
+    assert retrieve["id"] == "reviewed"
+    assert audit["if"] == "steps.reviewed.outputs.ready == 'true'"
+    assert set(retrieve["env"]) == {"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"}
+    assert "HYDROSIGHT_R2_READ_ACCESS_KEY_ID" in retrieve["env"]["AWS_ACCESS_KEY_ID"]
+    assert "HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY" in retrieve["env"]["AWS_SECRET_ACCESS_KEY"]
+    assert set(audit["env"]) == {"VALIDATION_SCOPE", "PUSH_BEFORE"}
+    assert steps["Clean up EDA Docker project"]["if"] == "always()"
+    assert "setup-python" not in str(job) and "pip install" not in runs
+    helper = (PATH.parent / "run_eda_ci.sh").read_text()
+    retrieval = (PATH.parent / "retrieve_reviewed_eda_data.sh").read_text()
+    assert "dvc pull -r r2" in retrieval
+    assert "publication_pending" in retrieval
+    assert "ready=false" in retrieval and "ready=true" in retrieval
+    assert "compose.dvc.yaml" in helper and "--pull never" in helper
+    assert "git rev-parse --is-shallow-repository" in helper
+    assert "python scripts/verify_eda_parity.py --scope" in helper
+    assert "unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN" in helper
+    assert "dvc push" not in helper + retrieval and "dvc repro" not in helper + retrieval
+    assert "HYDROSIGHT_R2_WRITE_" not in str(job)
+    for path in ("scripts/run_eda_ci.sh", "scripts/retrieve_reviewed_eda_data.sh",
+                 "Dockerfile", ".dockerignore", "compose.yaml", "compose.dvc.yaml",
+                 "requirements-dev.txt", "docker/constraints-py313.txt"):
+        assert path in triggers["push"]["paths"]
     assert "src/hydrosight/eda/**" in triggers["push"]["paths"]
     paths = triggers["push"]["paths"]
     for name in (
@@ -57,6 +85,7 @@ def test_feature_changes_trigger_read_only_real_data_validation():
     assert triggers["workflow_dispatch"]["inputs"]["scope"]["default"] == "all"
     checkout = next(step for step in job["steps"] if step.get("uses", "").startswith("actions/checkout@"))
     assert checkout["with"]["fetch-depth"] == 0
+    assert checkout["with"]["persist-credentials"] is False
     assert "dvc push" not in runs and "dvc repro" not in runs
 
 
@@ -173,3 +202,17 @@ def test_summary_contains_measured_feature_results():
 ])
 def test_publication_pending_never_defers_output_or_unknown_failures(status, expected):
     assert module.publication_pending(status) == expected
+
+
+def test_eda_ci_scripts_parse_and_reject_local_execution():
+    import os
+
+    for name in ("run_eda_ci.sh", "retrieve_reviewed_eda_data.sh"):
+        subprocess.run(["bash", "-n", str(PATH.parent / name)], check=True)
+    result = subprocess.run(
+        ["bash", str(PATH.parent / "run_eda_ci.sh"), "audit"],
+        env={**os.environ, "GITHUB_ACTIONS": "false"},
+        text=True, capture_output=True,
+    )
+    assert result.returncode != 0
+    assert "Expected a GitHub-hosted Actions job" in result.stderr

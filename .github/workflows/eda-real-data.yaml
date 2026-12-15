@@ -13,6 +13,14 @@ on:
     paths:
       - .github/workflows/eda-real-data.yaml
       - scripts/verify_eda_parity.py
+      - scripts/run_eda_ci.sh
+      - scripts/retrieve_reviewed_eda_data.sh
+      - Dockerfile
+      - .dockerignore
+      - compose.yaml
+      - compose.dvc.yaml
+      - requirements-dev.txt
+      - docker/constraints-py313.txt
       - src/hydrosight/features/**
       - src/hydrosight/eda/**
       - src/hydrosight/preprocessing/**
@@ -40,47 +48,26 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.HYDROSIGHT_R2_READ_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY }}
-      PYTHONPATH: src
-      MPLBACKEND: Agg
+      DOCKER_DEFAULT_PLATFORM: linux/amd64
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.13"
-      - name: Install shared EDA dependencies
-        run: |
-          python -m pip install -r requirements-eda.txt "pyOpenSSL==25.3.0"
-          python -m pip check
-          python -m pip freeze
+          persist-credentials: false
+      - name: Build shared native AMD64 image
+        run: bash scripts/run_eda_ci.sh build
       - name: Retrieve only the reviewed DVC data
         id: reviewed
-        run: |
-          defer_audit() {
-            echo "::notice::DEFERRED: $1"
-            echo "### Real-data EDA validation — DEFERRED" >> "$GITHUB_STEP_SUMMARY"
-            echo "$1 The audit has not run. Review and merge the generated DVC lock update, then validate." >> "$GITHUB_STEP_SUMMARY"
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          }
-          if [[ "$GITHUB_EVENT_NAME" == "push" ]] && python -c 'import sys,yaml; sys.exit(0 if "feature_engineering" not in yaml.safe_load(open("dvc.lock"))["stages"] else 1)'; then
-            defer_audit "The feature stage has no reviewed DVC lock entry yet."
-            exit 0
-          fi
-          dvc pull -r r2
-          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
-            status="$(dvc status --json)"
-            if python -c 'import json,sys; from scripts.verify_eda_parity import publication_pending; sys.exit(0 if publication_pending(json.load(sys.stdin)) else 1)' <<< "$status"; then
-              defer_audit "Pipeline dependencies have changed since the reviewed lock."
-              exit 0
-            fi
-          fi
-          echo "ready=true" >> "$GITHUB_OUTPUT"
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.HYDROSIGHT_R2_READ_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY }}
+        run: bash scripts/run_eda_ci.sh retrieve
       - name: Validate selected scope and publish results
         if: steps.reviewed.outputs.ready == 'true'
         env:
           VALIDATION_SCOPE: ${{ inputs.scope || 'auto' }}
           PUSH_BEFORE: ${{ github.event.before }}
-        run: python scripts/verify_eda_parity.py --scope "$VALIDATION_SCOPE"
+        run: bash scripts/run_eda_ci.sh audit
+      - name: Clean up EDA Docker project
+        if: always()
+        run: bash scripts/run_eda_ci.sh cleanup
