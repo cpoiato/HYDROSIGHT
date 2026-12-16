@@ -39,6 +39,7 @@ concurrency:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   validate:
@@ -65,6 +66,7 @@ jobs:
 
       - name: Reproduce and validate the real-data pipeline in Docker
         env:
+          HYDROSIGHT_GHCR_TOKEN: ${{ github.token }}
           HYDROSIGHT_R2_READ_ACCESS_KEY_ID: ${{ secrets.HYDROSIGHT_R2_READ_ACCESS_KEY_ID }}
           HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY: ${{ secrets.HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY }}
         run: |
@@ -87,6 +89,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      packages: read
     env:
       DOCKER_DEFAULT_PLATFORM: linux/amd64
       HYDROSIGHT_DVC_OPERATION: ${{ inputs.operation || 'publish' }}
@@ -96,7 +99,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Build shared native AMD64 image
+      - name: Prepare shared native AMD64 image
+        env:
+          HYDROSIGHT_GHCR_TOKEN: ${{ github.token }}
         run: bash scripts/run_dvc_ci.sh build
 
       - name: Reproduce and validate before publishing

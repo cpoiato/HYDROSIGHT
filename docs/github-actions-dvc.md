@@ -143,3 +143,8 @@ The command builds, validates and writes the artifacts in `data/pipeline/feature
 PyArrow is required for Parquet. The tests use only temporary directories and test-only fixtures; read-only real-data validation independently recalculates in temporary storage and compares values, column order, dtypes and the JSON report with the locked artifacts. The DVC publication gate runs those same feature checks after reproduction, before any R2 write. Dependencies are not yet fully pinned across platforms; byte reproducibility across different library versions is not assumed.
 
 For the initial publication, merge the implementation PR only after CI passes, then run the existing DVC publish operation (or allow the enabled automatic main workflow to run). Review the generated `dvc.lock` metadata PR, verify successful R2 publication, merge the metadata PR, and run the strict read-only validation on main. No dataset is considered published merely because the stage is configured.
+
+
+## Approved workspace image
+
+The ordinary CI, DVC and EDA workflows share the immutable development image selected by `scripts/docker_image.py` and `scripts/workspace_image.sh`. See [Docker development](docker-development.md). An approved digest pull failure is fatal. During initial bootstrap or dependency changes, validation may build a clearly identified candidate; actual DVC writes are blocked until a matching registry image is reviewed. All existing data triggers, DVC stages, validation/preview/publish conditions and metadata review rules remain in force. The image release workflow only performs read-only strict validation, never data publication.

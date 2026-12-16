@@ -1,0 +1,54 @@
+name: HYDROSIGHT Development Image
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/docker-image.yaml
+      - scripts/release_docker_image.sh
+      - scripts/docker_image.py
+      - scripts/workspace_image.sh
+      - Dockerfile
+      - .dockerignore
+      - requirements-eda.txt
+      - requirements-dev.txt
+      - docker/constraints-py313.txt
+      - docker/verify_dependencies.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hydrosight-development-image
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Validate and publish the exact development image
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    env:
+      DOCKER_DEFAULT_PLATFORM: linux/amd64
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build candidate once
+        id: candidate
+        run: bash scripts/release_docker_image.sh build
+      - name: Strict real-data validation of the exact candidate
+        if: steps.candidate.outputs.needed == 'true'
+        env:
+          HYDROSIGHT_R2_READ_ACCESS_KEY_ID: ${{ secrets.HYDROSIGHT_R2_READ_ACCESS_KEY_ID }}
+          HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY: ${{ secrets.HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY }}
+        run: bash scripts/release_docker_image.sh validate
+      - name: Publish tested image and verify immutable digest
+        if: steps.candidate.outputs.needed == 'true'
+        env:
+          HYDROSIGHT_GHCR_TOKEN: ${{ github.token }}
+        run: bash scripts/release_docker_image.sh publish

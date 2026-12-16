@@ -65,7 +65,11 @@ git -C "$checkout" remote remove origin
 [[ ! -e "$checkout/.dvc/config.local" && ! -e "$checkout/.dvc/cache" ]]
 echo "Validating Git commit: $commit"
 compose config --quiet
-compose build workspace
+source "$checkout/scripts/workspace_image.sh"
+prepare_workspace_image "$checkout" "$project-workspace"
+image_id="$(workspace_image_id "$project-workspace")"
+[[ -n "$image_id" ]]
+
 if [[ "$mode" == "--real-data" ]]; then
     # Only the designated read-only R2 credential pair is passed at runtime.
     # No local DVC config, AWS profile, or write credentials are copied.
@@ -88,8 +92,9 @@ if [[ "$mode" == "--real-data" ]]; then
     (
         export AWS_ACCESS_KEY_ID="$HYDROSIGHT_R2_READ_ACCESS_KEY_ID"
         export AWS_SECRET_ACCESS_KEY="$HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY"
-        compose run --rm --no-deps -T workspace
+        compose run --rm --no-deps --pull never -T workspace
     )
 else
-    compose run --rm --no-deps -T workspace
+    compose run --rm --no-deps --pull never -T workspace
 fi
+[[ "$(workspace_image_id "$project-workspace")" == "$image_id" ]] || { echo "Workspace image changed during validation." >&2; exit 1; }

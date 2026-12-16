@@ -13,7 +13,7 @@ The multi-stage dependency image uses Python 3.13 on Debian slim, consistent
 with the existing CI Python minor version. The candidate constraints were
 derived from actual successful reference CI, DVC and EDA job installation logs.
 These are not a fully resolved, hash-locked cross-platform dependency lock;
-the base image retains the tag validated in PR #42. The digest copied from the earlier log was malformed; do not guess or truncate it. Obtain and verify the full multi-platform registry digest before pinning the image. Those runs passed 210 tests, 9 subtests and eight notebook structural checks. AMD64 was explicitly requested. PR #43 then demonstrated strict real-data DVC reproduction under local Docker Desktop x86_64 (220 tests, 9 subtests, six parity notebooks, unchanged lock). ARM64 reproduced the model dataset byte-for-byte, with small numeric differences in geographic lengths (maximum 1.47e-8 m). Linux AMD64 is the reference for strict reproduction and future publication. The native AMD64 ordinary CI candidate and full dependency hash lock require validation.
+the base image is pinned to the validated complete digest in Dockerfile. Those runs passed 210 tests, 9 subtests and eight notebook structural checks. AMD64 was explicitly requested. PR #43 then demonstrated strict real-data DVC reproduction under local Docker Desktop x86_64 (220 tests, 9 subtests, six parity notebooks, unchanged lock). ARM64 reproduced the model dataset byte-for-byte, with small numeric differences in geographic lengths (maximum 1.47e-8 m). Linux AMD64 is the reference for strict reproduction and future publication. The native AMD64 ordinary CI candidate and full dependency hash lock require validation.
 A missing binary scientific wheel is a build failure, not permission to
 substitute another scientific dependency or change a dataset.
 
@@ -24,9 +24,7 @@ From the repository root:
 ```bash
 export HYDROSIGHT_UID="$(id -u)"
 export HYDROSIGHT_GID="$(id -g)"
-docker compose --env-file /dev/null -p hydrosight-dev -f compose.yaml -f compose.dev.yaml config --quiet
-docker compose --env-file /dev/null -p hydrosight-dev -f compose.yaml -f compose.dev.yaml build workspace
-docker compose --env-file /dev/null -p hydrosight-dev -f compose.yaml -f compose.dev.yaml run --rm workspace
+bash scripts/run_docker_dev.sh
 ```
 
 The interactive development shell runs with the host user identity (non-root).
@@ -51,7 +49,7 @@ bash scripts/run_docker_tests.sh
 
 The wrapper creates a fresh temporary local Git clone at the exact HEAD
 revision (real Git metadata is required by existing regression tests), strips
-the origin remote, builds from the allowlisted dependency context, validates
+the origin remote, selects the reviewed registry digest or explicitly builds a candidate from the allowlisted dependency context if no matching lock exists, validates
 Compose and mounts the committed checkout read-only. The test container runs
 as non-root, with no network, no forwarded credentials, no persistent writable
 volumes, and only temporary writable storage. The test project and temporary
@@ -136,3 +134,23 @@ The existing DVC publication guardrails remain mandatory. Only tests may use syn
 The base image is pinned to the exact digest resolved by the successful AMD64 EDA build 49431205583. The Docker build checks every installed dependency against the existing version constraints (platform-dependent tzdata may be absent), rejects unreviewed versions/packages, and records the installation report SHA-256 for each downloaded artifact. The report is evidence for reviewing a future platform-specific hash lock, not an enforced pre-approved hash lock. OS package versions and source build dependencies are not fully locked. Native ARM64 compatibility must be rechecked after pinning; strict DVC byte reproduction remains AMD64 only.
 
 The existing feature validation executes the independent notebook 08 section 8.7 sector-month lookup against the persisted reviewed features and canonical monthly break history. It checks all four historical windows and the six-month target, reports every comparison and fails on any discrepancy. No production feature or target calculation, dataset, horizon or DVC stage is modified. This check does not establish municipal source completeness or upstream spatial accuracy.
+
+
+## Approved development image distribution (GHCR)
+
+The canonical image is `ghcr.io/cpoiato/hydrosight-dev` on Linux AMD64. Its reviewed digest and recipe fingerprint are stored in `docker/approved-image.json` only after successful real publication. The first migration PR intentionally contains no guessed digest or placeholder lock. The main-only **HYDROSIGHT Development Image** workflow builds once, executes the existing strict real-data DVC validation (including tests and EDA), checks the candidate ID, then pushes that exact image and pulls its immutable digest back to verify the ID. No R2 write credentials are used. The package token is scoped to the publish step; the release job requires packages:write. The summary and logs contain the exact proposed record. Review and commit that record in a separate PR; no automatic merge or mutable latest tag. A recipe already matching an approved record skips rebuilding. Changes only to Python application code or notebooks do not rebuild the registry image.
+
+All three existing CI/DVC/EDA workflows and the developer shell use the same image-selection helper. For a matching approved recipe they pull the recorded digest, verify architecture, label and image ID, and run without an implicit pull/build. A failed matching pull is a failure, never a rebuild. A new dependency recipe or initial bootstrap may build an explicitly labelled-in-logs **candidate only** in validation workflows; local daily development requires an approved image. Actual DVC uploads require the matching approved digest; unchanged data can still pass without publishing. This prevents unreviewed dependency images from writing versioned artifacts. Once the registry is initialized, a new recipe must pass strict DVC validation and review before it becomes the daily environment. Do not change the scientific pipeline merely to make an image release pass.
+
+For private packages, authenticate locally using a classic PAT with read:packages and package access, via Docker Desktop's credential store or `docker login ghcr.io -u cpoiato` (paste the token at the password prompt, not on the command line). CI uses its repository GITHUB_TOKEN with packages:read; no PAT is stored in the project. Do not change package visibility automatically. If package access is denied, check the package's Actions repository access and visibility, rather than falling back to a build.
+
+Daily use after the approved record is merged:
+
+```bash
+git pull
+bash scripts/run_docker_dev.sh
+# Or execute a single command:
+bash scripts/run_docker_dev.sh python --version
+```
+
+The Mac uses the exact AMD64 registry image under Docker Desktop emulation; the source checkout is mounted, so application edits are immediately available. Code commits and image releases are separate; production images and MLflow-specific targets are later deliveries. Revert the reviewed image record together with its matching recipe to roll back. Full source/package hash locks and native ARM64 support remain separate concerns.
