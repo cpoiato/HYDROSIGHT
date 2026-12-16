@@ -13,6 +13,9 @@ on:
     paths:
       - .github/workflows/eda-real-data.yaml
       - scripts/verify_eda_parity.py
+      - scripts/docker_image.py
+      - scripts/workspace_image.sh
+      - docker/approved-image.json
       - scripts/run_eda_ci.sh
       - scripts/retrieve_reviewed_eda_data.sh
       - Dockerfile
@@ -42,6 +45,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   parity:
@@ -55,7 +59,9 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Build shared native AMD64 image
+      - name: Prepare shared native AMD64 image
+        env:
+          HYDROSIGHT_GHCR_TOKEN: ${{ github.token }}
         run: bash scripts/run_eda_ci.sh build
       - name: Retrieve only the reviewed DVC data
         id: reviewed

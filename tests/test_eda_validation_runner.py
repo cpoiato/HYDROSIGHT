@@ -38,7 +38,7 @@ def test_feature_changes_trigger_read_only_real_data_validation():
     triggers = workflow.get("on", workflow.get(True))
     assert "src/hydrosight/features/**" in triggers["push"]["paths"]
     assert "workflow_dispatch" in triggers
-    assert workflow["permissions"]["contents"] == "read"
+    assert workflow["permissions"] == {"contents": "read", "packages": "read"}
     job = workflow["jobs"]["parity"]
     runs = "\n".join(step.get("run", "") for step in job["steps"])
     assert runs.index("bash scripts/run_eda_ci.sh retrieve") < runs.index("bash scripts/run_eda_ci.sh audit")

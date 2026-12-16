@@ -62,6 +62,7 @@ metadata_hash() {
 check_pair() {
     [[ "${AWS_ACCESS_KEY_ID:-}" =~ ^[[:xdigit:]]{32}$ && "${AWS_SECRET_ACCESS_KEY:-}" =~ ^[[:xdigit:]]{64}$ ]] || fail "Missing or invalid Cloudflare R2 credentials."
 }
+source "$root/scripts/workspace_image.sh"
 case "$action" in
     build)
         check_revision
@@ -72,7 +73,7 @@ case "$action" in
         docker compose version
         [[ "$(docker info --format '{{.Architecture}}')" == x86_64 ]] || fail "Expected native AMD64 Docker engine."
         compose config --quiet
-        compose build workspace
+        prepare_workspace_image "$root" "$image"
         image_id > "$state/image-id"
         # Exercise the actual Compose invocation before any R2 credentials.
         run_built workspace bash -euc 'test "$(uname -m)" = x86_64; test "$(id -u)" != 0; echo "PASS: prebuilt AMD64 container starts without R2 credentials"'
@@ -103,6 +104,10 @@ case "$action" in
             fail "No changed DVC metadata; publication forbidden."
         fi
         [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "$GITHUB_SHA" ]] || fail "Main advanced; rerun publication on the current revision."
+        # Actual writes require the reviewed image, not an unapproved dependency build.
+        reference="$(python3 scripts/docker_image.py resolve)" || fail "Approve the matching GHCR image before writing DVC artifacts."
+        check_approved_workspace "$reference" "$(workspace_recipe "$root")" || fail "Approved image not available."
+        [[ "$(workspace_image_id "$reference")" == "$(image_id)" ]] || fail "DVC write requires the exact approved image."
         check_pair
         # DVC itself verifies the local pipeline state before writing. The
         # same built image is used, without rebuilding or pulling a new tag.
