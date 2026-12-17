@@ -16,6 +16,7 @@ NOTEBOOK_DIRECTORY = ROOT / "src/hydrosight/eda/notebooks"
 EXPLORATORY_NOTEBOOKS = {
     "07_eda_historical_infrastructure_feasibility.ipynb",
     "08_eda_feature_engineering.ipynb",
+    "09_model_development.ipynb",
 }
 
 

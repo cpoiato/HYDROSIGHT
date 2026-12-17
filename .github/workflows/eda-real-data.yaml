@@ -42,6 +42,7 @@ on:
       # Other matching changes still trigger the existing real-data validation.
       - '!src/hydrosight/eda/notebooks/07_eda_historical_infrastructure_feasibility.ipynb'
       - '!src/hydrosight/eda/notebooks/08_eda_feature_engineering.ipynb'
+      - '!src/hydrosight/eda/notebooks/09_model_development.ipynb'
 
 permissions:
   contents: read
