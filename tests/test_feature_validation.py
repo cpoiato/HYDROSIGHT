@@ -21,6 +21,7 @@ def dataset():
     for window, values in [
         (1, [0, 1, 0, 2]), (3, [1, 1, 2, 3]),
         (6, [2, 3, 2, 4]), (12, [4, 5, 6, 7]),
+        (24, [5, 6, 7, 8]), (36, [6, 7, 8, 9]), (60, [7, 8, 9, 10]),
     ]:
         features[f"breaks_last_{window}m"] = values
     for column, values in {
@@ -49,8 +50,8 @@ def test_valid_dataset_report_and_input_preservation(dataset):
     assert report == {
         "status": "PASS",
         "rows": 4,
-        "columns": 19,
-        "predictor_columns": 16,
+        "columns": 22,
+        "predictor_columns": 19,
         "unique_sectors": 2,
         "reference_dates": 2,
         "first_reference": "2024-01-01T00:00:00",
@@ -105,6 +106,10 @@ def test_row_order_does_not_change_validation(dataset):
     (lambda f: f.assign(breaks_last_1m=[9, 1, 0, 2]), "Inconsistent cumulative temporal windows"),
     (lambda f: f.assign(breaks_last_3m=[9, 1, 2, 3]), "Inconsistent cumulative temporal windows"),
     (lambda f: f.assign(breaks_last_6m=[9, 3, 2, 4]), "Inconsistent cumulative temporal windows"),
+    (lambda f: f.drop(columns="breaks_last_60m"), "Missing feature columns"),
+    (lambda f: f.assign(breaks_last_24m=0), "Inconsistent cumulative temporal windows"),
+    (lambda f: f.assign(breaks_last_36m=0), "Inconsistent cumulative temporal windows"),
+    (lambda f: f.assign(breaks_last_60m=0), "Inconsistent cumulative temporal windows"),
     (lambda f: f.assign(temp_min_last_30d="invalid"), "Invalid weather feature dtype"),
     (lambda f: f.assign(temp_min_last_30d=True), "Invalid weather feature dtype"),
     (lambda f: f.assign(temp_min_last_30d=1+2j), "Invalid weather feature dtype"),

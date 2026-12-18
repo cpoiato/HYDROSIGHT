@@ -120,6 +120,10 @@ The weather function builds one row per distinct reference date, from the 30 cal
 
 Real-data validation of PR #25: 122 references (2016-01-01 through 2026-02-01), 12 weather feature columns, eight unavailable temperature measurements excluded in three reference windows, zero missing aggregate cells. The verified baseline and target population contains 2,516 identical sector IDs. These counts describe the approved snapshots, not hard-coded production constraints.
 
+### Extended historical windows
+
+Notebook 10 validates the joint addition of 24-, 36- and 60-month past-only recorded break counts. The canonical rolling calculation now uses seven windows (1, 3, 6, 12, 24, 36, 60), starting the history calendar 60 months before the first reference date. All exclude the reference month. The original 16 predictors retain their order; the three new columns are appended in the experimental order. Target, sector population, weather, and geographic context remain unchanged. The independent temporal audit checks all seven windows and the target. Notebooks 08–10 retain their historical experiment provenance; replay their original code and data revisions rather than interpreting the latest schema as historical evidence. No source completeness or point-in-time publication guarantee is implied.
+
 ### Current geographic context
 
 The geographic result has one row per active grid sector and only four fields: `cell_id`, `pipe_length_m`, `hospital_count`, `school_count`. Pipe length is read from the canonical summary, without a new pipe geometry join. Each cleaned hospital or school record is counted once per intersected sector; boundary or polygon intersections may span several sectors. Unassigned records and multi-sector memberships are reported separately; zero counts mean no record intersected the sector in the current cleaned snapshot, not proof of absence of service. No current infrastructure attribute or essential service count is a historical occurrence predictor. No new calculation of pipe count, average diameter or material diversity is needed for the current model. The geographic context is kept separate from the historical target and feature tables; the persistence step versions it separately from the historical feature dataset.
@@ -136,7 +140,7 @@ The command builds, validates and writes the artifacts in `data/pipeline/feature
 
 | Artifact | Contract |
 | --- | --- |
-| `features.parquet` | One row per eligible sector and monthly reference; 2 identifiers, 16 predictors and the six-month binary target (19 columns). |
+| `features.parquet` | One row per eligible sector and monthly reference; 2 identifiers, 19 predictors and the six-month binary target (22 columns). |
 | `geographic_context.parquet` | Current context, one row per active sector; four columns, separate from historical predictors. |
 | `validation_report.json` | Canonical feature validation and current geographic diagnostics, without execution timestamps. |
 

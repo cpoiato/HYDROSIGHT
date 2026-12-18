@@ -242,7 +242,7 @@ def verify_weather_features(weather, result, references) -> dict:
 
 
 def verify_temporal_integrity(df_feature, df_break_history) -> dict:
-    """Independent notebook 08 section 8.7 audit; never generate features."""
+    """Independent past-window audit extended by Notebook 10; never generate features."""
     import numpy as np
     import pandas as pd
 
@@ -259,16 +259,18 @@ def verify_temporal_integrity(df_feature, df_break_history) -> dict:
     assert not history.duplicated(["cell_id", "month"]).any()
     assert np.isfinite(history["break_count"].to_numpy()).all()
     assert history["break_count"].ge(0).all() and (history["break_count"] % 1 == 0).all()
+    from hydrosight.features.feature_engineering import HISTORICAL_WINDOWS
+
     lookup = history.set_index(["cell_id", "month"])["break_count"]
     monthly = {
         offset: lookup.reindex(pd.MultiIndex.from_arrays([
             df_feature["cell_id"], references + pd.DateOffset(months=offset)
         ]), fill_value=0).to_numpy()
-        for offset in range(-12, 6)
+        for offset in range(-max(HISTORICAL_WINDOWS), 6)
     }
     expected = {
         f"breaks_last_{window}m": sum(monthly[offset] for offset in range(-window, 0))
-        for window in (1, 3, 6, 12)
+        for window in HISTORICAL_WINDOWS
     }
     expected["target_6m"] = (sum(monthly[offset] for offset in range(6)) > 0).astype(int)
     differences = {
@@ -334,7 +336,7 @@ def verify_features() -> dict:
     assert all(temporal_checks[k] == 0 for k in (
         "duplicate_keys", "missing_values", "negative_values", "invalid_windows"
     )), temporal_checks
-    columns = ["breaks_last_1m", "breaks_last_3m", "breaks_last_6m", "breaks_last_12m"]
+    columns = list(features.TEMPORAL_COLUMNS)
     assert set(temporal.columns) == set(keys + columns), "Unexpected temporal columns"
     assert np.isfinite(temporal[columns].to_numpy()).all(), "Non-finite temporal values"
     assert all(pd.api.types.is_integer_dtype(temporal[c]) for c in columns), "Non-integer break counts"

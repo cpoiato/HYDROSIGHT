@@ -117,8 +117,11 @@ def test_main_uses_same_population_for_baseline_and_temporal_targets(sectors, gr
     checks = result["feature_checks"]
     assert checks["status"] == "PASS"
     assert checks["rows"] == 2
-    assert checks["columns"] == 19
-    assert checks["predictor_columns"] == 16
+    assert checks["columns"] == 22
+    assert checks["predictor_columns"] == 19
+    assert result["features"].columns[-3:].tolist() == [
+        "breaks_last_24m", "breaks_last_36m", "breaks_last_60m",
+    ]
     assert checks["unique_sectors"] == 2
     assert checks["reference_dates"] == 1
     assert checks["duplicate_keys"] == 0

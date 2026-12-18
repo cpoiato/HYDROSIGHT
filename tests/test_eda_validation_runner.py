@@ -223,7 +223,7 @@ def test_eda_ci_scripts_parse_and_reject_local_execution():
 def test_independent_temporal_audit_checks_all_boundaries():
     import pandas as pd
 
-    # Test-only fixture: offsets -13 and +6 must not enter any feature or target.
+    # Test-only fixture: offset -13 enters extended windows only; +6 enters no feature or target.
     history = pd.DataFrame({
         "cell_id": ["A"] * 7 + ["B"],
         "month": ["2022-12-01", "2023-01-01", "2023-07-01", "2023-10-01",
@@ -233,10 +233,12 @@ def test_independent_temporal_audit_checks_all_boundaries():
     features = pd.DataFrame({
         "cell_id": ["A", "B"], "reference_date": pd.to_datetime(["2024-01-01"] * 2),
         "breaks_last_1m": [4, 0], "breaks_last_3m": [7, 0],
-        "breaks_last_6m": [9, 0], "breaks_last_12m": [10, 0], "target_6m": [1, 1],
+        "breaks_last_6m": [9, 0], "breaks_last_12m": [10, 0],
+        "breaks_last_24m": [109, 0], "breaks_last_36m": [109, 0],
+        "breaks_last_60m": [109, 0], "target_6m": [1, 1],
     })
     result = module.verify_temporal_integrity(features, history)
-    assert result["validated_values"] == 10
+    assert result["validated_values"] == 16
     assert result["status"] == "PASS"
     assert set(result["differences"].values()) == {0}
     for column in result["differences"]:

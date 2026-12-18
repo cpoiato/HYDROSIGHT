@@ -14,7 +14,7 @@ def frames():
         "target_6m": [1, 0, 0],
     })
     temporal = target[["cell_id", "reference_date"]].copy()
-    for window in (1, 3, 6, 12):
+    for window in (1, 3, 6, 12, 24, 36, 60):
         temporal[f"breaks_last_{window}m"] = [1, 2, 0]
     weather = pd.DataFrame({
         "reference_date": pd.to_datetime(["2024-01-01", "2024-02-01"]),
@@ -40,7 +40,11 @@ def test_consolidation_preserves_keys_targets_and_missing_weather(frames):
     result = build_feature_dataframe(
         target, temporal.iloc[::-1], weather.iloc[::-1]
     )
-    assert result.shape == (3, 19)
+    assert result.shape == (3, 22)
+    assert result.columns.tolist() == (
+        target.columns.tolist() + temporal.columns[2:6].tolist()
+        + weather.columns[1:].tolist() + temporal.columns[6:].tolist()
+    )
     assert not result.duplicated(["cell_id", "reference_date"]).any()
     pd.testing.assert_frame_equal(result[target.columns], target)
     for column in temporal.columns[2:]:

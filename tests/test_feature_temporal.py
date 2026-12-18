@@ -17,6 +17,9 @@ WINDOW_COLUMNS = [
     "breaks_last_3m",
     "breaks_last_6m",
     "breaks_last_12m",
+    "breaks_last_24m",
+    "breaks_last_36m",
+    "breaks_last_60m",
 ]
 
 
@@ -131,12 +134,12 @@ class TemporalFeatureTests(unittest.TestCase):
     def test_all_windows_match_exact_observed_counts(self):
         result = self.get_results()
         expected = {
-            ("CELL_A", "2024-01-01"): [1, 1, 1, 3],
-            ("CELL_A", "2024-02-01"): [5, 6, 6, 6],
-            ("CELL_B", "2024-01-01"): [4, 4, 4, 4],
-            ("CELL_B", "2024-02-01"): [8, 12, 12, 12],
-            ("CELL_C", "2024-01-01"): [0, 0, 0, 0],
-            ("CELL_C", "2024-02-01"): [0, 0, 0, 0],
+            ("CELL_A", "2024-01-01"): [1, 1, 1, 3, 10, 10, 10],
+            ("CELL_A", "2024-02-01"): [5, 6, 6, 6, 15, 15, 15],
+            ("CELL_B", "2024-01-01"): [4, 4, 4, 4, 4, 4, 4],
+            ("CELL_B", "2024-02-01"): [8, 12, 12, 12, 12, 12, 12],
+            ("CELL_C", "2024-01-01"): [0, 0, 0, 0, 0, 0, 0],
+            ("CELL_C", "2024-02-01"): [0, 0, 0, 0, 0, 0, 0],
         }
         for (cell, reference), counts in expected.items():
             with self.subTest(cell=cell, reference=reference):
@@ -166,7 +169,21 @@ class TemporalFeatureTests(unittest.TestCase):
         history["month"] = pd.to_datetime(history["month"])
         target = self.df_target.iloc[[0]].copy()
         result = build_temporal_features(history, target)
-        self.assertEqual(result[WINDOW_COLUMNS].iloc[0].tolist(), [1, 67, 103, 127])
+        self.assertEqual(result[WINDOW_COLUMNS].iloc[0].tolist(), [1, 67, 103, 127, 255, 255, 255])
+
+    def test_extended_windows_match_non_overlapping_12_month_blocks(self):
+        # Independent test-only boundary events: offsets outside each window
+        # must not leak into it, including the reference and future months.
+        ref = pd.Timestamp("2024-01-01")
+        history = pd.DataFrame({
+            "cell_id": ["CELL_A"] * 10,
+            "month": [ref + pd.DateOffset(months=offset)
+                      for offset in (-61, -60, -49, -48, -37, -36, -25, -24, -12, 0)],
+            "break_count": [1000, 1, 2, 4, 8, 16, 32, 64, 128, 1000],
+        })
+        result = build_temporal_features(history, self.df_target.iloc[[0]])
+        self.assertEqual(result[WINDOW_COLUMNS].iloc[0].tolist(),
+                         [0, 0, 0, 128, 192, 240, 255])
 
     def test_only_requested_sector_month_keys_are_returned(self):
         # A sparse target must not return the Cartesian product of its
