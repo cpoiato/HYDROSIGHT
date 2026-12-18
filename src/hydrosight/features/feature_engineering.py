@@ -24,6 +24,12 @@ SCHOOLS_DIR = OUTPUT_DIR / "schools"
 PIPELINE_DIR = PROJECT_ROOT / "data" / "pipeline" / "preprocessed"
 FEATURE_OUTPUT_DIR = (PROJECT_ROOT / "data" / "pipeline" / "feature_engineering")
 
+HISTORICAL_WINDOWS = (1, 3, 6, 12, 24, 36, 60)
+TEMPORAL_COLUMNS = tuple(f"breaks_last_{window}m" for window in HISTORICAL_WINDOWS)
+EXTENDED_TEMPORAL_COLUMNS = tuple(
+    column for window, column in zip(HISTORICAL_WINDOWS, TEMPORAL_COLUMNS) if window > 12
+)
+
 
 def load_processed_data(dataset_name: str) -> pd.DataFrame:
     """Load a DVC-managed processed dataset."""
@@ -265,7 +271,7 @@ def build_temporal_features(df_break_history: pd.DataFrame,
     df_target:pd.DataFrame) -> pd.DataFrame:
     first_reference = df_target["reference_date"].min()
     last_reference = df_target["reference_date"].max()
-    start_month = first_reference - pd.DateOffset(months=12)
+    start_month = first_reference - pd.DateOffset(months=max(HISTORICAL_WINDOWS))
     months = pd.date_range(start_month, last_reference, freq="MS")
     cell_ids = df_target["cell_id"].unique()
     df_cells_months = pd.MultiIndex.from_product([cell_ids, months], names=["cell_id","month"]).to_frame(index=False)
@@ -274,7 +280,7 @@ def build_temporal_features(df_break_history: pd.DataFrame,
     df_cells_months["break_count"] = df_cells_months["break_count"].fillna(0).astype(int)
     grouped = df_cells_months.groupby("cell_id")["break_count"]
 
-    for window in (1, 3, 6, 12):
+    for window in HISTORICAL_WINDOWS:
         column = f"breaks_last_{window}m"
 
         df_cells_months[column] = grouped.transform(
@@ -286,10 +292,7 @@ def build_temporal_features(df_break_history: pd.DataFrame,
         [
             "cell_id",
             "reference_date",
-            "breaks_last_1m",
-            "breaks_last_3m",
-            "breaks_last_6m",
-            "breaks_last_12m"
+            *TEMPORAL_COLUMNS
         ]
     ].copy()
 
@@ -511,7 +514,10 @@ def build_feature_dataframe(
 
     df_feature = df_feature.drop(columns=["_merge"])
 
-    return df_feature
+    # Preserve the original predictor order and append the experimentally validated windows.
+    return df_feature.loc[:, [
+        column for column in df_feature.columns if column not in EXTENDED_TEMPORAL_COLUMNS
+    ] + list(EXTENDED_TEMPORAL_COLUMNS)]
 
 
 def validate_feature_dataframe(
@@ -529,12 +535,7 @@ def validate_feature_dataframe(
         "target_6m",
     ]
 
-    temporal_columns = [
-        "breaks_last_1m",
-        "breaks_last_3m",
-        "breaks_last_6m",
-        "breaks_last_12m",
-    ]
+    temporal_columns = list(TEMPORAL_COLUMNS)
 
     weather_measurements = [
         "temp_mean_last_30d",
@@ -682,17 +683,7 @@ def validate_feature_dataframe(
     if temporal.lt(0).any().any():
         raise ValueError("Negative temporal feature values.")
 
-    invalid_windows = (
-        temporal["breaks_last_1m"].gt(
-            temporal["breaks_last_3m"]
-        )
-        | temporal["breaks_last_3m"].gt(
-            temporal["breaks_last_6m"]
-        )
-        | temporal["breaks_last_6m"].gt(
-            temporal["breaks_last_12m"]
-        )
-    )
+    invalid_windows = temporal.diff(axis=1).lt(0).any(axis=1)
 
     if invalid_windows.any():
         raise ValueError(
@@ -1023,20 +1014,14 @@ def main(output_dir: Path = FEATURE_OUTPUT_DIR) -> dict:
     print_weather_summary(df_weather_features)
 
     df_temporal_features = build_temporal_features(df_break_history,df_target_model)
-    temporal_columns = [
-        "breaks_last_1m", "breaks_last_3m", "breaks_last_6m", "breaks_last_12m"
-    ]
+    temporal_columns = list(TEMPORAL_COLUMNS)
     windows = df_temporal_features[temporal_columns]
     temporal_checks = {
         "rows": len(df_temporal_features),
         "duplicate_keys": int(df_temporal_features.duplicated(["cell_id", "reference_date"]).sum()),
         "missing_values": int(windows.isna().sum().sum()),
         "negative_values": int(windows.lt(0).sum().sum()),
-        "invalid_windows": int(
-            (windows["breaks_last_1m"].gt(windows["breaks_last_3m"])
-             | windows["breaks_last_3m"].gt(windows["breaks_last_6m"])
-             | windows["breaks_last_6m"].gt(windows["breaks_last_12m"])).sum()
-        ),
+        "invalid_windows": int(windows.diff(axis=1).lt(0).any(axis=1).sum()),
     }
     print("\n=== TEMPORAL FEATURES VALIDATION ===")
     print(windows.describe())
