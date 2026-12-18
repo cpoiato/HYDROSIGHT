@@ -43,6 +43,7 @@ on:
       - '!src/hydrosight/eda/notebooks/07_eda_historical_infrastructure_feasibility.ipynb'
       - '!src/hydrosight/eda/notebooks/08_eda_feature_engineering.ipynb'
       - '!src/hydrosight/eda/notebooks/09_model_development.ipynb'
+      - '!src/hydrosight/eda/notebooks/10_historical_feature_enrichment.ipynb'
 
 permissions:
   contents: read
