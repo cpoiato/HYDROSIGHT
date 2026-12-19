@@ -46,10 +46,15 @@ def prepare_notebook(root: Path, commit: str, *, source_keys, derived, credentia
     targets = ["data/raw.dvc"] + [DERIVED_TARGETS[key] for key in derived]
     env = {**os.environ, **credentials}
     env.pop("AWS_SESSION_TOKEN", None)
-    subprocess.run(
-        [sys.executable, "-m", "dvc", "pull", "-r", "r2", *dict.fromkeys(targets)],
-        cwd=root, env=env, check=True,
-    )
+    # Materialize each distinct target before requesting the next one.
+    # A combined pull has failed in fresh Colab checkouts even when the
+    # individual historical artifacts are available.
+    for target in dict.fromkeys(targets):
+        print(f"DVC pull: {target}", flush=True)
+        subprocess.run(
+            [sys.executable, "-m", "dvc", "pull", "-r", "r2", target],
+            cwd=root, env=env, check=True,
+        )
     sources = approved_sources(root, verify_files=True)
     lock = yaml.safe_load((root / "dvc.lock").read_text(encoding="utf-8"))
     deps = {entry["path"]: entry for stage in lock["stages"].values()
