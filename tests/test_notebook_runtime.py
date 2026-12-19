@@ -3,6 +3,7 @@ import ast
 import json
 import re
 import subprocess
+import sys
 from types import SimpleNamespace
 from pathlib import Path
 from unittest.mock import patch
@@ -59,6 +60,12 @@ def test_all_notebooks_share_the_same_bootstrap_and_approved_sources():
         assert len(starts) == 1, path.name
         bootstrap.append(re.sub(r"(?m)^NOTEBOOK_ID = \d+$", "NOTEBOOK_ID = <id>", starts[0]))
         assert sum("approved = prepare_notebook(" in c for c in cells) == 1
+        prep = [c for c in cells if c.startswith("# Retrieve and validate the selected DVC inputs")]
+        assert len(prep) == 1
+        assert "refs/remotes/origin/main" in prep[0]
+        assert 'f"{preparation_commit}:src/hydrosight/eda/notebook_runtime.py"' in prep[0]
+        assert prep[0].index('prepare_notebook = runtime["prepare_notebook"]') < prep[0].index("approved = prepare_notebook(")
+        assert "from hydrosight.eda.notebook_runtime import prepare_notebook" not in prep[0]
         body = "\n".join(cells)
         assert "latest_file = files[-1]" not in body
         assert "water_main_breaks_clean_20261105" not in body
@@ -170,3 +177,53 @@ def test_switch_with_loaded_project_modules_is_rejected(snapshot_repository):
     notebook_checkout.sys.modules["hydrosight"] = object()
     with pytest.raises(RuntimeError, match="Restart the Colab runtime"):
         notebook_checkout.select_notebook_revision(root, 9)
+
+
+def test_prepare_pulls_distinct_targets_sequentially(tmp_path):
+    # Test-only mocks: real notebook execution always pulls real R2 artifacts.
+    from hydrosight.eda import notebook_runtime as module
+
+    credentials = {"AWS_ACCESS_KEY_ID": "test", "AWS_SECRET_ACCESS_KEY": "test"}
+    with (
+        patch.object(module, "assert_checkout"),
+        patch.object(module.subprocess, "run") as run,
+        patch.object(module, "approved_sources", side_effect=ValueError("stop after pull")) as verify,
+    ):
+        with pytest.raises(ValueError, match="stop after pull"):
+            module.prepare_notebook(
+                tmp_path, "historical", source_keys=["pipes"],
+                derived=["boundary", "pipes", "water_breaks"], credentials=credentials,
+            )
+        assert [call.args[0] for call in run.call_args_list] == [
+            [sys.executable, "-m", "dvc", "pull", "-r", "r2", target]
+            for target in [
+                "data/raw.dvc",
+                "data/processed/calgary_boundary.geojson.dvc",
+                "data/pipeline/preprocessed",
+            ]
+        ]
+        for call in run.call_args_list:
+            assert call.kwargs["check"] is True
+            assert call.kwargs["cwd"] == tmp_path.resolve()
+            assert "AWS_SESSION_TOKEN" not in call.kwargs["env"]
+        verify.assert_called_once_with(tmp_path.resolve(), verify_files=True)
+
+
+def test_prepare_stops_on_failed_individual_pull(tmp_path):
+    from hydrosight.eda import notebook_runtime as module
+
+    credentials = {"AWS_ACCESS_KEY_ID": "test", "AWS_SECRET_ACCESS_KEY": "test"}
+    with (
+        patch.object(module, "assert_checkout"),
+        patch.object(module.subprocess, "run", side_effect=[
+            None, subprocess.CalledProcessError(255, ["dvc", "pull"])
+        ]) as run,
+        patch.object(module, "approved_sources") as verify,
+    ):
+        with pytest.raises(subprocess.CalledProcessError):
+            module.prepare_notebook(
+                tmp_path, "historical", source_keys=["pipes"],
+                derived=["boundary", "water_breaks"], credentials=credentials,
+            )
+        assert run.call_count == 2
+        verify.assert_not_called()
