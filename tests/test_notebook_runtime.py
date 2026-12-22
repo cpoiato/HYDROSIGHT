@@ -24,6 +24,8 @@ EXPLORATORY_NOTEBOOKS = {
     "09_model_development.ipynb",
     "10_historical_feature_enrichment.ipynb",
     "11_statistical_baseline_benchmark.ipynb",
+    "11_model_development_v2.ipynb",
+    "12_advanced_feature_engineering.ipynb",
 }
 
 
@@ -108,9 +110,10 @@ def test_missing_credentials_prevents_pull(tmp_path):
 
 
 def test_notebook_snapshot_assignments():
-    assert set(notebook_checkout.NOTEBOOK_REVISIONS) == set(range(1, 12))
+    assert set(notebook_checkout.NOTEBOOK_REVISIONS) == set(range(1, 13))
     assert len(set(notebook_checkout.NOTEBOOK_REVISIONS[i] for i in range(1, 11))) == 1
     assert notebook_checkout.NOTEBOOK_REVISIONS[11] != notebook_checkout.NOTEBOOK_REVISIONS[1]
+    assert notebook_checkout.NOTEBOOK_REVISIONS[12] == notebook_checkout.NOTEBOOK_REVISIONS[11]
     for path in NOTEBOOK_DIRECTORY.glob("*.ipynb"):
         notebook_id = int(path.name.split("_", 1)[0])
         cells = json.loads(path.read_text(encoding="utf-8"))["cells"]
@@ -145,7 +148,7 @@ def snapshot_repository(tmp_path, monkeypatch):
     git("commit", "-am", "V2 fixture")
     v2 = git("rev-parse", "HEAD")
     git("update-ref", "refs/remotes/origin/main", v2)
-    monkeypatch.setattr(notebook_checkout, "NOTEBOOK_REVISIONS", {9: v1, 11: v2})
+    monkeypatch.setattr(notebook_checkout, "NOTEBOOK_REVISIONS", {9: v1, 11: v2, 12: v2})
     monkeypatch.setattr(notebook_checkout, "sys", SimpleNamespace(modules={}))
     return tmp_path, v1, v2
 
@@ -156,6 +159,8 @@ def test_historical_checkout_and_current_snapshot(snapshot_repository):
     assert (root / "dvc.lock").read_text() == "historical test fixture"
     assert notebook_checkout.select_notebook_revision(root, 9) == v1
     assert notebook_checkout.select_notebook_revision(root, 11) == v2
+    assert (root / "dvc.lock").read_text() == "current test fixture"
+    assert notebook_checkout.select_notebook_revision(root, 12) == v2
     assert (root / "dvc.lock").read_text() == "current test fixture"
 
 

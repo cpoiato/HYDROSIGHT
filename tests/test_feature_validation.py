@@ -39,6 +39,8 @@ def dataset():
         "snow_missing_days_last_30d": [0, 0, 0, 0],
     }.items():
         features[column] = values
+    features["neighbor_breaks_last_12m"] = [0, 2, 1, 3]
+    features["neighbor_breaks_last_60m"] = [1, 3, 4, 5]
     return features, targets
 
 
@@ -50,8 +52,8 @@ def test_valid_dataset_report_and_input_preservation(dataset):
     assert report == {
         "status": "PASS",
         "rows": 4,
-        "columns": 22,
-        "predictor_columns": 19,
+        "columns": 24,
+        "predictor_columns": 21,
         "unique_sectors": 2,
         "reference_dates": 2,
         "first_reference": "2024-01-01T00:00:00",
@@ -110,6 +112,11 @@ def test_row_order_does_not_change_validation(dataset):
     (lambda f: f.assign(breaks_last_24m=0), "Inconsistent cumulative temporal windows"),
     (lambda f: f.assign(breaks_last_36m=0), "Inconsistent cumulative temporal windows"),
     (lambda f: f.assign(breaks_last_60m=0), "Inconsistent cumulative temporal windows"),
+    (lambda f: f.drop(columns="neighbor_breaks_last_60m"), "Missing feature columns"),
+    (lambda f: f.assign(neighbor_breaks_last_12m=1.5), "Invalid neighbor feature dtype"),
+    (lambda f: f.assign(neighbor_breaks_last_12m=pd.Series([0, pd.NA, 1, 3], dtype="Int64")), "Missing neighbor feature values"),
+    (lambda f: f.assign(neighbor_breaks_last_12m=-1), "Negative neighbor feature values"),
+    (lambda f: f.assign(neighbor_breaks_last_12m=99), "Inconsistent neighbor windows"),
     (lambda f: f.assign(temp_min_last_30d="invalid"), "Invalid weather feature dtype"),
     (lambda f: f.assign(temp_min_last_30d=True), "Invalid weather feature dtype"),
     (lambda f: f.assign(temp_min_last_30d=1+2j), "Invalid weather feature dtype"),
