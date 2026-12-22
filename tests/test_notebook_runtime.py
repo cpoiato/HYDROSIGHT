@@ -23,7 +23,6 @@ EXPLORATORY_NOTEBOOKS = {
     "08_eda_feature_engineering.ipynb",
     "09_model_development.ipynb",
     "10_historical_feature_enrichment.ipynb",
-    "11_statistical_baseline_benchmark.ipynb",
     "11_model_development_v2.ipynb",
     "12_advanced_feature_engineering.ipynb",
 }
