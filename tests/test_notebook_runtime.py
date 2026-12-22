@@ -25,6 +25,7 @@ EXPLORATORY_NOTEBOOKS = {
     "10_historical_feature_enrichment.ipynb",
     "11_model_development_v2.ipynb",
     "12_advanced_feature_engineering.ipynb",
+    "13_model_development_v3.ipynb",
 }
 
 
@@ -109,10 +110,12 @@ def test_missing_credentials_prevents_pull(tmp_path):
 
 
 def test_notebook_snapshot_assignments():
-    assert set(notebook_checkout.NOTEBOOK_REVISIONS) == set(range(1, 13))
+    assert set(notebook_checkout.NOTEBOOK_REVISIONS) == set(range(1, 14))
     assert len(set(notebook_checkout.NOTEBOOK_REVISIONS[i] for i in range(1, 11))) == 1
     assert notebook_checkout.NOTEBOOK_REVISIONS[11] != notebook_checkout.NOTEBOOK_REVISIONS[1]
     assert notebook_checkout.NOTEBOOK_REVISIONS[12] == notebook_checkout.NOTEBOOK_REVISIONS[11]
+    assert notebook_checkout.NOTEBOOK_REVISIONS[13] not in {notebook_checkout.V1, notebook_checkout.V2}
+    assert notebook_checkout.NOTEBOOK_REVISIONS[13] == notebook_checkout.V3
     for path in NOTEBOOK_DIRECTORY.glob("*.ipynb"):
         notebook_id = int(path.name.split("_", 1)[0])
         cells = json.loads(path.read_text(encoding="utf-8"))["cells"]
@@ -161,6 +164,21 @@ def test_historical_checkout_and_current_snapshot(snapshot_repository):
     assert (root / "dvc.lock").read_text() == "current test fixture"
     assert notebook_checkout.select_notebook_revision(root, 12) == v2
     assert (root / "dvc.lock").read_text() == "current test fixture"
+
+
+def test_v3_snapshot_requires_approved_main(snapshot_repository, monkeypatch):
+    root, _, _ = snapshot_repository
+    lock = root / "dvc.lock"
+    lock.write_text("V3 test fixture", encoding="utf-8")
+    subprocess.run(["git", "commit", "-am", "V3 fixture"], cwd=root, check=True)
+    v3 = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+    monkeypatch.setitem(notebook_checkout.NOTEBOOK_REVISIONS, 13, v3)
+    # A published artifact is not yet approved while its commit is outside main.
+    with pytest.raises(subprocess.CalledProcessError):
+        notebook_checkout.select_notebook_revision(root, 13)
+    subprocess.run(["git", "update-ref", "refs/remotes/origin/main", v3], cwd=root, check=True)
+    assert notebook_checkout.select_notebook_revision(root, 13) == v3
+    assert lock.read_text() == "V3 test fixture"
 
 
 def test_unknown_notebook_is_rejected(snapshot_repository):

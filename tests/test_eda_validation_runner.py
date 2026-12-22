@@ -77,6 +77,9 @@ def test_feature_changes_trigger_read_only_real_data_validation():
         "08_eda_feature_engineering.ipynb",
         "09_model_development.ipynb",
         "10_historical_feature_enrichment.ipynb",
+        "11_model_development_v2.ipynb",
+        "12_advanced_feature_engineering.ipynb",
+        "13_model_development_v3.ipynb",
     ):
         exclusion = f"!src/hydrosight/eda/notebooks/{name}"
         assert exclusion in paths
