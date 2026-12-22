@@ -105,9 +105,10 @@ def test_main_uses_same_population_for_baseline_and_temporal_targets(sectors, gr
     assert result["pipe_sector_ids"] == {"CELL_500_500", "CELL_1500_500"}
     pd.testing.assert_frame_equal(result["target"], targets.loc[[0, 2]])
     assert result["temporal_checks"]["rows"] == 2
-    assert result["geographic_context"]["cell_id"].tolist() == ["CELL_500_500", "CELL_1000_500", "CELL_1500_500"]
-    assert result["geographic_context"]["hospital_count"].tolist() == [1, 0, 0]
-    assert result["geographic_context"]["school_count"].tolist() == [0, 0, 1]
+    # Geographic context is sorted lexicographically by cell_id.
+    assert result["geographic_context"]["cell_id"].tolist() == ["CELL_1000_500", "CELL_1500_500", "CELL_500_500"]
+    assert result["geographic_context"]["hospital_count"].tolist() == [0, 0, 1]
+    assert result["geographic_context"]["school_count"].tolist() == [0, 1, 0]
     assert not {"pipe_length_m", "hospital_count", "school_count"} & set(result["target"].columns)
     assert not {"pipe_length_m", "hospital_count", "school_count"} & set(result["temporal"].columns)
     assert baseline.call_args.args[1] == {"CELL_500_500", "CELL_1500_500"}
