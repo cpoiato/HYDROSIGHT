@@ -227,6 +227,13 @@ class TestModeling(unittest.TestCase):
             )
             metrics = summary.query("candidate == 'LR' and fold == @fold")
             self.assertAlmostEqual(100 * ap[fold], metrics.average_precision_pct.item())
+        standalone = m.calculate_ranking_metrics(predictions, "LR")
+        pd.testing.assert_frame_equal(standalone, summary.query("candidate == 'LR'").reset_index(drop=True))
+        recall = m.calculate_recall_top10(predictions, top, verbose=False)
+        np.testing.assert_allclose(list(recall.values()), standalone.recall_pct / 100)
+        capture = m.calculate_annual_capture(predictions, history, source, "LR")
+        pd.testing.assert_frame_equal(capture, annual.loc[annual.candidate == "LR", capture.columns]
+                                      .reset_index(drop=True))
         self.assertEqual(len(ranked), 452880)
         self.assertEqual(len(monthly), 180)
         self.assertTrue(monthly.selected.eq(252).all())

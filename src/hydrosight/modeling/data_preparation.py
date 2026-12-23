@@ -126,3 +126,31 @@ def prepare_temporal_folds(df_feature, version=None, *, extra_features=()):
         df_train, df_val, x_train, y_train, x_val, y_val,
         cv_folds, validation_months,
     )
+
+
+def validate_break_history(history):
+    """Return monthly physical counts with one row per recorded sector-month."""
+    history = history[[config.SECTOR_ID, "month", "break_count"]].copy()
+    history["month"] = pd.to_datetime(history["month"], errors="raise")
+    counts = history["break_count"]
+    if (history.isna().any().any()
+            or history.duplicated([config.SECTOR_ID, "month"]).any()
+            or not history["month"].dt.is_month_start.all()
+            or not np.isfinite(counts).all() or (counts < 0).any() or (counts % 1 != 0).any()):
+        raise ValueError("Invalid monthly break counts.")
+    return history
+
+
+def load_break_history(path):
+    """Load development history through the final outcome month."""
+    history = validate_break_history(pd.read_csv(path))
+    return history.loc[history["month"].between(config.HISTORY_START, config.OUTCOMES_END)].copy()
+
+
+def load_source_dates(path):
+    """Keep one date per source event including events outside the grid."""
+    dates = pd.to_datetime(pd.read_json(path, lines=True)["break_date"], errors="raise")
+    if dates.isna().any():
+        raise ValueError("Missing source event dates.")
+    end = pd.Timestamp(config.OUTCOMES_END) + pd.DateOffset(months=1)
+    return dates.loc[dates.between(config.HISTORY_START, end, inclusive="left")].copy()

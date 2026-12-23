@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 
 from . import config
+from .data_preparation import validate_break_history
 
 
 def _baseline_score(rows, past, reference, rule):
@@ -52,16 +53,7 @@ def build_baseline_scores(df_val, df_history):
     sector = config.SECTOR_ID
     date = config.REFERENCE_DATE
     keys = [*config.ROW_KEY, config.TARGET]
-    history = df_history[[sector, "month", "break_count"]].copy()
-    history["month"] = pd.to_datetime(history["month"], errors="raise")
-
-    if history.isna().any().any() or history["break_count"].lt(0).any():
-        raise ValueError("Missing history values or negative break counts.")
-    if not history["month"].dt.is_month_start.all():
-        raise ValueError("Historical months must start on the first day of the month.")
-    if history.duplicated([sector, "month"]).any():
-        raise ValueError("Expected one historical count per sector and month.")
-
+    history = validate_break_history(df_history)
     history = history.loc[
         history["month"].ge(pd.Timestamp(config.HISTORY_START))
         & history["break_count"].gt(0)

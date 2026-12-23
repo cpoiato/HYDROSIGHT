@@ -11,6 +11,8 @@ from matplotlib.ticker import PercentFormatter
 from sklearn.metrics import ConfusionMatrixDisplay, precision_recall_curve
 
 from . import config
+from .diagnostics import calculate_classification_metrics
+from .evaluation import _gains, rank_predictions
 
 
 def _select(table, candidates):
@@ -113,6 +115,8 @@ def plot_tie_selection(fold_summary, candidates=None):
 
 
 def _curve_panels(ranked, candidate, title):
+    if isinstance(ranked, dict):
+        ranked = rank_predictions(ranked, candidate)
     groups = _select(ranked, candidate).groupby("fold", sort=True)
     fig, axes = plt.subplots(1, len(groups), figsize=(5 * len(groups), 4.3),
                              squeeze=False, layout="constrained")
@@ -154,9 +158,9 @@ def plot_cumulative_gains(ranked, candidate):
     """Plot captured positive sector-months using the existing monthly ranks."""
     fig, panels = _curve_panels(ranked, candidate, "Cumulative gains")
     for ax, _, rows in panels:
-        positives = rows.groupby("rank", sort=True)[config.TARGET].sum()
-        x = np.arange(len(positives) + 1) / len(positives)
-        y = np.r_[0, positives.cumsum().to_numpy() / positives.sum()]
+        size = int(rows["rank"].max())
+        x = np.arange(size + 1) / size
+        y = _gains(rows, x)
         ax.plot(x, y, label="Ranked selection")
         ax.plot([0, 1], [0, 1], "--", color="0.5", label="Random selection")
         budget = int(rows.loc[rows["selected"], "rank"].max())
@@ -172,16 +176,28 @@ def plot_confusion_matrices(results, candidate):
     data = _select(results, candidate).sort_values(period)
     if data[period].duplicated().any():
         raise ValueError("Pass the fold summary or annual results, not monthly rows.")
+    return _confusion_panels(data, period, f"Top {config.TOP_PERCENTAGE:.0%}", candidate,
+                             ["Not selected", "Selected"], "Priority decision")
+
+
+def plot_classification_matrices(y_val, predictions, candidate="Model"):
+    """Show the estimator's predicted classes before monthly prioritization."""
+    data = calculate_classification_metrics(y_val, predictions)
+    return _confusion_panels(data, "fold", "Classification", candidate,
+                             ["No break", "Break"], "Predicted class")
+
+
+def _confusion_panels(data, period, title, candidate, labels, xlabel):
     fig, axes = plt.subplots(1, len(data), figsize=(4.5 * len(data), 4),
                              squeeze=False, layout="constrained")
-    fig.suptitle(f"Top {config.TOP_PERCENTAGE:.0%} confusion matrices — {candidate}")
+    fig.suptitle(f"{title} confusion matrices — {candidate}")
     for ax, (_, row) in zip(axes[0], data.iterrows()):
         matrix = np.array([[row.tn, row.fp], [row.fn, row.tp]], dtype=int)
         ConfusionMatrixDisplay(matrix, display_labels=["No break", "Break"]).plot(
             ax=ax, cmap="Blues", values_format="d", colorbar=False
         )
         ax.set_title(f"{period.title()} {row[period]}")
-        ax.set_xticks([0, 1], ["Not selected", "Selected"])
-        ax.set_xlabel("Priority decision")
+        ax.set_xticks([0, 1], labels)
+        ax.set_xlabel(xlabel)
         ax.set_ylabel("Observed outcome")
     return fig

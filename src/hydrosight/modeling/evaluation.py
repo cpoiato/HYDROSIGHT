@@ -9,6 +9,7 @@ import pandas as pd
 from sklearn.metrics import average_precision_score
 
 from . import config
+from .data_preparation import validate_break_history
 
 _SECTOR = config.SECTOR_ID
 _DATE = config.REFERENCE_DATE
@@ -63,6 +64,114 @@ def select_top_sectors(prediction_results, budget=config.SELECTION_BUDGET):
     return results
 
 
+def rank_predictions(df_results, candidate="Model", *, budget=config.SELECTION_BUDGET):
+    """Rank one model's sector-months without requiring baselines or event data."""
+    if not df_results or any(frame.empty for frame in df_results.values()):
+        raise ValueError("Provide at least one validation fold.")
+    rows = pd.concat([
+        frame[[*config.EXCLUDED_COLUMNS, "predicted_probability"]].assign(fold=fold)
+        for fold, frame in df_results.items()
+    ], ignore_index=True).rename(columns={"predicted_probability": "score"})
+    rows[_DATE] = pd.to_datetime(rows[_DATE], errors="raise").astype("datetime64[ns]")
+    if (rows.isna().any().any() or rows.duplicated(list(config.ROW_KEY)).any()
+            or not rows[_TARGET].isin([0, 1]).all()
+            or not np.isfinite(rows["score"]).all()
+            or rows.groupby(_DATE)["fold"].nunique().gt(1).any()):
+        raise ValueError("Expected unique sector-months, binary targets and finite scores.")
+    return _rank_rows(rows.assign(candidate=candidate), ["candidate", _DATE], budget, "score")
+
+
+def calculate_ranking_metrics(df_results, candidate="Model"):
+    """Return AP, precision, recall, F1, ties and confusion counts per fold (0–100)."""
+    ranked = rank_predictions(df_results, candidate)
+    return _fold_results(_monthly_results(ranked, {}), ranked)
+
+
+def calculate_monthly_metrics(df_results, candidate="Model"):
+    """Return a row of selection counts and percentages for each reference month."""
+    return _monthly_results(rank_predictions(df_results, candidate), {})
+
+
+def _selection_counts(df_results, df_top10):
+    if set(df_results) != set(df_top10):
+        raise ValueError("Validation and selection folds do not match.")
+    ranked = rank_predictions(df_results)
+    # Verify membership, not just totals. A stale selection can have the same size.
+    keys = list(config.ROW_KEY)
+    for fold, frame in df_top10.items():
+        expected = ranked.loc[ranked["fold"].eq(fold) & ranked["selected"]]
+        actual = frame[keys + [_TARGET]].copy()
+        actual[_DATE] = pd.to_datetime(actual[_DATE]).astype("datetime64[ns]")
+        expected = expected.set_index(keys)[_TARGET].sort_index()
+        actual = actual.set_index(keys)[_TARGET].sort_index()
+        if not actual.index.equals(expected.index) or not np.array_equal(actual, expected):
+            raise ValueError(f"Fold {fold}: selection does not match the monthly Top 10%.")
+    return _aggregate(_monthly_results(ranked, {}), ["fold"], _COUNTS)
+
+
+def _selection_metric(df_results, df_top10, metric, label, verbose):
+    totals = _selection_counts(df_results, df_top10)
+    results = {}
+    for row in totals.itertuples():
+        value = getattr(row, metric) / 100
+        results[row.fold] = value
+        if verbose:
+            print(f"Fold {row.fold}:")
+            print(f"Total positives: {row.tp + row.fn}")
+            print(f"Captured positives: {row.tp}")
+            print(f"Selected observations: {row.selected}")
+            formatted = "N/A" if pd.isna(value) else f"{value:.2%}"
+            print(f"{label}@Top10%: {formatted}\n")
+    return results
+
+
+def calculate_recall_top10(df_results, df_top10, verbose=True):
+    """Return captured / actual positives per fold, NaN if no positives exist."""
+    return _selection_metric(df_results, df_top10, "recall_pct", "Recall", verbose)
+
+
+def calculate_precision_top10(df_results, df_top10, verbose=True):
+    """Return captured positives / selected observations per fold."""
+    return _selection_metric(df_results, df_top10, "precision_pct", "Precision", verbose)
+
+
+def calculate_f1_top10(df_results, df_top10, verbose=True):
+    """Return the Top 10% F1 fraction per fold."""
+    return _selection_metric(df_results, df_top10, "f1_pct", "F1", verbose)
+
+
+def calculate_cumulative_gains(df_results, percentages):
+    """Return captured fractions for monthly selection fractions in a single fold."""
+    fractions = np.asarray(percentages, dtype=float)
+    if fractions.ndim != 1 or not np.isfinite(fractions).all() or (
+            (fractions < 0) | (fractions > 1)).any():
+        raise ValueError("Expected a vector of selection fractions between 0 and 1.")
+    rows = rank_predictions({1: df_results})
+    return _gains(rows, fractions)
+
+
+def _gains(rows, fractions):
+    total = rows[_TARGET].sum()
+    if not total:
+        return np.full(len(fractions), np.nan)
+    captured = np.zeros(len(fractions))
+    for _, group in rows.groupby(_DATE):
+        cumulative = np.r_[0, group.sort_values("rank")[_TARGET].cumsum()]
+        # Avoid rounding a whole rank up by one due to floating-point noise.
+        limits = np.ceil(np.nextafter(fractions * len(group), -np.inf)).astype(int)
+        captured += cumulative[limits]
+    return captured / total
+
+
+def calculate_annual_capture(df_results, history, source_dates, candidate="Model"):
+    """Count physical events for one model using the official validation calendar."""
+    ranked = rank_predictions(df_results, candidate)
+    validation = ranked[[*_KEYS, _TARGET]]
+    _validate_population(validation)
+    events = _semester_events(validation, history, source_dates)
+    return _annual_counts(_monthly_results(ranked, events), config.SELECTION_BUDGET)
+
+
 def build_evaluation_inputs(df_val, df_scores, model_score_sources=None):
     """Combine baseline scores and candidate -> fold -> probability vectors.
 
@@ -88,18 +197,23 @@ def _percent(numerator, denominator):
     return 100 * numerator / denominator.replace(0, np.nan)
 
 
-def add_ranking_metrics(table):
-    """Compute percentages from counts, including after annual aggregation."""
+def _classification_rates(table):
     table = table.copy()
     tp, fp, fn = table["tp"], table["fp"], table["fn"]
     table["precision_pct"] = _percent(tp, tp + fp)
     table["recall_pct"] = _percent(tp, tp + fn)
     table["f1_pct"] = _percent(2 * tp, 2 * tp + fp + fn)
+    return table
+
+
+def add_ranking_metrics(table):
+    """Compute percentages from counts, including after annual aggregation."""
+    table = _classification_rates(table)
     table["tie_pct"] = _percent(table["tie_slots"], table["selected"])
     return table
 
 
-def _rank(validation, scores, budget):
+def _validate_population(validation):
     """Check the common validation population before ranking each candidate."""
     dates = pd.date_range(end=config.DEVELOPMENT_END, freq="MS",
                           periods=config.N_SPLITS * config.TEST_SIZE)
@@ -114,6 +228,9 @@ def _rank(validation, scores, budget):
             or not validation[_DATE].map(fold_by_date).eq(validation["fold"]).all()):
         raise ValueError("Invalid validation population, calendar, folds or targets.")
 
+
+def _rank(validation, scores, budget):
+    _validate_population(validation)
     if (scores.isna().any().any()
             or scores.duplicated(["candidate", *_KEYS]).any()
             or not np.isfinite(scores["score"]).all()
@@ -144,15 +261,10 @@ def _rank_rows(frame, groups, budget, score_column):
 
 def _semester_events(validation, history, source_dates):
     """Reconcile every target and count all grid events once per semester."""
-    history = history[[_SECTOR, "month", "break_count"]].copy()
-    history["month"] = pd.to_datetime(history["month"], errors="raise")
+    history = validate_break_history(history)
     source_dates = pd.to_datetime(pd.Series(source_dates), errors="raise")
-    counts = history["break_count"]
-    if (history.isna().any().any() or source_dates.isna().any()
-            or history.duplicated([_SECTOR, "month"]).any()
-            or not history["month"].dt.is_month_start.all()
-            or not np.isfinite(counts).all() or (counts < 0).any() or (counts % 1 != 0).any()):
-        raise ValueError("Invalid monthly break counts or source dates.")
+    if source_dates.isna().any():
+        raise ValueError("Missing source event dates.")
 
     lookup = {}
     for reference, rows in validation.groupby(_DATE):
@@ -172,13 +284,34 @@ def _semester_events(validation, history, source_dates):
     return lookup
 
 
+def _cutoff_counts(group):
+    selected = group["selected"]
+    cutoff = group.loc[selected, "score"].min()
+    tied = group["score"].eq(cutoff)
+    excluded = int((tied & ~selected).sum())
+    return {
+        "cutoff": cutoff, "above_cutoff": int(group["score"].gt(cutoff).sum()),
+        "at_cutoff": int(tied.sum()), "excluded_at_cutoff": excluded,
+        "tie_slots": int((selected & tied).sum()) if excluded else 0,
+    }
+
+
+def tie_diagnostics(df_results):
+    """Count monthly slots affected by a tie across the selection boundary."""
+    rows = []
+    for (fold, date), group in rank_predictions(df_results).groupby(["fold", _DATE]):
+        rows.append({"fold": fold, _DATE: date, "selected": group["selected"].sum(),
+                     **_cutoff_counts(group)})
+    table = pd.DataFrame(rows)
+    table["tie_pct"] = _percent(table["tie_slots"], table["selected"])
+    return table
+
+
 def _monthly_results(ranked, lookup):
     results = []
     for (candidate, reference), group in ranked.groupby(["candidate", _DATE]):
         selected = group["selected"]
         positive = group[_TARGET].eq(1)
-        cutoff = group.loc[selected, "score"].min()
-        tied = group["score"].eq(cutoff)
         row = {
             "candidate": candidate, "fold": int(group["fold"].iloc[0]),
             _DATE: reference, "year": reference.year,
@@ -187,7 +320,7 @@ def _monthly_results(ranked, lookup):
             "fp": int((selected & ~positive).sum()),
             "fn": int((~selected & positive).sum()),
             "tn": int((~selected & ~positive).sum()),
-            "tie_slots": int((selected & tied).sum()) if (tied & ~selected).any() else 0,
+            "tie_slots": _cutoff_counts(group)["tie_slots"],
         }
         if reference in lookup:
             events, observed, outside = lookup[reference]
@@ -217,7 +350,7 @@ def _fold_results(monthly, ranked):
     return folds.merge(metrics, on=keys, validate="one_to_one")
 
 
-def _annual_results(monthly, budget):
+def _annual_counts(monthly, budget):
     semesters = monthly.loc[monthly[_DATE].dt.month.isin(config.EVALUATION_MONTHS)]
     annual = _aggregate(semesters, ["candidate", "year"], _COUNTS + _EVENTS)
     expected = len(config.EVALUATION_MONTHS) * budget
@@ -227,6 +360,11 @@ def _annual_results(monthly, budget):
 
     annual["capture_pct"] = _percent(annual["captured"], annual["observed"])
     annual["coverage_pct"] = _percent(annual["eligible"], annual["observed"])
+    return annual
+
+
+def _annual_results(monthly, budget):
+    annual = _annual_counts(monthly, budget)
     baselines = annual.loc[annual["candidate"].isin(config.BASELINE_IDS)]
     best = baselines.groupby("year")["capture_pct"].max()
     winners = baselines.loc[baselines["capture_pct"].eq(baselines["year"].map(best))]

@@ -80,6 +80,10 @@ from hydrosight import modeling as model
 assert callable(model.calculate_average_precision)
 assert callable(model.prepare_prediction_results)
 assert callable(model.select_top_sectors)
+assert callable(model.calculate_recall_top10)
+assert callable(model.calculate_ranking_metrics)
+assert callable(model.calculate_annual_capture)
+assert callable(model.summarize_model_metrics)
 assert not (root / "src/hydrosight/modeling").exists()
 assert select() == {self.snapshots[notebook]!r}
 from hydrosight.modeling import config as again
