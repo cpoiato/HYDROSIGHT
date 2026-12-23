@@ -208,15 +208,22 @@ class TestModeling(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.evaluate_candidates(v, scores.iloc[1:], history, source)
         ranked, monthly, summary, annual = m.evaluate_candidates(v, scores, history, source)
-        predictions = m.prepare_prediction_results(validation, probabilities)
+        # Exercise microsecond inputs even on pandas versions defaulting to ns.
+        notebook_rows = {
+            fold: frame.astype({c.REFERENCE_DATE: "datetime64[us]"})
+            for fold, frame in validation.items()
+        }
+        predictions = m.prepare_prediction_results(notebook_rows, probabilities)
         top = m.select_top_sectors(predictions)
         ap = m.calculate_average_precision(folds[9], probabilities, show_report=False)
         for fold, rows in top.items():
             selected = ranked.query("candidate == 'LR' and fold == @fold and selected")
+            # Notebook helpers preserve input units. The full evaluator uses ns.
+            self.assertEqual(rows[c.REFERENCE_DATE].dtype, notebook_rows[fold][c.REFERENCE_DATE].dtype)
+            expected = selected.rename(columns={"score": "predicted_probability"})
             pd.testing.assert_frame_equal(
-                rows, selected.rename(columns={"score": "predicted_probability"})[
-                    rows.columns
-                ].reset_index(drop=True)
+                rows.astype({c.REFERENCE_DATE: "datetime64[ns]"}),
+                expected[rows.columns].reset_index(drop=True)
             )
             metrics = summary.query("candidate == 'LR' and fold == @fold")
             self.assertAlmostEqual(100 * ap[fold], metrics.average_precision_pct.item())
