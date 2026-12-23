@@ -18,6 +18,9 @@ from .training import (
     run_ablation_study,
 )
 from .evaluation import (
+    calculate_average_precision,
+    prepare_prediction_results,
+    select_top_sectors,
     build_evaluation_inputs,
     add_ranking_metrics,
     evaluate_candidates,
@@ -37,6 +40,9 @@ from .visualization import (
 )
 
 __all__ = [
+    "calculate_average_precision",
+    "prepare_prediction_results",
+    "select_top_sectors",
     "config", "data_preparation", "baselines", "training", "evaluation", "visualization",
     "load_development_data", "validate_dataset", "prepare_temporal_folds",
     "build_baseline_scores",

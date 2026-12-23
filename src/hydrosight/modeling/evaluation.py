@@ -18,6 +18,51 @@ _COUNTS = ["tp", "fp", "fn", "tn", "selected", "tie_slots"]
 _EVENTS = ["captured", "observed", "eligible", "outside_grid"]
 
 
+def _fold_vectors(rows, predictions):
+    """Pair scores by position, even when validation indices are nonconsecutive."""
+    if set(predictions) != set(rows):
+        raise ValueError("Validation folds do not match.")
+    for fold, frame in rows.items():
+        values = np.asarray(predictions[fold])
+        if values.shape != (len(frame),) or not np.isfinite(values).all():
+            raise ValueError(f"Fold {fold}: expected one finite score per row.")
+        yield fold, frame, values
+
+
+def _average_precision(target, scores):
+    """Compute AP on all validation rows, before any selection."""
+    return average_precision_score(target, scores)
+
+
+def calculate_average_precision(y_val, probabilities, *, show_report=True):
+    """Return AP fractions by fold and optionally print them as percentages."""
+    results = {}
+    for fold, target, scores in _fold_vectors(y_val, probabilities):
+        results[fold] = _average_precision(target, scores)
+        if show_report:
+            print(f"Fold {fold} Average Precision (AP): {results[fold]:.2%}")
+    return results
+
+
+def prepare_prediction_results(df_val, probabilities):
+    """Keep sector, date and target in validation order and attach predictions."""
+    results = {}
+    for fold, frame, values in _fold_vectors(df_val, probabilities):
+        results[fold] = frame[list(config.EXCLUDED_COLUMNS)].assign(
+            predicted_probability=values
+        )
+    return results
+
+
+def select_top_sectors(prediction_results, budget=config.SELECTION_BUDGET):
+    """Select up to the configured monthly budget per fold, breaking ties by ID."""
+    results = {}
+    for fold, frame in prediction_results.items():
+        ranked = _rank_rows(frame, [_DATE], budget, "predicted_probability")
+        results[fold] = ranked.loc[ranked["selected"], frame.columns].reset_index(drop=True)
+    return results
+
+
 def build_evaluation_inputs(df_val, df_scores, model_score_sources=None):
     """Combine baseline scores and candidate -> fold -> probability vectors.
 
@@ -32,12 +77,7 @@ def build_evaluation_inputs(df_val, df_scores, model_score_sources=None):
     columns = ["candidate", *_KEYS, "score"]
     tables = [df_scores.rename(columns={"baseline": "candidate"})[columns]]
     for name, predictions in (model_score_sources or {}).items():
-        if set(predictions) != set(df_val):
-            raise ValueError(f"{name}: validation folds do not match.")
-        for fold, frame in df_val.items():
-            values = np.asarray(predictions[fold])
-            if values.shape != (len(frame),):
-                raise ValueError(f"{name}, fold {fold}: expected one score per row.")
+        for fold, frame, values in _fold_vectors(df_val, predictions):
             tables.append(frame[list(config.ROW_KEY)].assign(
                 candidate=name, fold=fold, score=values
             ))
@@ -61,9 +101,6 @@ def add_ranking_metrics(table):
 
 def _rank(validation, scores, budget):
     """Check the common validation population before ranking each candidate."""
-    if not isinstance(budget, (int, np.integer)) or not 0 < budget <= config.EXPECTED_SECTORS:
-        raise ValueError("Invalid selection budget.")
-
     dates = pd.date_range(end=config.DEVELOPMENT_END, freq="MS",
                           periods=config.N_SPLITS * config.TEST_SIZE)
     fold_by_date = pd.Series(
@@ -88,10 +125,17 @@ def _rank(validation, scores, budget):
     if ranked[_TARGET].isna().any():
         raise ValueError("A score does not match any validation row.")
 
-    groups = ["candidate", _DATE]
-    ranked = ranked.sort_values(
-        groups + list(config.RANK_COLUMNS),
-        ascending=[True, True, *config.RANK_ASCENDING], kind="stable"
+    return _rank_rows(ranked, ["candidate", _DATE], budget, config.RANK_COLUMNS[0])
+
+
+def _rank_rows(frame, groups, budget, score_column):
+    """Use the same monthly cutoff and tie order for models and baselines."""
+    if not isinstance(budget, (int, np.integer)) or not 0 < budget <= config.EXPECTED_SECTORS:
+        raise ValueError("Invalid selection budget.")
+
+    ranked = frame.sort_values(
+        groups + [score_column, *config.RANK_COLUMNS[1:]],
+        ascending=[True] * len(groups) + list(config.RANK_ASCENDING), kind="stable"
     )
     ranked["rank"] = ranked.groupby(groups).cumcount() + 1
     ranked["selected"] = ranked["rank"].le(budget)
@@ -167,7 +211,7 @@ def _fold_results(monthly, ranked):
     ap = []
     for (candidate, fold), group in ranked.groupby(keys):
         y = group[_TARGET]
-        score = 100 * average_precision_score(y, group["score"]) if y.any() else np.nan
+        score = 100 * _average_precision(y, group["score"]) if y.any() else np.nan
         ap.append((candidate, fold, score))
     metrics = pd.DataFrame(ap, columns=keys + ["average_precision_pct"])
     return folds.merge(metrics, on=keys, validate="one_to_one")

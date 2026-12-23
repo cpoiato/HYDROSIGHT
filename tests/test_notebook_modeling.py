@@ -76,6 +76,10 @@ from hydrosight.modeling import config, prepare_temporal_folds
 assert historical.VERSION == (root / "dvc.lock").read_text() == {version!r}
 assert config.N_FEATURES == {{"V1": 16, "V2": 19, "V3": 21}}
 assert callable(prepare_temporal_folds)
+from hydrosight import modeling as model
+assert callable(model.calculate_average_precision)
+assert callable(model.prepare_prediction_results)
+assert callable(model.select_top_sectors)
 assert not (root / "src/hydrosight/modeling").exists()
 assert select() == {self.snapshots[notebook]!r}
 from hydrosight.modeling import config as again
