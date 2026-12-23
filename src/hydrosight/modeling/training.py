@@ -17,10 +17,11 @@ import numpy as np
 import pandas as pd
 from sklearn.base import clone
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import average_precision_score, classification_report
+from sklearn.metrics import classification_report
 from sklearn.model_selection import ParameterSampler, RandomizedSearchCV
 
 from . import config
+from .evaluation import calculate_average_precision
 
 try:
     from tqdm.auto import tqdm
@@ -166,7 +167,7 @@ def run_randomized_search(estimator, param_dist, experiment_name, folds, *,
             version=version, allow_fit=True, force_fit=False,
         )
         scores[index] = proba
-        ap = [average_precision_score(y_val[fold], p) for fold, p in proba.items()]
+        ap = list(calculate_average_precision(y_val, proba, show_report=False).values())
         rows.append({
             "params": params,
             "mean_test_score": np.mean(ap),

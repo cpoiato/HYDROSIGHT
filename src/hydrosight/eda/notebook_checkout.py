@@ -18,8 +18,8 @@ V2 = "32ec38edf411ceee5e3d137d19060d3baaca8e69"
 V3 = "46bf83746be1646b2e00bef26f6d6ecc9a0d6c4f"
 NOTEBOOK_REVISIONS = {**dict.fromkeys(range(1, 11), V1), 11: V2, 12: V2, 13: V3}
 
-# The merge of PR #69. Never resolve modeling from a moving main branch.
-MODELING_REVISION = "d2bffa2c621d59963cb910a3e295990fdeb9f3ff"
+# Pinned modeling package for notebook evaluation. Never resolve modeling from a moving main branch.
+MODELING_REVISION = "45c245042e565025428f2a866c43defde17368fc"
 
 
 class _ModelingFinder:

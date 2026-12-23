@@ -78,6 +78,27 @@ class TestModeling(unittest.TestCase):
             self.assertTrue(hasattr(m, name), name)
         self.assertEqual((c.SELECTION_BUDGET, c.GAP), (252, 5))
 
+    def test_prediction_helpers(self):
+        frame = pd.DataFrame({
+            "cell_id": [3, 2, 1, 4], "reference_date": ["Jan", "Jan", "Feb", "Feb"],
+            "target_6m": [1, 0, 1, 0], "unused": 0,
+        }, index=[9, 7, 4, 2])
+        scores = {1: pd.Series([0.7, 0.7, 0.9, 0.1])}
+        results = m.prepare_prediction_results({1: frame}, scores)
+        self.assertEqual(results[1].index.tolist(), frame.index.tolist())
+        self.assertNotIn("predicted_probability", frame)
+        self.assertNotIn("unused", results[1])
+        self.assertEqual(results[1].predicted_probability.tolist(), scores[1].tolist())
+        top = m.select_top_sectors(results, budget=1)
+        self.assertEqual(set(top[1].cell_id), {1, 2})
+        with patch("builtins.print") as report:
+            ap = m.calculate_average_precision({1: frame.target_6m}, scores)
+            report.assert_called_once_with("Fold 1 Average Precision (AP): 83.33%")
+        self.assertAlmostEqual(ap[1], 5 / 6)
+        for invalid in [{}, {1: [0.1]}, {1: [0, 1, 0, np.nan]}]:
+            with self.assertRaises(ValueError):
+                m.prepare_prediction_results({1: frame}, invalid)
+
     def test_cache_miss_blocks_fit(self):
         x = pd.DataFrame({"x": [1, 2]})
         y = pd.Series([0, 1])
@@ -187,6 +208,25 @@ class TestModeling(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.evaluate_candidates(v, scores.iloc[1:], history, source)
         ranked, monthly, summary, annual = m.evaluate_candidates(v, scores, history, source)
+        # Exercise microsecond inputs even on pandas versions defaulting to ns.
+        notebook_rows = {
+            fold: frame.astype({c.REFERENCE_DATE: "datetime64[us]"})
+            for fold, frame in validation.items()
+        }
+        predictions = m.prepare_prediction_results(notebook_rows, probabilities)
+        top = m.select_top_sectors(predictions)
+        ap = m.calculate_average_precision(folds[9], probabilities, show_report=False)
+        for fold, rows in top.items():
+            selected = ranked.query("candidate == 'LR' and fold == @fold and selected")
+            # Notebook helpers preserve input units. The full evaluator uses ns.
+            self.assertEqual(rows[c.REFERENCE_DATE].dtype, notebook_rows[fold][c.REFERENCE_DATE].dtype)
+            expected = selected.rename(columns={"score": "predicted_probability"})
+            pd.testing.assert_frame_equal(
+                rows.astype({c.REFERENCE_DATE: "datetime64[ns]"}),
+                expected[rows.columns].reset_index(drop=True)
+            )
+            metrics = summary.query("candidate == 'LR' and fold == @fold")
+            self.assertAlmostEqual(100 * ap[fold], metrics.average_precision_pct.item())
         self.assertEqual(len(ranked), 452880)
         self.assertEqual(len(monthly), 180)
         self.assertTrue(monthly.selected.eq(252).all())
