@@ -151,7 +151,7 @@ def snapshot_repository(tmp_path, monkeypatch):
     v2 = git("rev-parse", "HEAD")
     git("update-ref", "refs/remotes/origin/main", v2)
     monkeypatch.setattr(notebook_checkout, "NOTEBOOK_REVISIONS", {9: v1, 11: v2, 12: v2})
-    monkeypatch.setattr(notebook_checkout, "sys", SimpleNamespace(modules={}))
+    monkeypatch.setattr(notebook_checkout, "sys", SimpleNamespace(modules={}, meta_path=[]))
     return tmp_path, v1, v2
 
 
