@@ -5,7 +5,7 @@ Model parameters and project thresholds are available through config.
 """
 
 from . import config, data_preparation, baselines, training, evaluation, diagnostics, visualization
-from .baselines import build_baseline_scores
+from .baselines import build_baseline_scores, historical_baseline
 from .training import (
     CacheMiss,
     fit_or_load,
@@ -21,6 +21,7 @@ from .evaluation import (
     calculate_ranking_metrics,
     calculate_monthly_metrics,
     calculate_recall_top10,
+    mean_recall_top10,
     calculate_precision_top10,
     calculate_f1_top10,
     calculate_cumulative_gains,
@@ -89,7 +90,7 @@ __all__ = [
     "select_top_sectors",
     "config", "diagnostics", "data_preparation", "baselines", "training", "evaluation", "visualization",
     "load_development_data", "validate_dataset", "prepare_temporal_folds",
-    "build_baseline_scores",
+    "build_baseline_scores", "historical_baseline", "mean_recall_top10",
     "CacheMiss", "fit_or_load", "train_model", "run_randomized_search",
     "display_search_results", "evaluate_top_configurations", "get_top_score_sources",
     "run_ablation_study",
