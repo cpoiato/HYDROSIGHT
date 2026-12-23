@@ -130,6 +130,16 @@ def calculate_recall_top10(df_results, df_top10, verbose=True):
     return _selection_metric(df_results, df_top10, "recall_pct", "Recall", verbose)
 
 
+def mean_recall_top10(recall):
+    """Score a complete temporal experiment without ignoring undefined folds."""
+    if set(recall) != set(range(1, config.N_SPLITS + 1)):
+        raise ValueError("Provide every configured validation fold.")
+    values = np.asarray(list(recall.values()), dtype=float)
+    if not np.isfinite(values).all() or (values < 0).any() or (values > 1).any():
+        raise ValueError("Each fold needs a defined recall fraction between 0 and 1.")
+    return float(values.mean())
+
+
 def calculate_precision_top10(df_results, df_top10, verbose=True):
     """Return captured positives / selected observations per fold."""
     return _selection_metric(df_results, df_top10, "precision_pct", "Precision", verbose)

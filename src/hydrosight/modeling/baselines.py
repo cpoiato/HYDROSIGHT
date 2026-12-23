@@ -89,3 +89,16 @@ def build_baseline_scores(df_val, df_history):
     if not np.isfinite(values).all() or (values < 0).any():
         raise ValueError("Baseline scores must be finite and non-negative.")
     return scores
+
+
+def historical_baseline(df_val):
+    """Return B02 scores from the validated lookback feature in validation order."""
+    months = config.BASELINES["B02"]["months"]
+    column = f"breaks_last_{months}m"
+    scores = {}
+    for fold, frame in df_val.items():
+        values = frame[column].to_numpy(copy=True)
+        if not np.isfinite(values).all() or (values < 0).any() or (values % 1 != 0).any():
+            raise ValueError(f"Fold {fold}: invalid historical counts.")
+        scores[fold] = values
+    return scores

@@ -88,12 +88,17 @@ SELECTION_BUDGET = ceil(EXPECTED_SECTORS * TOP_PERCENTAGE)
 RANK_COLUMNS = ("score", SECTOR_ID)
 RANK_ASCENDING = (False, True)
 
+# Notebook 09 uses a monthly budget and a mean across validation folds.
+NOTEBOOK09_RECALL_TARGET = 0.40
+NOTEBOOK09_CACHE = "nb09_monthly_recall_v1"
+
+# Compatibility settings for downstream experiments only.
 # Annual acceptance criteria. Percentages use a 0–100 scale.
 # Compare with the strongest eligible baseline in each year.
 TARGET_CAPTURE_PCT = 55
 TARGET_GAIN_PP = 5
 TARGET_PRECISION_PCT = 20
-TARGET_RECALL_PCT = 40
+TARGET_RECALL_PCT = int(100 * NOTEBOOK09_RECALL_TARGET)
 TARGET_F1_PCT = 25
 ANNUAL_THRESHOLDS = {
     "capture_pct": TARGET_CAPTURE_PCT,
