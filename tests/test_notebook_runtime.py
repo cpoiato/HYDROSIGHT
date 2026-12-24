@@ -126,6 +126,21 @@ def test_notebook_snapshot_assignments():
         ]
         assert len(starts) == 1, path.name
         source = starts[0]
+        if notebook_id == 9:
+            assert "from notebook_init import notebook_init, retrieve_data" in source
+            assert 'drive.mount("/content/drive")' in source
+            assert "ROOT_DIR, repo_commit = notebook_init(9)" in source
+            assert "git clone" not in source and "subprocess.run(" not in source
+            retrieval = [ast.parse("".join(c["source"])) for c in cells
+                         if c["cell_type"] == "code" and "retrieve_data(" in "".join(c["source"])]
+            assert len(retrieval) == 1
+            call = retrieval[0].body[0]
+            expected = ast.parse(
+                'retrieve_data(ROOT_DIR, repo_commit, ["data/pipeline/feature_engineering"])'
+            ).body[0]
+            assert ast.dump(call) == ast.dump(expected)
+            assert notebook_checkout.NOTEBOOK_REVISIONS[9] == notebook_checkout.V1
+            continue
         assert f"NOTEBOOK_ID = {notebook_id}\n" in source
         assert 'origin/main:src/hydrosight/eda/notebook_checkout.py' in source
         assert source.index('selector["select_notebook_revision"]') < source.index("sys.path.insert")
