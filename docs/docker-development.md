@@ -136,6 +136,10 @@ The base image is pinned to the exact digest resolved by the successful AMD64 ED
 The existing feature validation executes the independent notebook 08 section 8.7 sector-month lookup against the persisted reviewed features and canonical monthly break history. It checks all four historical windows and the six-month target, reports every comparison and fails on any discrepancy. No production feature or target calculation, dataset, horizon or DVC stage is modified. This check does not establish municipal source completeness or upstream spatial accuracy.
 
 
+## Opt-in tracking development
+
+See [MLflow development tracking](mlflow-development.md) for the separate candidate training target, PostgreSQL tracking metadata and dedicated R2 artifact bucket. The existing dev/test/DVC image remains unchanged. The actual R2 acceptance and model-specific training dependencies remain separate validation gates.
+
 ## Approved development image distribution (GHCR)
 
 The canonical image is `ghcr.io/cpoiato/hydrosight-dev` on Linux AMD64. Its reviewed digest and recipe fingerprint are stored in `docker/approved-image.json` only after successful real publication. The first migration PR intentionally contains no guessed digest or placeholder lock. The main-only **HYDROSIGHT Development Image** workflow builds once, executes the existing strict real-data DVC validation (including tests and EDA), checks the candidate ID, then pushes that exact image and pulls its immutable digest back to verify the ID. No R2 write credentials are used. The package token is scoped to the publish step; the release job requires packages:write. The summary and logs contain the exact proposed record. Review and commit that record in a separate PR; no automatic merge or mutable latest tag. A recipe already matching an approved record skips rebuilding. Changes only to Python application code or notebooks do not rebuild the registry image.
@@ -153,4 +157,4 @@ bash scripts/run_docker_dev.sh
 bash scripts/run_docker_dev.sh python --version
 ```
 
-The Mac uses the exact AMD64 registry image under Docker Desktop emulation; the source checkout is mounted, so application edits are immediately available. Code commits and image releases are separate; production images and MLflow-specific targets are later deliveries. Revert the reviewed image record together with its matching recipe to roll back. Full source/package hash locks and native ARM64 support remain separate concerns.
+The Mac uses the exact AMD64 registry image under Docker Desktop emulation; the source checkout is mounted, so application edits are immediately available. Code commits and image releases are separate; production images remain a separate delivery. The optional MLflow targets use the separate workflow described above. Revert the reviewed image record together with its matching recipe to roll back. Full source/package hash locks and native ARM64 support remain separate concerns.
