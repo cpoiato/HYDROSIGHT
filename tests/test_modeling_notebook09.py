@@ -49,14 +49,12 @@ class TestNotebook09(unittest.TestCase):
         panel.to_parquet(root / "features.parquet", index=False)
         report = {"features": {"status": "PASS", "rows": len(panel), "columns": len(panel.columns)}}
         (root / "validation_report.json").write_text(json.dumps(report))
-        env = dict(FEATURE_DIR=root, ROOT_DIR=root, repo_commit="fixture", display=Mock(),
-                   assert_checkout=Mock())
+        env = dict(FEATURE_DIR=root, ROOT_DIR=root, repo_commit="fixture", display=Mock())
         first = next(i for i, source in enumerate(cells) if source.startswith("import json"))
-        for source in cells[first:]:
-            if source.startswith("import json"):
-                source = source.replace("from google.colab import drive", "").replace(
-                    'drive.mount("/content/drive")', "")
-            exec(compile(source, str(path), "exec"), env)
+        with patch("hydrosight.eda.notebook_runtime.assert_checkout") as verify_checkout:
+            for source in cells[first:]:
+                exec(compile(source, str(path), "exec"), env)
+            verify_checkout.assert_called_once_with(root, "fixture")
         self.assertEqual(len(env["search_results"]), 2)
         self.assertAlmostEqual(env["optimized_mean"], env["search_results"]["mean_recall"].max())
         self.assertEqual(list(env["comparison"].columns), ["Precision", "Recall", "F1", "Recall@Top10%"])
