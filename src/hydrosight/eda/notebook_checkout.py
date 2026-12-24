@@ -19,7 +19,7 @@ V3 = "46bf83746be1646b2e00bef26f6d6ecc9a0d6c4f"
 NOTEBOOK_REVISIONS = {**dict.fromkeys(range(1, 11), V1), 11: V2, 12: V2, 13: V3}
 
 # Pinned modeling package for notebook evaluation. Never resolve modeling from a moving main branch.
-MODELING_REVISION = "230cf74fc45d7084fefb6b5b986737e9297fcfac"
+MODELING_REVISION = "9c4a69ad534c0b815590e6c7a7f53364d0e999c1"
 
 
 class _ModelingFinder:

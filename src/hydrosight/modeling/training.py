@@ -51,9 +51,10 @@ def _cache_key(estimator, x, y):
     return hashlib.sha256(signature.encode()).hexdigest()
 
 
-def _load(key, folder, name):
+def _load(key, folder, name, *, isolated=False):
     # V3 uses a bare key. V1/V2 used experiment_name + key.
-    for root in dict.fromkeys([folder, *config.CACHE_DIRS.values()]):
+    roots = [folder] if isolated else dict.fromkeys([folder, *config.CACHE_DIRS.values()])
+    for root in roots:
         direct = root / f"{key}.joblib"
         paths = [direct] if direct.is_file() else []
         paths.extend(sorted(root.glob(f"*_{key}.joblib")))
@@ -77,13 +78,17 @@ def _save(result, key, folder):
 
 
 def fit_or_load(estimator, x, y, experiment_name, *, version,
-                allow_fit=False, force_fit=config.FORCE_FIT):
+                allow_fit=False, force_fit=config.FORCE_FIT, cache_group=None):
     """Reuse a compatible model. allow_fit enables misses, force_fit replaces it."""
     folder = config.CACHE_DIRS[version]
+    if cache_group is not None:
+        if not isinstance(cache_group, str) or not cache_group.isidentifier():
+            raise ValueError("Expected a simple cache group name.")
+        folder = folder / cache_group
     key = _cache_key(estimator, x, y)
     if not force_fit:
         try:
-            return _load(key, folder, experiment_name)
+            return _load(key, folder, experiment_name, isolated=cache_group is not None)
         except CacheMiss:
             if not allow_fit:
                 raise
