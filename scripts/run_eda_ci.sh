@@ -43,6 +43,7 @@ run_with_summary() {
     cat "$state/summary.md" >> "$GITHUB_STEP_SUMMARY"
     return "$status"
 }
+source "$root/scripts/workspace_image.sh"
 case "$1" in
     build)
         check_checkout
@@ -52,7 +53,7 @@ case "$1" in
         docker compose version
         [[ "$(docker info --format '{{.Architecture}}')" == x86_64 ]] || fail "Expected native AMD64 Docker engine."
         compose config --quiet
-        compose build workspace
+        prepare_workspace_image "$root" "$image"
         image_id > "$state/image-id"
         run_built workspace bash -euc 'test "$(uname -m)" = x86_64; test "$(id -u)" != 0; python -m pip check; echo "PASS: prebuilt AMD64 EDA container"'
         ;;

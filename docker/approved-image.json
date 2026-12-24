@@ -1,0 +1,6 @@
+{
+  "image": "ghcr.io/cpoiato/hydrosight-dev@sha256:ce6a0318b7b262dbd363d869d1c5e21e5b69a0e13025ff39df702c27a552a98f",
+  "recipe_sha256": "ef9c9ce4b3b6460b1128bc08c63ee95c4d998c3fc2756b11b6926d51d3364594",
+  "source_commit": "255a27efd0a49b6ff11a286749633d7e40563193",
+  "validation_run": 49832100606
+}

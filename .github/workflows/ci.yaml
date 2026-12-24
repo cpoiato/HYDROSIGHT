@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   validate:
@@ -31,6 +32,8 @@ jobs:
           test "$(docker info --format '{{.Architecture}}')" = x86_64
 
       - name: Validate isolated Docker development and test environment
+        env:
+          HYDROSIGHT_GHCR_TOKEN: ${{ github.token }}
         run: bash scripts/run_docker_tests.sh
 
 

@@ -160,7 +160,7 @@ def test_required_ci_uses_the_isolated_docker_runner():
     workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yaml").read_text())
     triggers = workflow.get("on", workflow.get(True))  # PyYAML YAML 1.1
     assert set(triggers) == {"push", "pull_request"}
-    assert workflow["permissions"] == {"contents": "read"}
+    assert workflow["permissions"] == {"contents": "read", "packages": "read"}
     assert "env" not in workflow
     job = workflow["jobs"]["validate"]
     assert job["name"] == "Validate source code, tests and notebooks"
@@ -174,7 +174,7 @@ def test_required_ci_uses_the_isolated_docker_runner():
     assert "setup-python" not in source
     assert "--real-data" not in source
     assert "pip install" not in source
-    assert "compose run --rm --no-deps -T workspace" in (
+    assert "compose run --rm --no-deps --pull never -T workspace" in (
         ROOT / "scripts/run_docker_tests.sh"
     ).read_text()
 

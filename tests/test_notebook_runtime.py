@@ -1,11 +1,16 @@
 """Contracts for read-only notebook preparation; no network in tests."""
 import ast
 import json
+import re
+import subprocess
+import sys
+from types import SimpleNamespace
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
+from hydrosight.eda import notebook_checkout
 from hydrosight.eda.notebook_runtime import assert_checkout, prepare_notebook
 from scripts.verify_eda_parity import DATASETS
 
@@ -16,6 +21,11 @@ NOTEBOOK_DIRECTORY = ROOT / "src/hydrosight/eda/notebooks"
 EXPLORATORY_NOTEBOOKS = {
     "07_eda_historical_infrastructure_feasibility.ipynb",
     "08_eda_feature_engineering.ipynb",
+    "09_model_development.ipynb",
+    "10_historical_feature_enrichment.ipynb",
+    "11_model_development_v2.ipynb",
+    "12_advanced_feature_engineering.ipynb",
+    "13_model_development_v3.ipynb",
 }
 
 
@@ -51,13 +61,19 @@ def test_all_notebooks_share_the_same_bootstrap_and_approved_sources():
         cells = ["".join(c["source"]) for c in data["cells"] if c["cell_type"] == "code"]
         starts = [c for c in cells if c.startswith("# Initialize the HYDROSIGHT checkout")]
         assert len(starts) == 1, path.name
-        bootstrap.append(starts[0])
+        bootstrap.append(re.sub(r"(?m)^NOTEBOOK_ID = \d+$", "NOTEBOOK_ID = <id>", starts[0]))
         assert sum("approved = prepare_notebook(" in c for c in cells) == 1
+        prep = [c for c in cells if c.startswith("# Retrieve and validate the selected DVC inputs")]
+        assert len(prep) == 1
+        assert "refs/remotes/origin/main" in prep[0]
+        assert 'f"{preparation_commit}:src/hydrosight/eda/notebook_runtime.py"' in prep[0]
+        assert prep[0].index('prepare_notebook = runtime["prepare_notebook"]') < prep[0].index("approved = prepare_notebook(")
+        assert "from hydrosight.eda.notebook_runtime import prepare_notebook" not in prep[0]
         body = "\n".join(cells)
         assert "latest_file = files[-1]" not in body
         assert "water_main_breaks_clean_20261105" not in body
         assert "public_water_mains_clean_20261105" not in body
-        assert sum('["git", "pull"' in c for c in cells) == 1
+        assert sum('["git", "fetch"' in c for c in cells) == 1
         assert '"reports" / "eda" / "exports"' in body
         for cell in cells:
             # All Python cells must compile independently; IPython magic is not Python.
@@ -91,3 +107,146 @@ def test_missing_credentials_prevents_pull(tmp_path):
         with pytest.raises(ValueError, match="Missing read-only"):
             prepare_notebook(tmp_path, "commit", source_keys=[], derived=[], credentials={})
         run.assert_not_called()
+
+
+def test_notebook_snapshot_assignments():
+    assert set(notebook_checkout.NOTEBOOK_REVISIONS) == set(range(1, 14))
+    assert len(set(notebook_checkout.NOTEBOOK_REVISIONS[i] for i in range(1, 11))) == 1
+    assert notebook_checkout.NOTEBOOK_REVISIONS[11] != notebook_checkout.NOTEBOOK_REVISIONS[1]
+    assert notebook_checkout.NOTEBOOK_REVISIONS[12] == notebook_checkout.NOTEBOOK_REVISIONS[11]
+    assert notebook_checkout.NOTEBOOK_REVISIONS[13] not in {notebook_checkout.V1, notebook_checkout.V2}
+    assert notebook_checkout.NOTEBOOK_REVISIONS[13] == notebook_checkout.V3
+    for path in NOTEBOOK_DIRECTORY.glob("*.ipynb"):
+        notebook_id = int(path.name.split("_", 1)[0])
+        cells = json.loads(path.read_text(encoding="utf-8"))["cells"]
+        starts = [
+            "".join(c["source"]) for c in cells
+            if c["cell_type"] == "code"
+            and "".join(c["source"]).startswith("# Initialize the HYDROSIGHT checkout")
+        ]
+        assert len(starts) == 1, path.name
+        source = starts[0]
+        assert f"NOTEBOOK_ID = {notebook_id}\n" in source
+        assert 'origin/main:src/hydrosight/eda/notebook_checkout.py' in source
+        assert source.index('selector["select_notebook_revision"]') < source.index("sys.path.insert")
+        assert '["git", "pull"' not in source
+        assert notebook_id in notebook_checkout.NOTEBOOK_REVISIONS
+
+
+@pytest.fixture
+def snapshot_repository(tmp_path, monkeypatch):
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=tmp_path, text=True).strip()
+
+    git("init", "-b", "main")
+    git("config", "user.name", "Notebook Test")
+    git("config", "user.email", "test@example.invalid")
+    lock = tmp_path / "dvc.lock"
+    lock.write_text("historical test fixture", encoding="utf-8")
+    git("add", "dvc.lock")
+    git("commit", "-m", "V1 fixture")
+    v1 = git("rev-parse", "HEAD")
+    lock.write_text("current test fixture", encoding="utf-8")
+    git("commit", "-am", "V2 fixture")
+    v2 = git("rev-parse", "HEAD")
+    git("update-ref", "refs/remotes/origin/main", v2)
+    monkeypatch.setattr(notebook_checkout, "NOTEBOOK_REVISIONS", {9: v1, 11: v2, 12: v2})
+    monkeypatch.setattr(notebook_checkout, "sys", SimpleNamespace(modules={}, meta_path=[]))
+    return tmp_path, v1, v2
+
+
+def test_historical_checkout_and_current_snapshot(snapshot_repository):
+    root, v1, v2 = snapshot_repository
+    assert notebook_checkout.select_notebook_revision(root, 9) == v1
+    assert (root / "dvc.lock").read_text() == "historical test fixture"
+    assert notebook_checkout.select_notebook_revision(root, 9) == v1
+    assert notebook_checkout.select_notebook_revision(root, 11) == v2
+    assert (root / "dvc.lock").read_text() == "current test fixture"
+    assert notebook_checkout.select_notebook_revision(root, 12) == v2
+    assert (root / "dvc.lock").read_text() == "current test fixture"
+
+
+def test_v3_snapshot_requires_approved_main(snapshot_repository, monkeypatch):
+    root, _, _ = snapshot_repository
+    lock = root / "dvc.lock"
+    lock.write_text("V3 test fixture", encoding="utf-8")
+    subprocess.run(["git", "commit", "-am", "V3 fixture"], cwd=root, check=True)
+    v3 = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+    monkeypatch.setitem(notebook_checkout.NOTEBOOK_REVISIONS, 13, v3)
+    # A published artifact is not yet approved while its commit is outside main.
+    with pytest.raises(subprocess.CalledProcessError):
+        notebook_checkout.select_notebook_revision(root, 13)
+    subprocess.run(["git", "update-ref", "refs/remotes/origin/main", v3], cwd=root, check=True)
+    assert notebook_checkout.select_notebook_revision(root, 13) == v3
+    assert lock.read_text() == "V3 test fixture"
+
+
+def test_unknown_notebook_is_rejected(snapshot_repository):
+    root, _, _ = snapshot_repository
+    with pytest.raises(ValueError, match="No approved snapshot"):
+        notebook_checkout.select_notebook_revision(root, 99)
+
+
+def test_dirty_checkout_is_rejected(snapshot_repository):
+    root, _, _ = snapshot_repository
+    (root / "dvc.lock").write_text("local changes", encoding="utf-8")
+    with pytest.raises(subprocess.CalledProcessError):
+        notebook_checkout.select_notebook_revision(root, 9)
+    assert (root / "dvc.lock").read_text() == "local changes"
+
+
+def test_switch_with_loaded_project_modules_is_rejected(snapshot_repository):
+    root, _, _ = snapshot_repository
+    notebook_checkout.sys.modules["hydrosight"] = object()
+    with pytest.raises(RuntimeError, match="Restart the Colab runtime"):
+        notebook_checkout.select_notebook_revision(root, 9)
+
+
+def test_prepare_pulls_distinct_targets_sequentially(tmp_path):
+    # Test-only mocks: real notebook execution always pulls real R2 artifacts.
+    from hydrosight.eda import notebook_runtime as module
+
+    credentials = {"AWS_ACCESS_KEY_ID": "test", "AWS_SECRET_ACCESS_KEY": "test"}
+    with (
+        patch.object(module, "assert_checkout"),
+        patch.object(module.subprocess, "run") as run,
+        patch.object(module, "approved_sources", side_effect=ValueError("stop after pull")) as verify,
+    ):
+        with pytest.raises(ValueError, match="stop after pull"):
+            module.prepare_notebook(
+                tmp_path, "historical", source_keys=["pipes"],
+                derived=["boundary", "pipes", "water_breaks"], credentials=credentials,
+            )
+        assert [call.args[0] for call in run.call_args_list] == [
+            [sys.executable, "-m", "dvc", "pull", "-r", "r2", target]
+            for target in [
+                "data/raw.dvc",
+                "data/processed/calgary_boundary.geojson.dvc",
+                "data/pipeline/preprocessed",
+            ]
+        ]
+        for call in run.call_args_list:
+            assert call.kwargs["check"] is True
+            assert call.kwargs["cwd"] == tmp_path.resolve()
+            assert "AWS_SESSION_TOKEN" not in call.kwargs["env"]
+        verify.assert_called_once_with(tmp_path.resolve(), verify_files=True)
+
+
+def test_prepare_stops_on_failed_individual_pull(tmp_path):
+    from hydrosight.eda import notebook_runtime as module
+
+    credentials = {"AWS_ACCESS_KEY_ID": "test", "AWS_SECRET_ACCESS_KEY": "test"}
+    with (
+        patch.object(module, "assert_checkout"),
+        patch.object(module.subprocess, "run", side_effect=[
+            None, subprocess.CalledProcessError(255, ["dvc", "pull"])
+        ]) as run,
+        patch.object(module, "approved_sources") as verify,
+    ):
+        with pytest.raises(subprocess.CalledProcessError):
+            module.prepare_notebook(
+                tmp_path, "historical", source_keys=["pipes"],
+                derived=["boundary", "water_breaks"], credentials=credentials,
+            )
+        assert run.call_count == 2
+        verify.assert_not_called()

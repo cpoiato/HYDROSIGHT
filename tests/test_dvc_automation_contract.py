@@ -158,8 +158,9 @@ def test_publication_reuses_one_image_and_scopes_credentials():
     assert "bash scripts/run_dvc_ci.sh push" in publication
     assert "if: always()" in publication
     assert "compose.dvc.yaml" in helper
-    assert "compose build workspace" in helper
-    assert helper.count("compose build workspace") == 1
+    assert 'prepare_workspace_image "$root" "$image"' in helper
+    assert "compose build workspace" not in helper
+    assert "DVC write requires the exact approved image" in helper
     assert helper.count("compose run --rm --no-deps --pull never -T") == 1
     assert "--no-build --pull" not in helper
     assert helper.count("run_built workspace") == 2  # smoke and upload

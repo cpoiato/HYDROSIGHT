@@ -51,13 +51,16 @@ def test_empty_pipe_population_rejected(sectors, grid):
 
 
 def test_main_uses_same_population_for_baseline_and_temporal_targets(sectors, grid, tmp_path):
+    ids = {"A": "CELL_500_500", "B": "CELL_1000_500", "C": "CELL_1500_500"}
+    sectors = sectors.assign(cell_id=sectors["cell_id"].map(ids))
+    grid = grid.assign(cell_id=grid["cell_id"].map(ids))
     history = pd.DataFrame({
-        "cell_id": ["A", "B", "C"],
-        "month": pd.to_datetime(["2024-01-01"] * 3),
+        "cell_id": ["CELL_500_500", "CELL_1000_500", "CELL_1500_500"],
+        "month": pd.to_datetime(["2023-12-01"] * 3),
         "break_count": [1, 2, 3],
     })
     targets = pd.DataFrame({
-        "cell_id": ["A", "B", "C"],
+        "cell_id": ["CELL_500_500", "CELL_1000_500", "CELL_1500_500"],
         "reference_date": pd.to_datetime(["2024-01-01"] * 3),
         "target_6m": [1, 0, 1],
     })
@@ -70,8 +73,8 @@ def test_main_uses_same_population_for_baseline_and_temporal_targets(sectors, gr
         patch.object(features, "load_spatial_grid", return_value=grid),
         patch.object(features, "load_sector_summary", return_value=sectors) as read_summary,
         patch.object(features, "load_processed_data", side_effect=load),
-        patch.object(features, "assign_hospitals_to_grid", return_value=pd.DataFrame({"cell_id": ["A"]})),
-        patch.object(features, "assign_schools_to_grid", return_value=pd.DataFrame({"cell_id": ["C"]})),
+        patch.object(features, "assign_hospitals_to_grid", return_value=pd.DataFrame({"cell_id": ["CELL_500_500"]})),
+        patch.object(features, "assign_schools_to_grid", return_value=pd.DataFrame({"cell_id": ["CELL_1500_500"]})),
         patch.object(
             features, "aggregate_weather_features",
             return_value=pd.DataFrame({
@@ -99,26 +102,33 @@ def test_main_uses_same_population_for_baseline_and_temporal_targets(sectors, gr
         result = features.main(output_dir=tmp_path)
 
     read_summary.assert_called_once_with()
-    assert result["pipe_sector_ids"] == {"A", "C"}
+    assert result["pipe_sector_ids"] == {"CELL_500_500", "CELL_1500_500"}
     pd.testing.assert_frame_equal(result["target"], targets.loc[[0, 2]])
     assert result["temporal_checks"]["rows"] == 2
-    assert result["geographic_context"]["cell_id"].tolist() == ["A", "B", "C"]
-    assert result["geographic_context"]["hospital_count"].tolist() == [1, 0, 0]
-    assert result["geographic_context"]["school_count"].tolist() == [0, 0, 1]
+    # Geographic context is sorted lexicographically by cell_id.
+    assert result["geographic_context"]["cell_id"].tolist() == ["CELL_1000_500", "CELL_1500_500", "CELL_500_500"]
+    assert result["geographic_context"]["hospital_count"].tolist() == [0, 0, 1]
+    assert result["geographic_context"]["school_count"].tolist() == [0, 1, 0]
     assert not {"pipe_length_m", "hospital_count", "school_count"} & set(result["target"].columns)
     assert not {"pipe_length_m", "hospital_count", "school_count"} & set(result["temporal"].columns)
-    assert baseline.call_args.args[1] == {"A", "C"}
-    selected_targets = temporal.call_args.args[1]
+    assert baseline.call_args.args[1] == {"CELL_500_500", "CELL_1500_500"}
+    selected_targets = temporal.call_args_list[0].args[1]
     pd.testing.assert_frame_equal(selected_targets, targets.loc[[0, 2]])
-    assert result["features"]["cell_id"].tolist() == ["A", "C"]
+    assert result["features"]["cell_id"].tolist() == ["CELL_500_500", "CELL_1500_500"]
     assert result["features"]["temp_mean_last_30d"].tolist() == [2.0, 2.0]
     assert result["features"]["target_6m"].tolist() == [1, 1]
     assert not {"pipe_length_m", "hospital_count", "school_count", "_merge"} & set(result["features"].columns)
+    assert result["features"]["neighbor_breaks_last_12m"].tolist() == [2, 2]
+    assert result["features"]["neighbor_breaks_last_60m"].tolist() == [2, 2]
     checks = result["feature_checks"]
     assert checks["status"] == "PASS"
     assert checks["rows"] == 2
-    assert checks["columns"] == 19
-    assert checks["predictor_columns"] == 16
+    assert checks["columns"] == 24
+    assert checks["predictor_columns"] == 21
+    assert result["features"].columns[-5:].tolist() == [
+        "breaks_last_24m", "breaks_last_36m", "breaks_last_60m",
+        "neighbor_breaks_last_12m", "neighbor_breaks_last_60m",
+    ]
     assert checks["unique_sectors"] == 2
     assert checks["reference_dates"] == 1
     assert checks["duplicate_keys"] == 0

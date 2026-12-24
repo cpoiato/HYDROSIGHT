@@ -24,6 +24,14 @@ SCHOOLS_DIR = OUTPUT_DIR / "schools"
 PIPELINE_DIR = PROJECT_ROOT / "data" / "pipeline" / "preprocessed"
 FEATURE_OUTPUT_DIR = (PROJECT_ROOT / "data" / "pipeline" / "feature_engineering")
 
+HISTORICAL_WINDOWS = (1, 3, 6, 12, 24, 36, 60)
+TEMPORAL_COLUMNS = tuple(f"breaks_last_{window}m" for window in HISTORICAL_WINDOWS)
+EXTENDED_TEMPORAL_COLUMNS = tuple(
+    column for window, column in zip(HISTORICAL_WINDOWS, TEMPORAL_COLUMNS) if window > 12
+)
+
+NEIGHBOR_COLUMNS = ("neighbor_breaks_last_12m", "neighbor_breaks_last_60m")
+
 
 def load_processed_data(dataset_name: str) -> pd.DataFrame:
     """Load a DVC-managed processed dataset."""
@@ -265,7 +273,7 @@ def build_temporal_features(df_break_history: pd.DataFrame,
     df_target:pd.DataFrame) -> pd.DataFrame:
     first_reference = df_target["reference_date"].min()
     last_reference = df_target["reference_date"].max()
-    start_month = first_reference - pd.DateOffset(months=12)
+    start_month = first_reference - pd.DateOffset(months=max(HISTORICAL_WINDOWS))
     months = pd.date_range(start_month, last_reference, freq="MS")
     cell_ids = df_target["cell_id"].unique()
     df_cells_months = pd.MultiIndex.from_product([cell_ids, months], names=["cell_id","month"]).to_frame(index=False)
@@ -274,7 +282,7 @@ def build_temporal_features(df_break_history: pd.DataFrame,
     df_cells_months["break_count"] = df_cells_months["break_count"].fillna(0).astype(int)
     grouped = df_cells_months.groupby("cell_id")["break_count"]
 
-    for window in (1, 3, 6, 12):
+    for window in HISTORICAL_WINDOWS:
         column = f"breaks_last_{window}m"
 
         df_cells_months[column] = grouped.transform(
@@ -286,14 +294,69 @@ def build_temporal_features(df_break_history: pd.DataFrame,
         [
             "cell_id",
             "reference_date",
-            "breaks_last_1m",
-            "breaks_last_3m",
-            "breaks_last_6m",
-            "breaks_last_12m"
+            *TEMPORAL_COLUMNS
         ]
     ].copy()
 
     return df_cells_months
+
+
+def build_neighbor_features(
+    df_break_history: pd.DataFrame,
+    df_target_model: pd.DataFrame,
+    grid: pd.DataFrame,
+) -> pd.DataFrame:
+    """Count past breaks in the eight adjacent 500 m grid cells."""
+    cell_ids = pd.Index(grid["cell_id"], name="cell_id")
+    if cell_ids.hasnans or not cell_ids.is_unique:
+        raise ValueError("Invalid spatial sector identifiers.")
+
+    coordinates = cell_ids.to_series().str.extract(r"^CELL_([0-9]+)_([0-9]+)$")
+    if coordinates.isna().any().any():
+        raise ValueError("Invalid grid coordinates.")
+    coordinates = coordinates.astype(int)
+    coordinates.columns = ["x", "y"]
+    grid_size = 500
+    if coordinates.duplicated().any() or not coordinates.mod(grid_size).eq(0).all().all():
+        raise ValueError("Invalid 500 m grid coordinates.")
+
+    lookup = {
+        (row.x, row.y): cell_id
+        for cell_id, row in coordinates.iterrows()
+    }
+
+    # Only model sectors receive features, but all grid sectors can be neighbors.
+    rows = []
+    for cell_id in df_target_model["cell_id"].unique():
+        x, y = coordinates.loc[cell_id]
+        for dx in (-grid_size, 0, grid_size):
+            for dy in (-grid_size, 0, grid_size):
+                if dx == 0 and dy == 0:
+                    continue
+                neighbor_id = lookup.get((x + dx, y + dy))
+                if neighbor_id is not None:
+                    rows.append((cell_id, neighbor_id))
+
+    neighbors = pd.DataFrame(rows, columns=["cell_id", "neighbor_id"])
+
+    # Aggregate observed monthly counts before applying the existing rolling windows.
+    neighbor_history = (
+        neighbors.merge(
+            df_break_history.rename(columns={"cell_id": "neighbor_id"}),
+            on="neighbor_id",
+            how="inner",
+        )
+        .groupby(["cell_id", "month"], as_index=False)["break_count"]
+        .sum()
+    )
+
+    temporal = build_temporal_features(neighbor_history, df_target_model)
+    return temporal[["cell_id", "reference_date", "breaks_last_12m", "breaks_last_60m"]].rename(
+        columns={
+            "breaks_last_12m": NEIGHBOR_COLUMNS[0],
+            "breaks_last_60m": NEIGHBOR_COLUMNS[1],
+        }
+    )
 
 
 def build_target_variable(
@@ -511,7 +574,31 @@ def build_feature_dataframe(
 
     df_feature = df_feature.drop(columns=["_merge"])
 
-    return df_feature
+    # Preserve the original predictor order and append the experimentally validated windows.
+    return df_feature.loc[:, [
+        column for column in df_feature.columns if column not in EXTENDED_TEMPORAL_COLUMNS
+    ] + list(EXTENDED_TEMPORAL_COLUMNS)]
+
+
+def append_neighbor_features(
+    df_feature: pd.DataFrame,
+    df_neighbor_features: pd.DataFrame,
+) -> pd.DataFrame:
+    """Append only the approved predictors; preserve the existing dataset."""
+    if len(df_neighbor_features) != len(df_feature):
+        raise ValueError("Neighbor feature row count differs.")
+
+    result = df_feature.merge(
+        df_neighbor_features[["cell_id", "reference_date", *NEIGHBOR_COLUMNS]],
+        on=["cell_id", "reference_date"],
+        how="left",
+        validate="one_to_one",
+        indicator=True,
+        sort=False,
+    )
+    if result["_merge"].ne("both").any():
+        raise ValueError("Missing neighbor feature matches.")
+    return result.drop(columns="_merge")
 
 
 def validate_feature_dataframe(
@@ -529,12 +616,7 @@ def validate_feature_dataframe(
         "target_6m",
     ]
 
-    temporal_columns = [
-        "breaks_last_1m",
-        "breaks_last_3m",
-        "breaks_last_6m",
-        "breaks_last_12m",
-    ]
+    temporal_columns = list(TEMPORAL_COLUMNS)
 
     weather_measurements = [
         "temp_mean_last_30d",
@@ -563,6 +645,7 @@ def validate_feature_dataframe(
         + target_columns
         + temporal_columns
         + weather_columns
+        + list(NEIGHBOR_COLUMNS)
     )
 
     # -------------------------------------------------
@@ -682,22 +765,24 @@ def validate_feature_dataframe(
     if temporal.lt(0).any().any():
         raise ValueError("Negative temporal feature values.")
 
-    invalid_windows = (
-        temporal["breaks_last_1m"].gt(
-            temporal["breaks_last_3m"]
-        )
-        | temporal["breaks_last_3m"].gt(
-            temporal["breaks_last_6m"]
-        )
-        | temporal["breaks_last_6m"].gt(
-            temporal["breaks_last_12m"]
-        )
-    )
+    invalid_windows = temporal.diff(axis=1).lt(0).any(axis=1)
 
     if invalid_windows.any():
         raise ValueError(
             "Inconsistent cumulative temporal windows."
         )
+
+    # Neighbor counts are separate from the local temporal windows.
+    neighbor = df_feature[list(NEIGHBOR_COLUMNS)]
+    for column in NEIGHBOR_COLUMNS:
+        if not pd.api.types.is_integer_dtype(neighbor[column]):
+            raise ValueError(f"Invalid neighbor feature dtype: {column}")
+    if neighbor.isna().any().any():
+        raise ValueError("Missing neighbor feature values.")
+    if neighbor.lt(0).any().any():
+        raise ValueError("Negative neighbor feature values.")
+    if neighbor[NEIGHBOR_COLUMNS[0]].gt(neighbor[NEIGHBOR_COLUMNS[1]]).any():
+        raise ValueError("Inconsistent neighbor windows.")
 
     # -------------------------------------------------
     # 5. Weather feature validation
@@ -810,7 +895,7 @@ def validate_feature_dataframe(
         "rows": len(df_feature),
         "columns": len(df_feature.columns),
         "predictor_columns": (
-            len(temporal_columns) + len(weather_columns)
+            len(temporal_columns) + len(weather_columns) + len(NEIGHBOR_COLUMNS)
         ),
         "unique_sectors": int(
             df_feature["cell_id"].nunique()
@@ -1023,20 +1108,14 @@ def main(output_dir: Path = FEATURE_OUTPUT_DIR) -> dict:
     print_weather_summary(df_weather_features)
 
     df_temporal_features = build_temporal_features(df_break_history,df_target_model)
-    temporal_columns = [
-        "breaks_last_1m", "breaks_last_3m", "breaks_last_6m", "breaks_last_12m"
-    ]
+    temporal_columns = list(TEMPORAL_COLUMNS)
     windows = df_temporal_features[temporal_columns]
     temporal_checks = {
         "rows": len(df_temporal_features),
         "duplicate_keys": int(df_temporal_features.duplicated(["cell_id", "reference_date"]).sum()),
         "missing_values": int(windows.isna().sum().sum()),
         "negative_values": int(windows.lt(0).sum().sum()),
-        "invalid_windows": int(
-            (windows["breaks_last_1m"].gt(windows["breaks_last_3m"])
-             | windows["breaks_last_3m"].gt(windows["breaks_last_6m"])
-             | windows["breaks_last_6m"].gt(windows["breaks_last_12m"])).sum()
-        ),
+        "invalid_windows": int(windows.diff(axis=1).lt(0).any(axis=1).sum()),
     }
     print("\n=== TEMPORAL FEATURES VALIDATION ===")
     print(windows.describe())
@@ -1045,6 +1124,9 @@ def main(output_dir: Path = FEATURE_OUTPUT_DIR) -> dict:
     print("First model reference:", df_target_model["reference_date"].min())
 
     df_feature = build_feature_dataframe(df_target_model, df_temporal_features, df_weather_features)
+    df_neighbor_features = build_neighbor_features(df_break_history, df_target_model, grid)
+    df_feature = append_neighbor_features(df_feature, df_neighbor_features)
+
     feature_checks = validate_feature_dataframe(
         df_feature,
         df_target_model,

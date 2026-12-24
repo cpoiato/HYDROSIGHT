@@ -13,6 +13,9 @@ on:
     paths:
       - .github/workflows/eda-real-data.yaml
       - scripts/verify_eda_parity.py
+      - scripts/docker_image.py
+      - scripts/workspace_image.sh
+      - docker/approved-image.json
       - scripts/run_eda_ci.sh
       - scripts/retrieve_reviewed_eda_data.sh
       - Dockerfile
@@ -39,9 +42,15 @@ on:
       # Other matching changes still trigger the existing real-data validation.
       - '!src/hydrosight/eda/notebooks/07_eda_historical_infrastructure_feasibility.ipynb'
       - '!src/hydrosight/eda/notebooks/08_eda_feature_engineering.ipynb'
+      - '!src/hydrosight/eda/notebooks/09_model_development.ipynb'
+      - '!src/hydrosight/eda/notebooks/10_historical_feature_enrichment.ipynb'
+      - '!src/hydrosight/eda/notebooks/11_model_development_v2.ipynb'
+      - '!src/hydrosight/eda/notebooks/12_advanced_feature_engineering.ipynb'
+      - '!src/hydrosight/eda/notebooks/13_model_development_v3.ipynb'
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   parity:
@@ -55,7 +64,9 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Build shared native AMD64 image
+      - name: Prepare shared native AMD64 image
+        env:
+          HYDROSIGHT_GHCR_TOKEN: ${{ github.token }}
         run: bash scripts/run_eda_ci.sh build
       - name: Retrieve only the reviewed DVC data
         id: reviewed
