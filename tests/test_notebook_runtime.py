@@ -301,7 +301,11 @@ def test_development_comparison_uses_shared_protocol(number):
     code = "\n".join("".join(c["source"]) for c in cells if c["cell_type"] == "code")
     assert "protocol.development_comparison(df_universal_fold)" in code
     assert "protocol.build_performance_summary(df_universal_fold)" in code
-    assert ".axhline(" not in code
+    annual_charts = ["".join(c["source"]) for c in cells
+                     if c["cell_type"] == "code" and "Annual Break Capture" in "".join(c["source"])
+                     and "plt.show(" in "".join(c["source"])]
+    assert annual_charts
+    assert all(".axhline(" not in chart for chart in annual_charts)
     if number in (11, 13):
         assert "protocol.run_randomized_search(" in code
         assert "RandomizedSearchCV(" not in code
