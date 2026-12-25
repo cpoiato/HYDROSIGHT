@@ -292,3 +292,16 @@ def test_prepare_stops_on_failed_individual_pull(tmp_path):
             )
         assert run.call_count == 2
         verify.assert_not_called()
+
+
+@pytest.mark.parametrize("number", [11, 12, 13])
+def test_development_comparison_uses_shared_protocol(number):
+    path, = NOTEBOOK_DIRECTORY.glob(f"{number}_*.ipynb")
+    cells = json.loads(path.read_text(encoding="utf-8"))["cells"]
+    code = "\n".join("".join(c["source"]) for c in cells if c["cell_type"] == "code")
+    assert "protocol.development_comparison(df_universal_fold)" in code
+    assert "protocol.build_performance_summary(df_universal_fold)" in code
+    assert ".axhline(" not in code
+    if number in (11, 13):
+        assert "protocol.run_randomized_search(" in code
+        assert "RandomizedSearchCV(" not in code

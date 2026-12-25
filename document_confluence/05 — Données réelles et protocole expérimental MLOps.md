@@ -33,13 +33,15 @@ La population canonique est constituée des 2 516 secteurs dont la longueur de c
 
 Ces valeurs remplacent la référence opérationnelle ancienne pour la population actuelle; les benchmarks ci-dessus restent des résultats exploratoires historiques. La comparaison future devra utiliser les mêmes données, critères et fenêtres d'évaluation.
 
-## 3. Protocole de validation prévu
+## 3. Protocole de validation du développement
+
+Les résultats historiques de la section 2 portent sur des ruptures physiques. Le critère actuel porte sur les secteurs-mois positifs.
 
 1. Figer la grille, les règles d’inclusion des secteurs, la définition de la cible et les dates de coupure sans consulter le résultat de l’année future.
 2. Contrôler les doublons potentiels (21 correspondances jour/position/type; 30 paires très proches le même jour) sans les supprimer automatiquement.
 3. Utiliser les variables déjà implémentées : ruptures sur 1, 3, 6 et 12 mois précédant la référence, et météo des 30 jours précédents (six agrégats et six compteurs de jours manquants). Le contexte géographique courant (longueur du réseau, nombres de services essentiels par secteur) est construit séparément, sans l’utiliser comme prédicteur historique. Finaliser l’assemblage des variables historiques. Cible binaire sur les six mois calendaires à compter de la référence mensuelle incluse.
-4. Utiliser une validation chronologique glissante sur années antérieures; conserver 2024–2025 comme test final, à ne pas réutiliser pour le choix d’hyperparamètres.
-5. Comparer plusieurs modèles simples et supervisés selon capture top 10 %, précision/rappel, PR-AUC si classification, et MAE si prédiction de comptages.
+4. Valider sur trois périodes de douze mois (août 2020 à juillet 2021, août 2021 à juillet 2022, août 2022 à juillet 2023). Exclure de l’entraînement les cinq mois qui précèdent chaque pli. Garder 2024–2025 pour le test final et 2026 en réserve.
+5. Retenir chaque mois les 252 premiers secteurs sur 2 516 par score décroissant puis cell_id croissant. Diviser les secteurs-mois positifs retenus par tous les positifs du pli. Maximiser la moyenne des trois rappels (Recall@Top10%, cible ≥ 40 %). À égalité, conserver la première configuration tirée. Publier les écarts à B02 (ruptures des douze mois précédents) et à la cible en points de pourcentage.
 6. Tester l’apport marginal du climat par ablation, en comparaison exacte avec le modèle sans climat.
 7. Inspecter la calibration, la stabilité interannuelle, les secteurs jamais accidentés et la robustesse au filtrage de cellules basé sur le réseau actuel.
 
