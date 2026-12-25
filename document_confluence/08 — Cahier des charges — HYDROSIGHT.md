@@ -32,20 +32,17 @@ Précision : les profils municipaux sont des utilisateurs cibles, et non des par
 
 | **Objectif concret** | **Indicateur et cible proposés** |
 | --- | --- |
-| O1 — Identifier les secteurs à surveiller | Retrouver au moins 55 % des ruptures observées dans les 10 % des secteurs classés les plus à risque, pour chacune des années de test. |
-| O2 — Vérifier la valeur ajoutée de l’IA | Faire mieux que la meilleure méthode de référence d’au moins 5 points de pourcentage pour le taux de capture des ruptures dans les 10 % de secteurs prioritaires. |
+| O1 — Identifier les secteurs à surveiller | Atteindre un Recall@Top10% moyen ≥ 40 % sur les trois plis de développement. |
+| O2 — Mesurer la valeur ajoutée de l’IA | Comparer chaque modèle à B02 (nombre de ruptures des douze mois précédents) sur les mêmes secteurs et périodes. Publier les écarts à B02 et à la cible en points de pourcentage. |
 | O3 — Fournir une information utilisable | Permettre de sélectionner un secteur et de consulter son historique réel; ne montrer une prévision que si le modèle et ses résultats ont été validés |
 | O4 — Assurer des résultats vérifiables | Reproduire les résultats avec les mêmes données, la même grille et les mêmes règles; |
 
-### Métriques du modèle d’IA et seuils à atteindre
+### Protocole de développement
 
-| **Métrique** | **Ce qu’elle mesure** | **Seuil visé** |
-| --- | --- | --- |
-| Précision — Top 10 % | Parmi les secteurs prioritaires, proportion où au moins une rupture est réellement observée. | ≥ 20 % (au moins 1 secteur sur 5 correctement signalé). |
-| Rappel — Top 10 % | Parmi les secteurs qui subissent au moins une rupture, proportion retrouvée dans les secteurs prioritaires. | ≥ 40 % (au moins 4 secteurs sur 10 concernés repérés). |
-| F1-score — Top 10 % | Équilibre entre précision et rappel, pour le groupe des 10 % de secteurs prioritaires. | ≥ 0,25. |
+Chaque mois, classer les 2 516 secteurs par score décroissant, puis par cell_id croissant en cas d’égalité. Retenir les 252 premiers. Un secteur-mois est positif si au moins une rupture survient pendant le mois de référence ou les cinq mois suivants.
+Pour chaque pli, diviser le nombre de secteurs-mois positifs retenus par le nombre total de secteurs-mois positifs sur douze mois. Calculer la moyenne arithmétique des trois rappels sans arrondi intermédiaire. Interrompre la comparaison si un rappel est indéfini.
 
-Lecture des résultats : « précision » et « rappel » concernent ici les secteurs ayant au moins une rupture (cible binaire)
+La précision, le rappel et le score F1 issus des classes prédites restent des diagnostics. B02 fournit uniquement un classement. La précision moyenne (AP) et la capture annuelle de ruptures physiques sont descriptives.
 
 Condition préalable : la couverture des observations et la validité des secteurs sans rupture doivent être établies. Tant que les étiquettes négatives ne sont pas fiables, précision, rappel et F1-score ne peuvent pas être présentés comme validés. Si les cibles ne sont pas atteintes, les résultats seront documentés sans annoncer de réussite.
 
@@ -69,7 +66,7 @@ Périmètre du prototype : données réelles publiques de Calgary; grille fixe d
 
 **Validité temporelle :** les caractéristiques utilisées pour simuler une prédiction doivent être connues à la date de référence. Une cible ne peut être retenue pour l’évaluation que si les six mois futurs sont entièrement écoulés et que la couverture des observations a été vérifiée. L’absence d’un enregistrement de rupture ne constitue pas, à elle seule, une preuve de couverture complète.
 
-**Évaluation :** les références de prévision se succèdent chaque mois; leurs fenêtres futures de six mois peuvent se chevaucher. Les objectifs annuels de capture et les seuils existants sont conservés à titre de cibles proposées, mais leur protocole de calcul doit être fixé avant l’évaluation afin de ne pas compter plusieurs fois une même rupture.
+**Évaluation** — Les fenêtres mensuelles de six mois peuvent se chevaucher. Une rupture peut donc contribuer à plusieurs secteurs-mois positifs. La capture annuelle utilise les listes de janvier et juillet et ne conditionne pas la sélection. Voir le [protocole expérimental](https://cpoiato.atlassian.net/wiki/pages/viewpage.action?pageId=5963818).
 
 Hors périmètre : prédiction de la conduite exacte qui cassera, prévision hebdomadaire, décision automatique d’inspection, preuve de l’impact hydraulique sur un hôpital ou une école.
 

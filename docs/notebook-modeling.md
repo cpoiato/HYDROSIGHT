@@ -1,4 +1,12 @@
-# Notebook 09 · Calgary development protocol
+# Calgary development protocol · Notebooks 09–13
+
+The [project specification](https://cpoiato.atlassian.net/wiki/pages/viewpage.action?pageId=9797635) and [validation protocol](https://cpoiato.atlassian.net/wiki/pages/viewpage.action?pageId=5963818) define a development target of **mean Recall@Top10% ≥ 40%**. Use three August–July folds from August 2020 through July 2023. Leave a five-month gap before each validation window. Keep 2024–2025 for final testing and 2026 in reserve.
+
+Use `model.development_comparison(df_universal_fold)` to show each fold, the arithmetic mean and the differences from B02 and the target in percentage points. Rank configurations by the unrounded mean. Keep the first sampled configuration on ties. Annual physical break capture from January and July lists and Average Precision are descriptive. Neither determines acceptance.
+
+Saved outputs in Notebooks 11–13 document earlier experiments. Search results obtained with Average Precision require a new ranking before model selection. Rerun from a fresh runtime after merging the pinned revision. A cache miss during an enabled search can trigger training.
+
+## Notebook 09 setup
 
 Start a clean Colab runtime after the notebook and its pinned modeling revision are on main. Use the GitHub and R2 read secrets requested in the bootstrap. Mount only a trusted Drive account. The first execution trains models. The notebook can reuse matching fits in the dedicated nb09_monthly_recall_v1 subfolder of the V1 model cache. No existing experiment folders need to be deleted.
 

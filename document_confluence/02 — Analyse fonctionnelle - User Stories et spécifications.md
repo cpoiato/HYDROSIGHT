@@ -82,7 +82,7 @@ Préparer les observations météorologiques réelles nécessaires au projet : h
 
 ### US-05 — ML vérifiable
 
-Comparer le modèle supervisé à « exposition seule », « récence historique » et « total historique » sur les mêmes années et secteurs. Respecter l’entraînement passé → validation future; publier taux de capture des ruptures par les 10 % de secteurs prioritaires, précision/rappel et erreurs selon cible.
+Comparer chaque modèle à B02 (ruptures des douze mois précédents) sur les mêmes trois plis chronologiques. Publier le Recall@Top10% par pli, sa moyenne et les écarts à B02 et à la cible de 40 % en points de pourcentage.
 
 **Dépendance fonctionnelle US-05 :** le jeu de variables et la cible validés en US-13 constituent l'entrée canonique de l'entraînement; la US-05 n'effectue pas de reconstruction indépendante des caractéristiques.
 

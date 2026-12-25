@@ -411,9 +411,11 @@ def build_performance_summary(fold_summary, annual=None):
         "f1_pct": "F1@Top10% (%)",
         "tie_pct": "Selection from Ties (%)",
     }
+    means = _fold_recalls(fold_summary).mean(axis=1)
     summary = fold_summary.groupby("candidate")[list(labels)].mean().rename(columns=labels)
+    summary["Recall@Top10% (%)"] = means
     if annual is None:
-        return summary.sort_values("Average Precision (%)", ascending=False)
+        return summary.sort_values("Recall@Top10% (%)", ascending=False, kind="stable")
 
     years = annual.pivot(index="candidate", columns="year", values="capture_pct")
     years = years.loc[:, list(config.VALIDATION_YEARS)]
@@ -424,24 +426,34 @@ def build_performance_summary(fold_summary, annual=None):
     summary["Captured Breaks"] = totals["captured"]
     summary["Observed Breaks"] = totals["observed"]
     summary["Total Capture (%)"] = _percent(totals["captured"], totals["observed"])
-    return summary.sort_values("Mean Annual Capture (%)", ascending=False, kind="stable")
+    return summary.sort_values("Recall@Top10% (%)", ascending=False, kind="stable")
 
 
-def evaluate_acceptance_criteria(annual):
-    """Check yearly numerical targets only. Missing values remain undecidable.
 
-    These development diagnostics do not establish source completeness or
-    authorize deployment. Apply official thresholds only at the configured budget.
-    """
-    expected = config.SELECTION_BUDGET * len(config.EVALUATION_MONTHS)
-    if not annual["selected"].eq(expected).all():
-        raise ValueError("Official thresholds require the configured selection budget.")
-    result = annual.copy()
-    checks = []
-    for metric, threshold in config.ANNUAL_THRESHOLDS.items():
-        name = f"{metric}_met"
-        result[name] = result[metric].astype("Float64").ge(threshold)
-        checks.append(name)
-    result["all_targets_met"] = result[checks].all(axis=1).astype("boolean")
-    result.loc[result[checks].isna().any(axis=1), "all_targets_met"] = pd.NA
-    return result
+def _fold_recalls(folds):
+    """Require complete, defined fold percentages at the monthly selection budget."""
+    required = {"candidate", "fold", "selected", "recall_pct"}
+    if not required.issubset(folds) or folds.empty or folds["candidate"].isna().any():
+        raise ValueError("Expected candidate results by validation fold.")
+    if not folds["selected"].eq(config.SELECTION_BUDGET * config.TEST_SIZE).fillna(False).all():
+        raise ValueError("Incorrect monthly selection budget.")
+    values = folds.pivot(index="candidate", columns="fold", values="recall_pct")
+    if (set(values.columns) != set(range(1, config.N_SPLITS + 1))
+            or values.isna().any().any() or not ((values >= 0) & (values <= 100)).all().all()):
+        raise ValueError("Each candidate needs defined recall in every fold.")
+    return values
+
+
+def development_comparison(folds):
+    """Compare mean monthly-list recall with B02 and the experimental target."""
+    values = _fold_recalls(folds)
+    if "B02" not in values.index:
+        raise ValueError("The development comparison requires B02.")
+    mean = values.mean(axis=1)
+    target = 100 * config.RECALL_TOP10_TARGET
+    report = values.add_prefix("Fold ")
+    report["Mean (%)"] = mean
+    report["vs B02 (pp)"] = mean - mean.loc["B02"]
+    report["vs target (pp)"] = mean - target
+    report["Target reached"] = mean.ge(target)
+    return report.sort_values("Mean (%)", ascending=False, kind="stable")

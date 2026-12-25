@@ -1,6 +1,8 @@
 # HYDROSIGHT
 Predictive Insights into Water Infrastructure Risks
 
+The [development protocol](docs/notebook-modeling.md) compares mean Recall@Top10% across three temporal folds with B02 and a 40% target.
+
 ## Data sources and licensing
 
 The HYDROSIGHT source code is licensed under the [MIT License](LICENSE).

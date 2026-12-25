@@ -88,25 +88,10 @@ SELECTION_BUDGET = ceil(EXPECTED_SECTORS * TOP_PERCENTAGE)
 RANK_COLUMNS = ("score", SECTOR_ID)
 RANK_ASCENDING = (False, True)
 
-# Notebook 09 uses a monthly budget and a mean across validation folds.
-NOTEBOOK09_RECALL_TARGET = 0.40
+# One experimental target, expressed as a fraction of positive sector-months.
+RECALL_TOP10_TARGET = 0.40
+NOTEBOOK09_RECALL_TARGET = RECALL_TOP10_TARGET  # Existing Colab notebooks.
 NOTEBOOK09_CACHE = "nb09_monthly_recall_v1"
-
-# Compatibility settings for downstream experiments only.
-# Annual acceptance criteria. Percentages use a 0–100 scale.
-# Compare with the strongest eligible baseline in each year.
-TARGET_CAPTURE_PCT = 55
-TARGET_GAIN_PP = 5
-TARGET_PRECISION_PCT = 20
-TARGET_RECALL_PCT = int(100 * NOTEBOOK09_RECALL_TARGET)
-TARGET_F1_PCT = 25
-ANNUAL_THRESHOLDS = {
-    "capture_pct": TARGET_CAPTURE_PCT,
-    "gain_vs_best_baseline_pp": TARGET_GAIN_PP,
-    "precision_pct": TARGET_PRECISION_PCT,
-    "recall_pct": TARGET_RECALL_PCT,
-    "f1_pct": TARGET_F1_PCT,
-}
 
 # Colab cache paths. The caller mounts Drive and creates directories.
 CACHE_ROOT = Path("/content/drive/MyDrive/HYDROSIGHT")
@@ -193,24 +178,10 @@ def xgb_params(params, device="cpu", *, for_search=False):
     return {**params, "device": device, "n_jobs": SINGLE_JOB if for_search else jobs}
 
 
-# Historical AP searches. Pass cv=cv_folds separately.
-# Annual event capture requires the shared evaluator and physical break counts.
+# Sample configurations in the original order. Score on monthly priority lists.
 N_ITER = 50
 N_ITER_BY_VERSION = {"V1": 20, "V2": N_ITER, "V3": N_ITER}
 TOP_CONFIGURATIONS = 3
-
-
-def search_params(version, device="cpu"):
-    """Return RandomizedSearchCV options. Use cpu for Random Forest."""
-    return {
-        "n_iter": N_ITER_BY_VERSION[version],
-        "scoring": "average_precision",
-        "random_state": RANDOM_STATE,
-        "n_jobs": search_jobs(device),
-        "refit": False,
-        "verbose": 0,
-        "return_train_score": False,
-    }
 
 
 def rf_param_dist(version):

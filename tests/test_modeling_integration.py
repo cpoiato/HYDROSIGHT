@@ -113,6 +113,21 @@ class TestModeling(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.validate_dataset(frame.assign(unexpected=1), "V1")
 
+    def test_monthly_target_and_incomplete_folds(self):
+        folds = pd.DataFrame({
+            "candidate": ["B02"] * 3 + ["RF"] * 3, "fold": [1, 2, 3] * 2,
+            "selected": [3024] * 6, "recall_pct": [20., 30., 40., 30., 40., 50.],
+        })
+        report = m.development_comparison(folds)
+        self.assertTrue(report.loc["RF", "Target reached"])
+        self.assertEqual(report.loc["RF", "vs target (pp)"], 0)
+        self.assertEqual(report.loc["RF", "vs B02 (pp)"], 10)
+        self.assertFalse(report.loc["B02", "Target reached"])
+        for bad in (folds.iloc[:-1], folds.iloc[3:], folds.assign(selected=504),
+                    folds.assign(recall_pct=np.nan), pd.concat([folds, folds])):
+            with self.assertRaises(ValueError):
+                m.development_comparison(bad)
+
     def test_v1(self):
         self.check_version("V1")
 
@@ -190,16 +205,12 @@ class TestModeling(unittest.TestCase):
         for k in probabilities:
             np.testing.assert_array_equal(probabilities[k], ablation["LR - all"][k])
         with self.assertRaises(m.CacheMiss):
-            m.run_randomized_search(estimator, {"C": [1.0]}, "missing", folds, version=version)
-        # A historical search contains scores but no fold estimators.
-        dist = {"C": [1.0]}
-        search = RandomizedSearchCV(estimator, dist, cv=folds[10], **c.search_params(version))
-        signature = m.training._cache_key(search, folds[2], folds[3])
-        search.cv_results_ = {"params": [{"C": 1.0}], "rank_test_score": [1]}
-        search.best_index_ = 0
-        joblib.dump({"signature": signature, "estimator": search},
-                    folder / f"legacy_search_{signature}.joblib")
-        loaded = m.run_randomized_search(estimator, dist, "saved", folds, version=version)
+            m.run_randomized_search(estimator, {"C": [2.0]}, "missing", folds, version=version, n_iter=1)
+        loaded = m.run_randomized_search(estimator, {"C": [estimator.C]}, "saved", folds,
+                                         version=version, n_iter=1)
+        predictions = m.prepare_prediction_results(validation, probabilities)
+        recall = m.calculate_recall_top10(predictions, m.select_top_sectors(predictions), False)
+        self.assertAlmostEqual(loaded.best_score_, m.mean_recall_top10(recall))
         _, top = m.evaluate_top_configurations(loaded, estimator, folds, "top", version=version)
         sources = m.get_top_score_sources("LR", loaded, top)
         for k in probabilities:
@@ -248,7 +259,11 @@ class TestModeling(unittest.TestCase):
         np.testing.assert_allclose(lr.gain_vs_best_baseline_pp, 0)
         results = m.build_performance_summary(summary, annual)
         self.assertEqual(results.loc["LR", "Captured Breaks"], 15)
-        self.assertFalse(m.evaluate_acceptance_criteria(annual).all_targets_met.any())
+        report = m.development_comparison(summary)
+        self.assertAlmostEqual(report.loc["LR", "Mean (%)"], 100 * loaded.best_score_)
+        self.assertEqual(report.loc["B02", "vs B02 (pp)"], 0)
+        with self.assertRaises(ValueError):
+            m.development_comparison(annual)
         if version == "V3":
             self.check_plots(ranked, summary, annual)
 
@@ -263,7 +278,10 @@ class TestModeling(unittest.TestCase):
         for fig in figures:
             fig.canvas.draw()
             plt.close(fig)
-        self.assertEqual(figures[0].axes[0].lines[0].get_ydata()[0], c.TARGET_CAPTURE_PCT)
+        for index in (0, 1, 3):
+            for ax in figures[index].axes:
+                self.assertFalse(ax.lines)
+                self.assertNotIn("Target", ax.get_title())
         for ax, row in zip(figures[7].axes, summary.query("candidate == 'LR'").itertuples()):
             self.assertAlmostEqual(ax.lines[0].get_ydata()[c.SELECTION_BUDGET] * 100, row.recall_pct)
 
