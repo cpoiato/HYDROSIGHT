@@ -58,12 +58,6 @@ def _bars(table, period, metrics, candidates, title):
         ax.grid(axis="y", alpha=0.25)
         if metric == "gain_vs_best_baseline_pp":
             ax.axhline(0, color="0.3", linewidth=0.9)
-        if period == "year" and metric in config.ANNUAL_THRESHOLDS:
-            target = config.ANNUAL_THRESHOLDS[metric]
-            unit = " pp" if metric == "gain_vs_best_baseline_pp" else "%"
-            ax.axhline(target, color="firebrick", linestyle="--", linewidth=1.5)
-            ax.set_title(f"Target ≥ {target:g}{unit}", color="firebrick", fontsize=10)
-            ax.margins(y=0.12)
 
     axes[0, -1].legend(loc="center left", bbox_to_anchor=(1.02, 0.5), frameon=False)
     return fig
@@ -92,7 +86,7 @@ def plot_gain_vs_baseline(annual, candidates=None):
 
 
 def plot_annual_metrics(annual, candidates=None):
-    """Show annual sector-horizon metrics and the corresponding project targets."""
+    """Show descriptive metrics for the January and July priority lists."""
     return _bars(annual, "year", {
         "precision_pct": "Precision (%)",
         "recall_pct": "Recall (%)",

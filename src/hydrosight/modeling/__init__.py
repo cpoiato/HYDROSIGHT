@@ -34,7 +34,7 @@ from .evaluation import (
     add_ranking_metrics,
     evaluate_candidates,
     build_performance_summary,
-    evaluate_acceptance_criteria,
+    development_comparison,
 )
 from .data_preparation import (
     load_development_data,
@@ -95,7 +95,7 @@ __all__ = [
     "display_search_results", "evaluate_top_configurations", "get_top_score_sources",
     "run_ablation_study",
     "build_evaluation_inputs", "add_ranking_metrics", "evaluate_candidates",
-    "build_performance_summary", "evaluate_acceptance_criteria",
+    "build_performance_summary", "development_comparison",
     "plot_annual_capture", "plot_baseline_comparison", "plot_gain_vs_baseline",
     "plot_annual_metrics", "plot_fold_metrics", "plot_tie_selection",
     "plot_precision_recall", "plot_cumulative_gains", "plot_confusion_matrices",

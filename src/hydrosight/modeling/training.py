@@ -21,7 +21,9 @@ from sklearn.metrics import classification_report
 from sklearn.model_selection import ParameterSampler, RandomizedSearchCV
 
 from . import config
-from .evaluation import calculate_average_precision
+from .evaluation import (
+    calculate_recall_top10, mean_recall_top10, prepare_prediction_results, select_top_sectors,
+)
 
 try:
     from tqdm.auto import tqdm
@@ -130,38 +132,16 @@ def train_model(estimator, folds, experiment_name, *, version, features=None,
 
 
 def run_randomized_search(estimator, param_dist, experiment_name, folds, *,
-                          version, device="cpu", n_iter=None, allow_fit=False):
-    """Load a historical RandomizedSearchCV or run a resumable AP search.
+                          version, device="cpu", n_iter=None, allow_fit=False, force_fit=False):
+    """Rank sampled fits by mean Recall@Top10% on the same folds as Notebook 09.
 
-    New searches use sklearn's same sampler, but cache each fold independently.
-    Results expose cv_results_, best_index_, best_params_ and best_score_.
-    No full-development refit is performed. Use the same estimator for scoring.
+    Reuse compatible fold fits only. Earlier search summaries used a different
+    objective and cannot supply the winning configuration for this protocol.
     """
-    x, y = folds[2:4]
-    x_train, y_train, x_val, y_val = folds[6:10]
-    options = config.search_params(version, device)
-    if n_iter is not None:
-        options["n_iter"] = n_iter
-    search = RandomizedSearchCV(estimator, param_dist, cv=folds[10], **options)
-    try:
-        return fit_or_load(search, x, y, experiment_name, version=version,
-                           force_fit=False)
-    except CacheMiss:
-        pass
-
-    # Include the original fold indices and validation data in the new cache key.
-    key = _cache_key(search, (x_train, y_train), (x_val, y_val))
-    folder = config.CACHE_DIRS[version]
-    try:
-        return _load(key, folder, experiment_name)
-    except CacheMiss:
-        if not allow_fit:
-            raise
-
-    if search.scoring != "average_precision" or search.refit:
-        raise ValueError("Fold search requires average_precision and refit=False.")
-    samples = ParameterSampler(param_dist, n_iter=search.n_iter,
-                               random_state=search.random_state)
+    samples = ParameterSampler(
+        param_dist, n_iter=config.N_ITER_BY_VERSION[version] if n_iter is None else n_iter,
+        random_state=config.RANDOM_STATE,
+    )
     if tqdm is not None:
         samples = tqdm(samples, desc=experiment_name, unit="config")
     rows, scores = [], {}
@@ -169,15 +149,16 @@ def run_randomized_search(estimator, param_dist, experiment_name, folds, *,
         candidate = clone(estimator).set_params(**params)
         _, _, proba = train_model(
             candidate, folds, f"{experiment_name}_{index}",
-            version=version, allow_fit=True, force_fit=False,
+            version=version, allow_fit=allow_fit, force_fit=force_fit,
         )
         scores[index] = proba
-        ap = list(calculate_average_precision(y_val, proba, show_report=False).values())
+        results = prepare_prediction_results(folds[5], proba)
+        recall = calculate_recall_top10(results, select_top_sectors(results), verbose=False)
         rows.append({
             "params": params,
-            "mean_test_score": np.mean(ap),
-            "std_test_score": np.std(ap),
-            **{f"split{i}_test_score": value for i, value in enumerate(ap)},
+            "mean_test_score": mean_recall_top10(recall),
+            "std_test_score": np.std(list(recall.values())),
+            **{f"split{fold - 1}_test_score": value for fold, value in recall.items()},
         })
 
     table = pd.DataFrame(rows)
@@ -189,16 +170,15 @@ def run_randomized_search(estimator, param_dist, experiment_name, folds, *,
         best_params_=rows[best]["params"], best_score_=mean[best],
         probabilities_=scores, estimator=estimator,
     )
-    _save(result, key, folder)
     return result
 
 
 def display_search_results(search, limit=10):
-    """Show the AP search summary and return the full results table."""
+    """Show the Recall@Top10% search summary and return the full results table."""
     table = pd.DataFrame(search.cv_results_)
     columns = ["params", "mean_test_score", "std_test_score", "rank_test_score"]
     print("Best hyperparameters:", search.best_params_)
-    print(f"Best Average Precision: {search.best_score_:.4f}")
+    print(f"Best mean Recall@Top10%: {search.best_score_:.2%}")
     print(table[columns].sort_values("rank_test_score", kind="stable").head(limit))
     return table
 
@@ -206,7 +186,7 @@ def display_search_results(search, limit=10):
 def evaluate_top_configurations(search, estimator, folds, experiment_name, *,
                                 version, top_n=config.TOP_CONFIGURATIONS,
                                 optimized_models=None, optimized_probabilities=None):
-    """Collect top AP candidates without fitting. Ranking metrics belong to evaluation."""
+    """Collect top Recall@Top10% candidates without fitting. Ranking metrics belong to evaluation."""
     if hasattr(search, "probabilities_"):
         estimator = search.estimator
     table = pd.DataFrame(search.cv_results_)
