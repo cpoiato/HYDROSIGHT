@@ -126,26 +126,47 @@ def test_notebook_snapshot_assignments():
         ]
         assert len(starts) == 1, path.name
         source = starts[0]
-        if notebook_id == 9:
+        if notebook_id in (9, 10):
             assert "from notebook_init import notebook_init, retrieve_data" in source
             assert 'drive.mount("/content/drive")' in source
-            assert "ROOT_DIR, repo_commit = notebook_init(9)" in source
+            assert f"ROOT_DIR, repo_commit = notebook_init({notebook_id})" in source
             assert "git clone" not in source and "subprocess.run(" not in source
             retrieval = [ast.parse("".join(c["source"])) for c in cells
                          if c["cell_type"] == "code" and "retrieve_data(" in "".join(c["source"])]
             assert len(retrieval) == 1
             call = retrieval[0].body[0]
-            expected = ast.parse(
-                'retrieve_data(ROOT_DIR, repo_commit, ["data/pipeline/feature_engineering"])'
-            ).body[0]
+            targets = ["data/pipeline/feature_engineering"]
+            if notebook_id == 10:
+                targets.extend(["data/pipeline/break_history", "data/pipeline/preprocessed"])
+            expected = ast.parse(f"retrieve_data(ROOT_DIR, repo_commit, {targets!r})").body[0]
             assert ast.dump(call) == ast.dump(expected)
-            assert notebook_checkout.NOTEBOOK_REVISIONS[9] == notebook_checkout.V1
+            assert notebook_checkout.NOTEBOOK_REVISIONS[notebook_id] == notebook_checkout.V1
             continue
         assert f"NOTEBOOK_ID = {notebook_id}\n" in source
         assert 'origin/main:src/hydrosight/eda/notebook_checkout.py' in source
         assert source.index('selector["select_notebook_revision"]') < source.index("sys.path.insert")
         assert '["git", "pull"' not in source
         assert notebook_id in notebook_checkout.NOTEBOOK_REVISIONS
+
+
+def test_notebook10_controlled_comparison():
+    """Use one 300-tree configuration and the same validation rows for both panels."""
+    path = NOTEBOOK_DIRECTORY / "10_historical_feature_enrichment.ipynb"
+    cells = json.loads(path.read_text(encoding="utf-8"))["cells"]
+    source = "\n".join("".join(c["source"]) for c in cells if c["cell_type"] == "code")
+    tree = ast.parse(source)
+    calls = [ast.unparse(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)]
+    assert calls.count("model.prepare_temporal_folds") == 1
+    assert calls.count("model.evaluate_candidates") == 1
+    assert calls.count("RandomForestClassifier") == 1
+    assert "model.fit_or_load" in calls
+    assert "model.history_diagnostics" in calls
+    assert "build_temporal_features" in calls
+    assert 'params = {**config.RF_REFERENCE, "n_estimators": 300}' in source
+    assert "RandomForestClassifier(**params)" in source
+    assert "def fit_or_load" not in source
+    assert "RandomizedSearchCV" not in calls
+    assert not any(call.endswith((".to_parquet", ".to_csv")) for call in calls)
 
 
 @pytest.fixture
