@@ -54,6 +54,8 @@ class TestNotebook09(unittest.TestCase):
         with patch("hydrosight.eda.notebook_runtime.assert_checkout") as verify_checkout:
             for source in cells[first:]:
                 if "overlap_pct =" in source:
+                    self.enterContext(patch.object(model, "run_ablation_study",
+                                                   side_effect=AssertionError("Unexpected cache search")))
                     self.enterContext(patch("sklearn.ensemble.RandomForestClassifier.fit",
                                             side_effect=AssertionError("Unexpected diagnostic fit")))
                 exec(compile(source, str(path), "exec"), env)
@@ -62,9 +64,15 @@ class TestNotebook09(unittest.TestCase):
         self.assertEqual(env["score_summary"].shape[0], 6)
         self.assertEqual(env["tie_summary"].shape[0], 9)
         self.assertEqual(set(env["importance"]["feature"]), set(env["x_val"][1].columns))
-        self.assertEqual(len(env["ablation_table"]), 3)
-        self.assertAlmostEqual(env["ablation_rows"]["Full RF"]["Change vs full (pp)"], 0)
-        self.assertEqual(set(env["cached_rows"]), {"Full RF"})
+        table = env["ablation_table"]
+        self.assertEqual(list(table.index), ["Full RF", "History only (masked)", "Weather only (masked)"])
+        self.assertAlmostEqual(table.loc["Full RF", "Mean (%)"], 100 * env["optimized_mean"])
+        self.assertAlmostEqual(table.loc["Full RF", "Change vs full (pp)"], 0)
+        for label, results in env["scenarios"].items():
+            selected = model.select_top_sectors(results)
+            scores = model.calculate_recall_top10(results, selected, verbose=False)
+            self.assertAlmostEqual(table.loc[label, "Mean (%)"], 100 * model.mean_recall_top10(scores))
+            self.assertAlmostEqual(table.loc[label, "Tied slots (%)"], model.tie_diagnostics(results)["tie_pct"].mean())
         self.assertEqual(len(env["search_results"]), 2)
         self.assertAlmostEqual(env["optimized_mean"], env["search_results"]["mean_recall"].max())
         self.assertEqual(list(env["comparison"].columns), ["Precision", "Recall", "F1", "Recall@Top10%"])
