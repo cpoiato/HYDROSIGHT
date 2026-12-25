@@ -53,8 +53,18 @@ class TestNotebook09(unittest.TestCase):
         first = next(i for i, source in enumerate(cells) if source.startswith("import json"))
         with patch("hydrosight.eda.notebook_runtime.assert_checkout") as verify_checkout:
             for source in cells[first:]:
+                if "overlap_pct =" in source:
+                    self.enterContext(patch("sklearn.ensemble.RandomForestClassifier.fit",
+                                            side_effect=AssertionError("Unexpected diagnostic fit")))
                 exec(compile(source, str(path), "exec"), env)
             verify_checkout.assert_called_once_with(root, "fixture")
+        self.assertEqual(env["overlap_pct"].shape, (3, 3))
+        self.assertEqual(env["score_summary"].shape[0], 6)
+        self.assertEqual(env["tie_summary"].shape[0], 9)
+        self.assertEqual(set(env["importance"]["feature"]), set(env["x_val"][1].columns))
+        self.assertEqual(len(env["ablation_table"]), 3)
+        self.assertAlmostEqual(env["ablation_rows"]["Full RF"]["Change vs full (pp)"], 0)
+        self.assertEqual(set(env["cached_rows"]), {"Full RF"})
         self.assertEqual(len(env["search_results"]), 2)
         self.assertAlmostEqual(env["optimized_mean"], env["search_results"]["mean_recall"].max())
         self.assertEqual(list(env["comparison"].columns), ["Precision", "Recall", "F1", "Recall@Top10%"])
