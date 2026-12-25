@@ -161,6 +161,12 @@ def test_notebook10_controlled_comparison():
     assert calls.count("RandomForestClassifier") == 1
     assert "model.fit_or_load" in calls
     assert "model.history_diagnostics" in calls
+    assert "model.calculate_classification_metrics" in calls
+    assert "forest.predict" in calls
+    assert "config.NOTEBOOK09_RECALL_TARGET" in source
+    assert "model.plot_annual_capture" not in calls
+    assert "model.evaluate_acceptance_criteria" not in calls
+    assert 'mean_recall.loc["B02"]' in source
     assert "build_temporal_features" in calls
     assert 'params = {**config.RF_REFERENCE, "n_estimators": 300}' in source
     assert "RandomForestClassifier(**params)" in source
