@@ -218,16 +218,20 @@ def get_top_score_sources(model_name, search, candidates_proba):
 
 
 def run_ablation_study(estimator, model_name, feature_groups, folds, *,
-                       version, allow_fit=False):
-    """Evaluate feature subsets using the same training and cache path."""
-    models, probabilities = {}, {}
+                       version, allow_fit=False, return_predictions=False):
+    """Return models and probabilities, optionally including predictions as in train_model."""
+    models, predictions, probabilities = {}, {}, {}
     for experiment, features in feature_groups.items():
         name = f"{model_name} - {experiment}"
         candidate = clone(estimator)
         if isinstance(candidate, RandomForestClassifier) and isinstance(candidate.max_features, int):
             candidate.set_params(max_features=min(candidate.max_features, len(features)))
-        models[name], _, probabilities[name] = train_model(
+        models[name], labels, probabilities[name] = train_model(
             candidate, folds, name, version=version, features=features,
             allow_fit=allow_fit,
         )
+        if return_predictions:
+            predictions[name] = labels
+    if return_predictions:
+        return models, predictions, probabilities
     return models, probabilities

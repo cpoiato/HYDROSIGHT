@@ -199,10 +199,16 @@ class TestModeling(unittest.TestCase):
             prefix = "" if version == "V3" else f"legacy_{k}_"
             joblib.dump({"signature": key, "estimator": fixture}, folder / f"{prefix}{key}.joblib")
 
-        _, _, probabilities = m.train_model(estimator, folds, "renamed", version=version)
+        _, labels, probabilities = m.train_model(estimator, folds, "renamed", version=version)
         _, ablation = m.run_ablation_study(estimator, "LR", {"all": folds[2].columns},
                                             folds, version=version)
+        _, classes, scores = m.run_ablation_study(
+            estimator, "LR", {"all": folds[2].columns}, folds,
+            version=version, return_predictions=True,
+        )
         for k in probabilities:
+            np.testing.assert_array_equal(labels[k], classes["LR - all"][k])
+            np.testing.assert_array_equal(probabilities[k], scores["LR - all"][k])
             np.testing.assert_array_equal(probabilities[k], ablation["LR - all"][k])
         with self.assertRaises(m.CacheMiss):
             m.run_randomized_search(estimator, {"C": [2.0]}, "missing", folds, version=version, n_iter=1)
