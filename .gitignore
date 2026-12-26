@@ -183,3 +183,11 @@ src/hydrosight/eda/.DS_Store
 
 # Exploratory notebook exports are not operational datasets.
 /reports/eda/exports/
+
+.DS_Store
+.idea/
+/data/processed/hospitals/
+/data/processed/pipes/
+/data/processed/schools/
+/data/processed/water_breaks/
+/data/processed/weather/
