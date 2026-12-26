@@ -126,7 +126,7 @@ def test_notebook_snapshot_assignments():
         ]
         assert len(starts) == 1, path.name
         source = starts[0]
-        if notebook_id in (9, 10, 11):
+        if notebook_id in (9, 10, 11, 12, 13):
             assert "from notebook_init import notebook_init, retrieve_data" in source
             assert 'drive.mount("/content/drive")' in source
             assert f"ROOT_DIR, repo_commit = notebook_init({notebook_id})" in source
@@ -136,11 +136,15 @@ def test_notebook_snapshot_assignments():
             assert len(retrieval) == 1
             call = retrieval[0].body[0]
             targets = ["data/pipeline/feature_engineering"]
-            if notebook_id == 10:
+            if notebook_id in (10, 12, 13):
                 targets.extend(["data/pipeline/break_history", "data/pipeline/preprocessed"])
             expected = ast.parse(f"retrieve_data(ROOT_DIR, repo_commit, {targets!r})").body[0]
             assert ast.dump(call) == ast.dump(expected)
-            expected_revision = notebook_checkout.V2 if notebook_id == 11 else notebook_checkout.V1
+            expected_revision = {
+                11: notebook_checkout.V2,
+                12: notebook_checkout.V2,
+                13: notebook_checkout.V3,
+            }.get(notebook_id, notebook_checkout.V1)
             assert notebook_checkout.NOTEBOOK_REVISIONS[notebook_id] == expected_revision
             continue
         assert f"NOTEBOOK_ID = {notebook_id}\n" in source
@@ -305,11 +309,15 @@ def test_notebook11_v2_random_forest_comparison():
     assert "config.RF_V2_INITIAL" in code
     assert "config.HISTORICAL_WINDOWS[VERSION]" in code
     assert "config.RECALL_TOP10_TARGET" in code
-    assert "model.mean_recall_top10(scores)" in code
+    assert "protocol.mean_recall_top10(recalls)" in code
     assert '"mean_recall", ascending=False, kind="stable"' in code
-    assert 'best_params_unbalanced.update({"class_weight": None})' in code
-    assert 'best_params_balanced.update({"class_weight": "balanced"})' in code
-    assert '"RF Balanced Subsample": (optimized_metrics, optimized_mean)' in code
+    assert '("RF unweighted", None)' in code
+    assert '("RF balanced", "balanced")' in code
+    assert '("RF selected", "balanced_subsample")' in code
+    assert '"class_weight": weight' in code
+    assert 'estimator.set_params(scale_pos_weight=weights[fold])' in code
+    assert 'cache_group = "nb11_model_development"' in code
+    assert "RUN_SEARCH = False" in code
     assert "RandomizedSearchCV(" not in code
 
 
@@ -328,3 +336,25 @@ def test_development_comparison_uses_shared_protocol(number):
     if number == 13:
         assert "protocol.run_randomized_search(" in code
         assert "RandomizedSearchCV(" not in code
+
+
+@pytest.mark.parametrize("number", [11, 12, 13])
+def test_fixed_comparison_preserves_development_protocol(number):
+    path, = NOTEBOOK_DIRECTORY.glob(f"{number}_*.ipynb")
+    cells = json.loads(path.read_text(encoding="utf-8"))["cells"]
+    code = "\n".join("".join(c["source"]) for c in cells if c["cell_type"] == "code")
+    tree = ast.parse(code)
+    names = {node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+    assert not names.intersection({"fit_or_load", "prepare_temporal_folds", "calculate_ranking_metrics"})
+    assert "protocol.prepare_temporal_folds(" in code
+    assert "protocol.development_comparison(" in code
+    assert "protocol.build_performance_summary(" in code
+    assert "protocol.fit_or_load(" in code
+    assert "positive.selected & positive.no_history" in code
+    if number == 12:
+        assert 'spatial["neighbor_breaks_last_12m"] = windows["breaks_last_12m"]' in code
+        assert 'spatial["neighbor_breaks_last_60m"] = windows["breaks_last_60m"]' in code
+    if number == 13:
+        assert "RUN_SEARCH = False" in code
+        assert '"12m only": base + [short]' in code
+        assert "make_pipeline(StandardScaler(), LogisticRegression(" in code
