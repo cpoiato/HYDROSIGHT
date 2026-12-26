@@ -126,7 +126,7 @@ def test_notebook_snapshot_assignments():
         ]
         assert len(starts) == 1, path.name
         source = starts[0]
-        if notebook_id in (9, 10):
+        if notebook_id in (9, 10, 11):
             assert "from notebook_init import notebook_init, retrieve_data" in source
             assert 'drive.mount("/content/drive")' in source
             assert f"ROOT_DIR, repo_commit = notebook_init({notebook_id})" in source
@@ -140,7 +140,8 @@ def test_notebook_snapshot_assignments():
                 targets.extend(["data/pipeline/break_history", "data/pipeline/preprocessed"])
             expected = ast.parse(f"retrieve_data(ROOT_DIR, repo_commit, {targets!r})").body[0]
             assert ast.dump(call) == ast.dump(expected)
-            assert notebook_checkout.NOTEBOOK_REVISIONS[notebook_id] == notebook_checkout.V1
+            expected_revision = notebook_checkout.V2 if notebook_id == 11 else notebook_checkout.V1
+            assert notebook_checkout.NOTEBOOK_REVISIONS[notebook_id] == expected_revision
             continue
         assert f"NOTEBOOK_ID = {notebook_id}\n" in source
         assert 'origin/main:src/hydrosight/eda/notebook_checkout.py' in source
@@ -294,7 +295,25 @@ def test_prepare_stops_on_failed_individual_pull(tmp_path):
         verify.assert_not_called()
 
 
-@pytest.mark.parametrize("number", [11, 12, 13])
+def test_notebook11_v2_random_forest_comparison():
+    path = NOTEBOOK_DIRECTORY / "11_model_development_v2.ipynb"
+    cells = json.loads(path.read_text(encoding="utf-8"))["cells"]
+    code = "\n".join("".join(c["source"]) for c in cells if c["cell_type"] == "code")
+    ast.parse(code)
+    assert code.index("retrieve_data(") < code.index("pq.read_metadata(")
+    assert 'VERSION = "V2"' in code
+    assert "config.RF_V2_INITIAL" in code
+    assert "config.HISTORICAL_WINDOWS[VERSION]" in code
+    assert "config.RECALL_TOP10_TARGET" in code
+    assert "model.mean_recall_top10(scores)" in code
+    assert '"mean_recall", ascending=False, kind="stable"' in code
+    assert 'best_params_unbalanced.update({"class_weight": None})' in code
+    assert 'best_params_balanced.update({"class_weight": "balanced"})' in code
+    assert '"RF Balanced Subsample": (optimized_metrics, optimized_mean)' in code
+    assert "RandomizedSearchCV(" not in code
+
+
+@pytest.mark.parametrize("number", [12, 13])
 def test_development_comparison_uses_shared_protocol(number):
     path, = NOTEBOOK_DIRECTORY.glob(f"{number}_*.ipynb")
     cells = json.loads(path.read_text(encoding="utf-8"))["cells"]
@@ -306,6 +325,6 @@ def test_development_comparison_uses_shared_protocol(number):
                      and "plt.show(" in "".join(c["source"])]
     assert annual_charts
     assert all(".axhline(" not in chart for chart in annual_charts)
-    if number in (11, 13):
+    if number == 13:
         assert "protocol.run_randomized_search(" in code
         assert "RandomizedSearchCV(" not in code
