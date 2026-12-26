@@ -353,15 +353,24 @@ def test_notebooks_reuse_modeling_and_keep_experiments(number):
         "calculate_ranking_metrics", "build_evaluation_inputs", "evaluate_candidates",
     }
     assert not functions.intersection(shared | {"run_randomized_search", "run_ablation_study"})
-    assert all(f"model.{name}(" in code for name in shared)
-    assert "fixed_comparison" in code
     if number == 12:
-        assert "model.run_ablation_study(" in code
+        # The window comparison uses the existing ablation scores.
+        shared -= {"fit_or_load", "calculate_ranking_metrics"}
+    assert all(f"model.{name}(" in code for name in shared)
+    if number == 12:
+        calls = [ast.unparse(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)]
+        assert calls.count("RandomForestClassifier") == calls.count("XGBClassifier") == 1
+        assert calls.count("model.run_ablation_study") == 1
+        assert "model.fit_or_load" not in calls
+        assert "model.run_randomized_search" not in calls
+        assert "config.XGB_V2_OPTIMIZED" in code
+        assert "config.RF_REFERENCE" not in code
         assert "extra_features=new_features" in code
         assert all(f"E{i:02d} " in code for i in range(14))
         assert "audit_checks" in code and "additional_spatial_history" in code
         assert "len(new_features) == 8" in code
     else:
+        assert "fixed_comparison" in code
         assert code.count("model.evaluate_top_configurations(") == 2
         assert code.count("model.run_randomized_search(") == 2
         assert "model.get_top_score_sources(" in code
