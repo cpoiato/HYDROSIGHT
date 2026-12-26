@@ -136,6 +136,8 @@ RF_V1_INITIAL = {
 }
 # The original V1 AP winner used 0.5 of 16 predictors, equivalent to 8.
 RF_V1_OPTIMIZED = {**RF_REFERENCE, "max_features": 0.5}
+# Notebook 10 used this 300-tree forest to compare the original and extended features.
+RF_V2_INITIAL = {**RF_REFERENCE, "n_estimators": 300}
 RF_V2_OPTIMIZED = {**RF_V1_OPTIMIZED, "n_estimators": 200, "max_depth": 5}
 
 # Fit StandardScaler inside each training fold for both logistic models.
