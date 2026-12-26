@@ -126,7 +126,7 @@ def test_notebook_snapshot_assignments():
         ]
         assert len(starts) == 1, path.name
         source = starts[0]
-        if notebook_id in (9, 10, 11):
+        if notebook_id in (9, 10, 11, 12, 13):
             assert "from notebook_init import notebook_init, retrieve_data" in source
             assert 'drive.mount("/content/drive")' in source
             assert f"ROOT_DIR, repo_commit = notebook_init({notebook_id})" in source
@@ -136,11 +136,22 @@ def test_notebook_snapshot_assignments():
             assert len(retrieval) == 1
             call = retrieval[0].body[0]
             targets = ["data/pipeline/feature_engineering"]
-            if notebook_id == 10:
+            if notebook_id == 12:
+                targets = [
+                    "data/processed/spatial_grid.geojson.dvc",
+                    "data/pipeline/preprocessed",
+                    "data/pipeline/break_history",
+                    "data/pipeline/feature_engineering",
+                ]
+            if notebook_id in (10, 13):
                 targets.extend(["data/pipeline/break_history", "data/pipeline/preprocessed"])
             expected = ast.parse(f"retrieve_data(ROOT_DIR, repo_commit, {targets!r})").body[0]
             assert ast.dump(call) == ast.dump(expected)
-            expected_revision = notebook_checkout.V2 if notebook_id == 11 else notebook_checkout.V1
+            expected_revision = {
+                11: notebook_checkout.V2,
+                12: notebook_checkout.V2,
+                13: notebook_checkout.V3,
+            }.get(notebook_id, notebook_checkout.V1)
             assert notebook_checkout.NOTEBOOK_REVISIONS[notebook_id] == expected_revision
             continue
         assert f"NOTEBOOK_ID = {notebook_id}\n" in source
@@ -318,13 +329,42 @@ def test_development_comparison_uses_shared_protocol(number):
     path, = NOTEBOOK_DIRECTORY.glob(f"{number}_*.ipynb")
     cells = json.loads(path.read_text(encoding="utf-8"))["cells"]
     code = "\n".join("".join(c["source"]) for c in cells if c["cell_type"] == "code")
-    assert "protocol.development_comparison(df_universal_fold)" in code
-    assert "protocol.build_performance_summary(df_universal_fold)" in code
+    assert "model.development_comparison(df_universal_fold)" in code
+    assert "model.build_performance_summary(df_universal_fold)" in code
     annual_charts = ["".join(c["source"]) for c in cells
                      if c["cell_type"] == "code" and "Annual Break Capture" in "".join(c["source"])
                      and "plt.show(" in "".join(c["source"])]
     assert annual_charts
     assert all(".axhline(" not in chart for chart in annual_charts)
     if number == 13:
-        assert "protocol.run_randomized_search(" in code
+        assert "model.run_randomized_search(" in code
         assert "RandomizedSearchCV(" not in code
+
+
+@pytest.mark.parametrize("number", [12, 13])
+def test_notebooks_reuse_modeling_and_keep_experiments(number):
+    path, = NOTEBOOK_DIRECTORY.glob(f"{number}_*.ipynb")
+    cells = json.loads(path.read_text(encoding="utf-8"))["cells"]
+    code = "\n".join("".join(c["source"]) for c in cells if c["cell_type"] == "code")
+    tree = ast.parse(code)
+    functions = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
+    shared = {
+        "prepare_temporal_folds", "fit_or_load", "train_model", "build_baseline_scores",
+        "calculate_ranking_metrics", "build_evaluation_inputs", "evaluate_candidates",
+    }
+    assert not functions.intersection(shared | {"run_randomized_search", "run_ablation_study"})
+    assert all(f"model.{name}(" in code for name in shared)
+    assert "fixed_comparison" in code
+    if number == 12:
+        assert "model.run_ablation_study(" in code
+        assert "extra_features=new_features" in code
+        assert all(f"E{i:02d} " in code for i in range(14))
+        assert "audit_checks" in code and "additional_spatial_history" in code
+        assert "len(new_features) == 8" in code
+    else:
+        assert code.count("model.evaluate_top_configurations(") == 2
+        assert code.count("model.run_randomized_search(") == 2
+        assert "model.get_top_score_sources(" in code
+        assert "df_version_comparison" in code
+        assert "historical_windows = config.HISTORICAL_WINDOWS[VERSION]" in code
+        assert "window_scores" in code and "df_semester" in code
