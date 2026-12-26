@@ -183,3 +183,8 @@ src/hydrosight/eda/.DS_Store
 
 # Exploratory notebook exports are not operational datasets.
 /reports/eda/exports/
+
+# Local tracking secrets and artifacts; never commit.
+.env.mlflow
+/mlruns/
+/mlartifacts/

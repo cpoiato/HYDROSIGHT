@@ -1,0 +1,56 @@
+# Opt-in tracking services; never use this override for ordinary CI or DVC.
+services:
+  workspace:
+    build:
+      target: training
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+  mlflow-db:
+    image: postgres:17.12-bookworm
+    environment:
+      POSTGRES_DB: mlflow
+      POSTGRES_USER: mlflow
+      POSTGRES_PASSWORD: "${HYDROSIGHT_MLFLOW_DB_PASSWORD:?Set the dedicated MLflow database password}"
+    volumes:
+      - mlflow-db-data:/var/lib/postgresql/data
+    networks:
+      - mlflow-backend
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "mlflow", "-d", "mlflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  mlflow:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: mlflow-server
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+      - /var/tmp:mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      HYDROSIGHT_MLFLOW_DB_PASSWORD: "${HYDROSIGHT_MLFLOW_DB_PASSWORD:?Set the dedicated MLflow database password}"
+      AWS_EC2_METADATA_DISABLED: "true"
+    networks:
+      - default
+      - mlflow-backend
+    depends_on:
+      mlflow-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=5).read()"]
+      interval: 5s
+      timeout: 10s
+      retries: 40
+      start_period: 15s
+volumes:
+  mlflow-db-data:
+networks:
+  mlflow-backend:
+    internal: true
