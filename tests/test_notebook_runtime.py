@@ -136,14 +136,14 @@ def test_notebook_snapshot_assignments():
             assert len(retrieval) == 1
             call = retrieval[0].body[0]
             targets = ["data/pipeline/feature_engineering"]
-            if notebook_id == 12:
+            if notebook_id in (12, 13):
                 targets = [
                     "data/processed/spatial_grid.geojson.dvc",
                     "data/pipeline/preprocessed",
                     "data/pipeline/break_history",
                     "data/pipeline/feature_engineering",
                 ]
-            if notebook_id in (10, 13):
+            if notebook_id == 10:
                 targets.extend(["data/pipeline/break_history", "data/pipeline/preprocessed"])
             expected = ast.parse(f"retrieve_data(ROOT_DIR, repo_commit, {targets!r})").body[0]
             assert ast.dump(call) == ast.dump(expected)
@@ -353,9 +353,8 @@ def test_notebooks_reuse_modeling_and_keep_experiments(number):
         "calculate_ranking_metrics", "build_evaluation_inputs", "evaluate_candidates",
     }
     assert not functions.intersection(shared | {"run_randomized_search", "run_ablation_study"})
-    if number == 12:
-        # The window comparison uses the existing ablation scores.
-        shared -= {"fit_or_load", "calculate_ranking_metrics"}
+    # Shared training handles cache access and the universal evaluator computes rankings.
+    shared -= {"fit_or_load", "calculate_ranking_metrics"}
     assert all(f"model.{name}(" in code for name in shared)
     if number == 12:
         calls = [ast.unparse(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)]
@@ -372,10 +371,56 @@ def test_notebooks_reuse_modeling_and_keep_experiments(number):
         assert "len(references) * len(additions)" in code
         assert "layout=(-1, 2)" in code
     else:
-        assert "fixed_comparison" in code
-        assert code.count("model.evaluate_top_configurations(") == 2
-        assert code.count("model.run_randomized_search(") == 2
-        assert "model.get_top_score_sources(" in code
-        assert "df_version_comparison" in code
-        assert "historical_windows = config.HISTORICAL_WINDOWS[VERSION]" in code
-        assert "window_scores" in code and "df_semester" in code
+        assert "model.run_randomized_search(" in code
+        assert "model.display_search_results(" in code
+        assert "search.best_params_" in code
+        assert "config.rf_param_dist(" in code and "config.XGB_PARAM_DIST" in code
+        assert "model.calculate_classification_metrics(" in code
+        assert "model.calculate_selection_overlap(" in code
+        assert "allow_fit=False" in code
+        assert "assert_checkout(ROOT_DIR, repo_commit)" in code
+
+
+def test_notebook13_searches_every_panel_independently():
+    """Exercise the notebook search loop with a small in-memory fold fixture."""
+    import pandas as pd
+
+    path, = NOTEBOOK_DIRECTORY.glob("13_*.ipynb")
+    notebook = json.loads(path.read_text(encoding="utf-8"))
+    code = ["".join(c["source"]) for c in notebook["cells"] if c["cell_type"] == "code"]
+    setup = next(s for s in code if "additions = {" in s)
+    loop = next(s for s in code if "for experiment, extra in additions.items()" in s)
+    keys = ["cell_id", "reference_date"]
+    spatial = ["neighbor_breaks_last_12m", "neighbor_breaks_last_60m"]
+    diameter = "infra_diameter_weighted_mean"
+    base = [f"x{i}" for i in range(19)]
+    columns = keys + ["target_6m"] + base + spatial + [diameter]
+    panel = pd.DataFrame([[1] * len(columns)], columns=columns)
+    calls = []
+
+    def prepare(frame, version, extra_features):
+        assert version == "V2"
+        assert frame.columns.tolist() == keys + ["target_6m"] + base + extra_features
+        return {5: {1: frame}, 9: {1: frame.target_6m}}
+
+    def optimize(name, estimator, params, folds):
+        features = folds[5][1].columns[3:].tolist()
+        if estimator == "RF":
+            assert params["max_features"][-1] == len(features)
+        calls.append((name, estimator, features))
+        return {}, {}, {"candidate": name}, 0.4
+
+    scope = dict(panel=panel, diameter=diameter, pd=pd, display=lambda frame: None,
+                 rf="RF", xgb="XGB", optimize=optimize,
+                 model=SimpleNamespace(prepare_temporal_folds=prepare),
+                 config=SimpleNamespace(ROW_KEY=keys, EXCLUDED_COLUMNS=keys + ["target_6m"],
+                                        SPATIAL_FEATURES=spatial, XGB_PARAM_DIST={},
+                                        rf_param_dist=lambda version: {"max_features": [19]}))
+    exec(setup.split("reference = prepare_experiment")[0], scope)
+    scope.update(df_val={1: panel}, y_val={1: panel.target_6m})
+    exec(loop, scope)
+    expected = {"E00": base, "E13": base + spatial, "E16": base + [diameter],
+                "E21": base + spatial + [diameter]}
+    assert calls == [(f"{family} {study}", family, features)
+                     for study, features in expected.items() for family in ("RF", "XGB")]
+    assert all(params["candidate"] == name for name, params in scope["parameters"].items())
