@@ -5,8 +5,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from hydrosight.features.feature_engineering import validate_feature_dataframe
-
+from hydrosight.features.feature_engineering import (
+    DIAMETER,
+    validate_feature_dataframe,
+)
 
 @pytest.fixture
 def dataset():
@@ -41,6 +43,7 @@ def dataset():
         features[column] = values
     features["neighbor_breaks_last_12m"] = [0, 2, 1, 3]
     features["neighbor_breaks_last_60m"] = [1, 3, 4, 5]
+    features[DIAMETER] = [150.0, 0.0, 150.0, 0.0]
     return features, targets
 
 
@@ -52,8 +55,8 @@ def test_valid_dataset_report_and_input_preservation(dataset):
     assert report == {
         "status": "PASS",
         "rows": 4,
-        "columns": 24,
-        "predictor_columns": 21,
+        "columns": 25,
+        "predictor_columns": 22,
         "unique_sectors": 2,
         "reference_dates": 2,
         "first_reference": "2024-01-01T00:00:00",
@@ -136,6 +139,29 @@ def test_row_order_does_not_change_validation(dataset):
     (lambda f: f.assign(temp_min_missing_days_last_30d=30), "Inconsistent weather availability"),
     (lambda f: f.assign(temp_min_last_30d=[-15., -14., -10., -10.]), "Inconsistent weather features across sectors"),
     (lambda f: f.assign(precip_missing_days_last_30d=[0, 1, 1, 1]), "Inconsistent weather features across sectors"),
+    (lambda f: f.drop(columns=DIAMETER),
+     "Missing feature columns"),
+
+    (lambda f: f.assign(**{DIAMETER: "invalid"}),
+     "Invalid diameter feature dtype"),
+
+    (lambda f: f.assign(**{DIAMETER: True}),
+     "Invalid diameter feature dtype"),
+
+    (lambda f: f.assign(**{DIAMETER: 1 + 2j}),
+     "Invalid diameter feature dtype"),
+
+    (lambda f: f.assign(**{DIAMETER: np.nan}),
+     "Missing diameter feature values"),
+
+    (lambda f: f.assign(**{DIAMETER: np.inf}),
+     "Non-finite diameter feature values"),
+
+    (lambda f: f.assign(**{DIAMETER: -1.0}),
+     "Negative diameter feature values"),
+
+    (lambda f: f.assign(**{DIAMETER: [150., 0., 200., 0.]}),
+     "Inconsistent diameter values across reference dates"),
 ])
 def test_invalid_dataset_is_rejected(dataset, transform, message):
     features, targets = dataset

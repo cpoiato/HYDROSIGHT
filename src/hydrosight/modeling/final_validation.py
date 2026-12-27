@@ -4,19 +4,20 @@ import pandas as pd
 
 from . import config, data_preparation, shared_search, training
 
-PRIMARY = "XGB E16"
-REFERENCE = "RF E13"
+PRIMARY = config.FINAL_PRIMARY
+REFERENCE = config.FINAL_REFERENCE
 
 
 def refit(panel, parameters, device, allow_fit):
     """Freeze feature order and use the verified development winners."""
-    diameter = shared_search.DIAMETER
+    diameter = config.NOTEBOOK13_DIAMETER
     data_preparation.validate_dataset(panel, "V3", extra_features=[diameter])
-    base = panel.drop(columns=[*config.EXCLUDED_COLUMNS, *shared_search.SPATIAL, diameter])
+    # Retain the historical panel order and supplied parameters for cache keys.
+    base = panel.drop(columns=[*config.EXCLUDED_COLUMNS, *config.NOTEBOOK13_SPATIAL, diameter])
     models = {}
     for name in (PRIMARY, REFERENCE):
         family, study = name.split()
-        columns = [*base.columns, *shared_search.PANELS[study]]
+        columns = [*base.columns, *config.NOTEBOOK13_PANELS[study]]
         estimator, _ = shared_search.search_settings(family, len(columns), device)
         estimator.set_params(**parameters[name])
         models[name] = training.fit_or_load(
@@ -31,7 +32,7 @@ def load_test(path, panel):
     dates = data_preparation.holdout_months()
     date, sector = config.REFERENCE_DATE, config.SECTOR_ID
     test = pd.read_parquet(path, filters=[(date, ">=", dates.min()), (date, "<=", dates.max())])
-    diameter = shared_search.DIAMETER
+    diameter = config.NOTEBOOK13_DIAMETER
     mapping = panel[[sector, diameter]].drop_duplicates().set_index(sector)[diameter]
     if (not mapping.index.is_unique or test.duplicated(list(config.ROW_KEY)).any()
             or len(test) != len(mapping) * len(dates)

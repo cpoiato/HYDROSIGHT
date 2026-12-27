@@ -8,6 +8,7 @@ from pathlib import Path
 import geopandas as gpd
 import pandas as pd
 from shapely.geometry import shape
+from hydrosight.preprocessing.spatial_relationships import DIAMETER
 
 import numpy as np
 
@@ -363,8 +364,13 @@ def build_target_variable(
     df_grid: pd.DataFrame,
     df_break_history: pd.DataFrame,
     horizon_months: int = 6,
+    *,
+    observation_metadata: dict | None = None,
 ) -> pd.DataFrame:
-    """Build monthly binary targets from observed water main breaks."""
+    """Build monthly binary targets from observed water main breaks.
+
+    Optionally collect the exact observation metadata separately from the frame.
+    """
 
     study_start = pd.Period("2016-01", freq="M")
 
@@ -404,7 +410,10 @@ def build_target_variable(
     history["break_count"] = history["break_count"].astype("int64")
 
     # The observation cutoff is provisional, not certified source coverage.
-    observation_end = calculate_last_available_month(history)
+    cutoff_metadata = {} if observation_metadata is not None else None
+    observation_end = calculate_last_available_month(
+        history, observation_metadata=cutoff_metadata
+    )
 
     # Calculate the last reference month with a full future horizon
     last_reference_month = (
@@ -495,13 +504,25 @@ def build_target_variable(
     print("Total observations:", len(df_target))
     print(df_target[target_column].value_counts())
 
+    if observation_metadata is not None:
+        observation_metadata.update(
+            cutoff_metadata,
+            horizon_months=horizon_months,
+            last_valid_reference=str(last_reference_month),
+        )
+
     return df_target
 
 
 def calculate_last_available_month(
     df_break_history: pd.DataFrame,
+    *,
+    observation_metadata: dict | None = None,
 ) -> pd.Period:
-    """Calculate a conservative provisional observation cutoff."""
+    """Calculate a conservative provisional observation cutoff.
+
+    Optionally record its inputs and result without resolving the source again.
+    """
 
     from hydrosight.source_snapshots import locked_water_break_snapshot
 
@@ -533,6 +554,15 @@ def calculate_last_available_month(
         snapshot_month - 1,
         last_observed_month - 1,
     )
+
+    if observation_metadata is not None:
+        observation_metadata.update(
+            source_snapshot_utc=source.snapshot_utc,
+            last_observed_month=str(last_observed_month),
+            observation_end_month=str(last_available_month),
+            coverage_status="provisional",
+            cutoff_policy="min(snapshot_month_minus_one, last_observed_month_minus_one)",
+        )
 
     return last_available_month
 
@@ -599,7 +629,50 @@ def append_neighbor_features(
     if result["_merge"].ne("both").any():
         raise ValueError("Missing neighbor feature matches.")
     return result.drop(columns="_merge")
+def load_sector_diameter() -> pd.DataFrame:
+    """Load the canonical historical pipe diameter artifact."""
+    return pd.read_parquet(
+        PROJECT_ROOT
+        / "data/pipeline/spatial_relationships/sector_diameter.parquet"
+    )
 
+
+def append_diameter_feature(
+    df_feature: pd.DataFrame,
+    df_diameter: pd.DataFrame,
+    grid: pd.DataFrame,
+) -> pd.DataFrame:
+    """Append the approved static predictor without recomputing geometry."""
+    if not df_diameter.columns.is_unique:
+        raise ValueError("Duplicate diameter column names.")
+
+    if set(df_diameter.columns) != {"cell_id", DIAMETER}:
+        raise ValueError("Invalid sector diameter schema.")
+
+    ids = df_diameter["cell_id"]
+
+    if ids.isna().any() or not ids.is_unique:
+        raise ValueError("Invalid or duplicate diameter sector identifiers.")
+
+    if set(ids) != set(grid["cell_id"]):
+        raise ValueError("Sector diameter does not match the active grid.")
+
+    if DIAMETER in df_feature.columns:
+        raise ValueError("Diameter feature already exists.")
+
+    result = df_feature.merge(
+        df_diameter,
+        on="cell_id",
+        how="left",
+        validate="many_to_one",
+        indicator=True,
+        sort=False,
+    )
+
+    if result["_merge"].ne("both").any():
+        raise ValueError("Missing diameter feature matches.")
+
+    return result.drop(columns="_merge")
 
 def validate_feature_dataframe(
     df_feature: pd.DataFrame,
@@ -646,6 +719,7 @@ def validate_feature_dataframe(
         + temporal_columns
         + weather_columns
         + list(NEIGHBOR_COLUMNS)
+        + [DIAMETER]
     )
 
     # -------------------------------------------------
@@ -784,6 +858,32 @@ def validate_feature_dataframe(
     if neighbor[NEIGHBOR_COLUMNS[0]].gt(neighbor[NEIGHBOR_COLUMNS[1]]).any():
         raise ValueError("Inconsistent neighbor windows.")
 
+    # Validate the static historical infrastructure predictor.
+    diameter = df_feature[DIAMETER]
+
+    if (
+        not pd.api.types.is_numeric_dtype(diameter)
+        or pd.api.types.is_bool_dtype(diameter)
+        or pd.api.types.is_complex_dtype(diameter)
+    ):
+        raise ValueError("Invalid diameter feature dtype.")
+
+    if diameter.isna().any():
+        raise ValueError("Missing diameter feature values.")
+
+    if not np.isfinite(diameter.to_numpy(dtype=float)).all():
+        raise ValueError("Non-finite diameter feature values.")
+
+    if diameter.lt(0).any():
+        raise ValueError("Negative diameter feature values.")
+
+    if (
+        df_feature.groupby("cell_id")[DIAMETER]
+        .nunique(dropna=False)
+        .gt(1)
+        .any()
+    ):
+        raise ValueError("Inconsistent diameter values across reference dates.")
     # -------------------------------------------------
     # 5. Weather feature validation
     # -------------------------------------------------
@@ -895,7 +995,9 @@ def validate_feature_dataframe(
         "rows": len(df_feature),
         "columns": len(df_feature.columns),
         "predictor_columns": (
-            len(temporal_columns) + len(weather_columns) + len(NEIGHBOR_COLUMNS)
+            len(expected_columns)
+            - len(identifier_columns)
+            - len(target_columns)
         ),
         "unique_sectors": int(
             df_feature["cell_id"].nunique()
@@ -925,6 +1027,8 @@ def save_feature_dataframe(
     feature_checks: dict,
     geographic_checks: dict,
     output_dir: Path = FEATURE_OUTPUT_DIR,
+    *,
+    target_observation: dict | None = None,
 ) -> dict[str, Path]:
     """Persist validated feature engineering artifacts."""
 
@@ -950,6 +1054,8 @@ def save_feature_dataframe(
         "features": feature_checks,
         "geographic_context": geographic_checks,
     }
+    if target_observation:
+        validation_report["target_observation"] = target_observation
 
     df_feature.to_parquet(
         feature_path,
@@ -1064,7 +1170,10 @@ def main(output_dir: Path = FEATURE_OUTPUT_DIR) -> dict:
     baseline = print_historical_baseline(breaks_in_period, pipe_sector_ids)
 
 
-    df_target = build_target_variable(grid, df_break_history)
+    target_observation = {}
+    df_target = build_target_variable(
+        grid, df_break_history, observation_metadata=target_observation
+    )
 
     print("Unique sectors:", df_target["cell_id"].nunique())
 
@@ -1126,6 +1235,11 @@ def main(output_dir: Path = FEATURE_OUTPUT_DIR) -> dict:
     df_feature = build_feature_dataframe(df_target_model, df_temporal_features, df_weather_features)
     df_neighbor_features = build_neighbor_features(df_break_history, df_target_model, grid)
     df_feature = append_neighbor_features(df_feature, df_neighbor_features)
+    df_feature = append_diameter_feature(
+        df_feature,
+        load_sector_diameter(),
+        grid,
+    )
 
     feature_checks = validate_feature_dataframe(
         df_feature,
@@ -1140,6 +1254,7 @@ def main(output_dir: Path = FEATURE_OUTPUT_DIR) -> dict:
         feature_checks=feature_checks,
         geographic_checks=geographic_checks,
         output_dir=output_dir,
+        target_observation=target_observation,
     )
 
     print("\n=== FEATURE ENGINEERING OUTPUTS ===")
@@ -1152,6 +1267,7 @@ def main(output_dir: Path = FEATURE_OUTPUT_DIR) -> dict:
         "pipe_sector_ids": pipe_sector_ids,
         "baseline": baseline,
         "target": df_target_model,
+        "target_observation": target_observation,
         "temporal": df_temporal_features,
         "temporal_checks": temporal_checks,
         "weather": df_weather_features,

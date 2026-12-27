@@ -88,5 +88,6 @@ stages:
       - data/pipeline/preprocessed/schools.jsonl
       - data/pipeline/break_history/breaks_by_sector_month.csv
       - data/pipeline/spatial_relationships/sector_summary.jsonl
+      - data/pipeline/spatial_relationships/sector_diameter.parquet
     outs:
       - data/pipeline/feature_engineering

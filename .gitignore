@@ -191,3 +191,10 @@ src/hydrosight/eda/.DS_Store
 /data/processed/schools/
 /data/processed/water_breaks/
 /data/processed/weather/
+
+# MLflow local configuration and artifacts
+/.env.mlflow
+/mlruns/
+/mlartifacts/
+
+/.venv-mlflow/

@@ -15,9 +15,10 @@ from sklearn.ensemble import RandomForestClassifier
 
 from . import config, training
 
-DIAMETER = "infra_diameter_weighted_mean"
-SPATIAL = list(config.SPATIAL_FEATURES)
-PANELS = {"E00": [], "E13": SPATIAL, "E16": [DIAMETER], "E21": [*SPATIAL, DIAMETER]}
+# Public aliases retained for notebooks and the historical exchange protocol.
+DIAMETER = config.NOTEBOOK13_DIAMETER
+SPATIAL = config.NOTEBOOK13_SPATIAL
+PANELS = config.NOTEBOOK13_PANELS
 JOBS = tuple(f"{family} {study}" for study in PANELS for family in ("RF", "XGB"))
 MODES = {
     "RF": ("RF E13", "RF E16", "RF E21"),

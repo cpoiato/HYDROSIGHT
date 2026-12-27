@@ -1,4 +1,10 @@
-"""Validate HYDROSIGHT development data and build monthly cross-validation folds."""
+"""Validate HYDROSIGHT panels and build historical or operational monthly folds."""
+
+import json
+from dataclasses import dataclass
+from datetime import datetime
+from math import ceil
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -24,6 +30,15 @@ def validate_dataset(df_feature, version=None, *, extra_features=()):
     Pass the base version and explicitly list any experimental predictors.
     When omitted, the version is inferred from the base predictor count.
     """
+    return _validate_dataset(
+        df_feature, version, extra_features=extra_features,
+        months=pd.date_range(config.DEVELOPMENT_START, config.DEVELOPMENT_END, freq="MS"),
+        expected_sectors=config.EXPECTED_SECTORS,
+    )
+
+
+def _validate_dataset(df_feature, version=None, *, extra_features=(), months, expected_sectors):
+    """Shared panel validation; the caller supplies the calendar and population."""
     if not df_feature.columns.is_unique:
         raise ValueError("Duplicate column names.")
 
@@ -62,12 +77,11 @@ def validate_dataset(df_feature, version=None, *, extra_features=()):
 
     dates = df_feature[config.REFERENCE_DATE]
     calendar = dates.drop_duplicates().sort_values().reset_index(drop=True)
-    months = pd.date_range(config.DEVELOPMENT_START, config.DEVELOPMENT_END, freq="MS")
     if not calendar.isin(months).all() or len(calendar) != len(months):
         raise ValueError("Expected every development month start and no other dates.")
 
-    if (df_feature[config.SECTOR_ID].nunique() != config.EXPECTED_SECTORS
-            or not dates.value_counts().eq(config.EXPECTED_SECTORS).all()):
+    if (df_feature[config.SECTOR_ID].nunique() != expected_sectors
+            or not dates.value_counts().eq(expected_sectors).all()):
         raise ValueError("Every reference month must contain the same eligible sectors.")
 
     if set(config.SPATIAL_FEATURES).issubset(predictors):
@@ -89,6 +103,13 @@ def prepare_temporal_folds(df_feature, version=None, *, extra_features=()):
     index and row order so predictions remain aligned with sector records.
     """
     df_development = validate_dataset(df_feature, version, extra_features=extra_features)
+    return _prepare_temporal_folds(
+        df_feature, df_development, cv_params=config.CV_PARAMS, horizon_months=config.FORECAST_HORIZON,
+    )
+
+
+def _prepare_temporal_folds(df_feature, df_development, *, cv_params, horizon_months):
+    """Construct the same fold contract for either calendar without sorting input rows."""
     df_development_data = df_feature.reset_index(drop=True)
     dates = df_development_data[config.REFERENCE_DATE]
     months = df_development[config.REFERENCE_DATE]
@@ -103,8 +124,8 @@ def prepare_temporal_folds(df_feature, version=None, *, extra_features=()):
     validation_months = {}
     cv_folds = []
 
-    split = TimeSeriesSplit(**config.CV_PARAMS)
-    horizon = pd.DateOffset(months=config.FORECAST_HORIZON)
+    split = TimeSeriesSplit(**cv_params)
+    horizon = pd.DateOffset(months=horizon_months)
     for fold, (train_idx, val_idx) in enumerate(split.split(months), start=1):
         train_dates = months.iloc[train_idx]
         val_dates = months.iloc[val_idx]
@@ -125,6 +146,164 @@ def prepare_temporal_folds(df_feature, version=None, *, extra_features=()):
         df_development, df_development_data, x_development, y_development,
         df_train, df_val, x_train, y_train, x_val, y_val,
         cv_folds, validation_months,
+    )
+
+
+@dataclass(frozen=True)
+class OperationalCalendar:
+    """Validated reference bounds from the canonical feature artifacts."""
+
+    first_reference: pd.Timestamp
+    last_valid_reference: pd.Timestamp
+    observation_end_month: pd.Timestamp
+    last_observed_month: pd.Timestamp
+    source_snapshot_utc: str
+    coverage_status: str
+    cutoff_policy: str
+    horizon_months: int
+    sector_count: int
+
+    @property
+    def months(self):
+        return pd.date_range(self.first_reference, self.last_valid_reference, freq="MS")
+
+    @property
+    def cv_params(self):
+        # Keep the existing scientific split policy, not its historical dates.
+        return {**config.CV_PARAMS, "gap": self.horizon_months - 1}
+
+    @property
+    def selection_budget(self):
+        return ceil(self.sector_count * config.TOP_PERCENTAGE)
+
+
+def _report_month(value, name):
+    """Parse the exact YYYY-MM format used by target_observation."""
+    try:
+        if not isinstance(value, str):
+            raise ValueError
+        month = pd.Period(value, freq="M")
+        if str(month) != value:
+            raise ValueError
+        return month.to_timestamp()
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(f"Invalid target observation month: {name}.") from None
+
+
+def build_operational_calendar(df_feature, validation_report):
+    """Validate the canonical V3 panel against the persisted observation metadata.
+
+    This does not resolve a new snapshot or calculate a new cutoff. The
+    feature-engineering report is the authority; the panel must match it.
+    Historical holdout dates are not an operational independent test.
+    """
+    if not isinstance(validation_report, dict):
+        raise ValueError("Expected a feature validation report.")
+    report = validation_report.get("features")
+    observation = validation_report.get("target_observation")
+    if not isinstance(report, dict) or report.get("status") != "PASS":
+        raise ValueError("A passing feature validation report is required.")
+    if not isinstance(observation, dict):
+        raise ValueError("Target observation metadata is required.")
+
+    horizon = observation.get("horizon_months")
+    if type(horizon) is not int or horizon != config.FORECAST_HORIZON:
+        raise ValueError("Target observation horizon does not match the model target.")
+    last_reference = _report_month(observation.get("last_valid_reference"), "last_valid_reference")
+    observation_end = _report_month(observation.get("observation_end_month"), "observation_end_month")
+    last_observed = _report_month(observation.get("last_observed_month"), "last_observed_month")
+    if last_reference + pd.DateOffset(months=horizon - 1) != observation_end:
+        raise ValueError("Last valid reference does not match the observation horizon.")
+
+    snapshot = observation.get("source_snapshot_utc")
+    try:
+        stamp = datetime.strptime(snapshot, "%Y%m%dT%H%M%SZ")
+        if stamp.strftime("%Y%m%dT%H%M%SZ") != snapshot:
+            raise ValueError
+    except (TypeError, ValueError):
+        raise ValueError("Invalid source snapshot UTC.") from None
+    if (observation.get("coverage_status") != "provisional"
+            or not isinstance(observation.get("cutoff_policy"), str)
+            or not observation["cutoff_policy"]):
+        raise ValueError("Expected provisional target observation provenance.")
+    if observation_end >= last_observed or observation_end >= pd.Timestamp(stamp).to_period("M").to_timestamp():
+        raise ValueError("Observation end exceeds the conservative source bounds.")
+
+    if df_feature.empty or not set(config.EXCLUDED_COLUMNS).issubset(df_feature.columns):
+        raise ValueError("The canonical feature panel is empty or missing required identifiers.")
+    if not df_feature.columns.is_unique:
+        raise ValueError("Duplicate column names.")
+    dates = df_feature[config.REFERENCE_DATE]
+    if (not pd.api.types.is_datetime64_any_dtype(dates)
+            or dates.dt.tz is not None or dates.isna().any()
+            or not dates.dt.is_month_start.all() or not dates.eq(dates.dt.normalize()).all()):
+        raise ValueError("Expected non-null, timezone-naive monthly reference dates.")
+
+    first_reference = dates.min()
+    if dates.max() != last_reference:
+        raise ValueError("Feature dates do not end at the reported last valid reference.")
+    sector_count = df_feature[config.SECTOR_ID].nunique()
+    if sector_count <= 0:
+        raise ValueError("No eligible sectors in the canonical feature panel.")
+    calendar = OperationalCalendar(
+        first_reference=first_reference,
+        last_valid_reference=last_reference,
+        observation_end_month=observation_end,
+        last_observed_month=last_observed,
+        source_snapshot_utc=snapshot,
+        coverage_status=observation["coverage_status"],
+        cutoff_policy=observation["cutoff_policy"],
+        horizon_months=horizon,
+        sector_count=sector_count,
+    )
+    _validate_operational_panel(df_feature, calendar)
+
+    # Reject a stale or mismatched report, including a changed sector population.
+    actual = {
+        "rows": len(df_feature),
+        "columns": len(df_feature.columns),
+        "predictor_columns": len(df_feature.columns) - len(config.EXCLUDED_COLUMNS),
+        "unique_sectors": sector_count,
+        "reference_dates": len(calendar.months),
+        "first_reference": first_reference.isoformat(),
+        "last_reference": last_reference.isoformat(),
+        "duplicate_keys": 0,
+        "target_positive": int(df_feature[config.TARGET].eq(1).sum()),
+        "target_negative": int(df_feature[config.TARGET].eq(0).sum()),
+    }
+    for key, value in actual.items():
+        if report.get(key) != value:
+            raise ValueError(f"Feature validation report mismatch: {key}.")
+
+    params = calendar.cv_params
+    minimum_months = params["n_splits"] * params["test_size"] + params["gap"] + 1
+    if len(calendar.months) < minimum_months:
+        raise ValueError(f"Insufficient mature history: need at least {minimum_months} months.")
+    return calendar
+
+
+def _validate_operational_panel(df_feature, calendar):
+    """Apply the canonical V3-plus-diameter contract on a dynamic population."""
+    return _validate_dataset(
+        df_feature, "V3", extra_features=(config.NOTEBOOK13_DIAMETER,),
+        months=calendar.months, expected_sectors=calendar.sector_count,
+    )
+
+
+def load_operational_data(feature_path, report_path=None):
+    """Read the full mature feature panel and its adjacent validation report."""
+    if report_path is None:
+        report_path = Path(feature_path).with_name("validation_report.json")
+    report = json.loads(Path(report_path).read_text(encoding="utf-8"))
+    panel = pd.read_parquet(feature_path)
+    return panel, build_operational_calendar(panel, report)
+
+
+def prepare_operational_folds(df_feature, calendar):
+    """Return the existing twelve-item fold contract on the operational calendar."""
+    months = _validate_operational_panel(df_feature, calendar)
+    return _prepare_temporal_folds(
+        df_feature, months, cv_params=calendar.cv_params, horizon_months=calendar.horizon_months,
     )
 
 

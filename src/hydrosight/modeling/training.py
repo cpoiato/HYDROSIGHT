@@ -1,6 +1,7 @@
 """HYDROSIGHT training and notebook-compatible experiment caching.
 
-Mount the private Drive before use. Only load trusted joblib files.
+The operational fit_estimator needs no experiment cache or Drive.
+Mount the private Drive only for notebook caching. Only load trusted joblib files.
 Pass the complete tuple from prepare_temporal_folds as folds.
 By default, a missing fit raises CacheMiss instead of starting training.
 """
@@ -79,6 +80,72 @@ def _save(result, key, folder):
         temporary.unlink(missing_ok=True)
 
 
+def fit_estimator(estimator, x, y, experiment_name="estimator"):
+    """Clone and fit a fresh estimator without reading or writing any cache."""
+    if isinstance(estimator, RandomizedSearchCV):
+        raise ValueError("Use run_randomized_search to cache each fit separately.")
+    print(f"Training: {experiment_name}", flush=True)
+    return clone(estimator).fit(x, y)
+
+
+def build_final_estimator(name, *, device="cpu"):
+    """Construct a fresh, frozen candidate without creating a search or fitting."""
+    config.search_jobs(device)  # Reject unsupported devices even for a CPU forest.
+    params = config.final_candidate_parameters(name, device=device)
+    if name == config.FINAL_REFERENCE:
+        return RandomForestClassifier(**params)
+    from xgboost import XGBClassifier
+    return XGBClassifier(**params)
+
+
+def compare_operational_candidates(panel, history, calendar, *, device="cpu",
+                                   n_bootstrap=2000, seed=config.RANDOM_STATE):
+    """Fit six fresh fold estimators and evaluate eight candidates jointly.
+
+    This explicit operation is for operational cross-validation only. It uses
+    the canonical monthly split, fixed parameters and ordered features; fitted
+    fold estimators are not saved, registered, or used for production promotion.
+    """
+    from .data_preparation import prepare_operational_folds
+    from .evaluation import evaluate_operational_candidates
+
+    folds = prepare_operational_folds(panel, calendar)
+    df_val = folds[5]
+    x_train, y_train, x_val, _ = folds[6:10]
+    for fold, target in y_train.items():
+        if set(target.unique()) != {0, 1}:
+            raise ValueError(f"Fold {fold}: training requires both binary classes.")
+
+    # Construct both candidates before fitting, so a missing dependency fails
+    # without partially training one candidate.
+    names = (config.FINAL_PRIMARY, config.FINAL_REFERENCE)
+    estimators = {name: build_final_estimator(name, device=device) for name in names}
+    probabilities = {}
+    for name, estimator in estimators.items():
+        columns = list(config.final_candidate_features(name))
+        probabilities[name] = {}
+        for fold, train in x_train.items():
+            model = fit_estimator(
+                estimator, train[columns], y_train[fold], f"{name}_fold_{fold}",
+            )
+            classes = list(model.classes_)
+            if len(classes) != 2 or set(classes) != {0, 1}:
+                raise ValueError(f"{name}, fold {fold}: expected binary model classes.")
+            validation = x_val[fold][columns]
+            if not validation.index.equals(df_val[fold].index):
+                raise ValueError(f"{name}, fold {fold}: validation row order differs.")
+            scores = np.asarray(model.predict_proba(validation))
+            if (scores.shape != (len(validation), 2)
+                    or not np.isfinite(scores).all()
+                    or not ((scores >= 0) & (scores <= 1)).all()):
+                raise ValueError(f"{name}, fold {fold}: invalid predicted probabilities.")
+            probabilities[name][fold] = scores[:, classes.index(1)]
+
+    return evaluate_operational_candidates(
+        df_val, history, calendar, probabilities, n_bootstrap=n_bootstrap, seed=seed,
+    )
+
+
 def fit_or_load(estimator, x, y, experiment_name, *, version,
                 allow_fit=False, force_fit=config.FORCE_FIT, cache_group=None):
     """Reuse a compatible model. allow_fit enables misses, force_fit replaces it."""
@@ -95,10 +162,7 @@ def fit_or_load(estimator, x, y, experiment_name, *, version,
             if not allow_fit:
                 raise
 
-    if isinstance(estimator, RandomizedSearchCV):
-        raise ValueError("Use run_randomized_search to cache each fit separately.")
-    print(f"Training: {experiment_name}", flush=True)
-    model = clone(estimator).fit(x, y)
+    model = fit_estimator(estimator, x, y, experiment_name)
     _save(model, key, folder)
     return model
 

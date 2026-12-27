@@ -110,7 +110,7 @@ def test_missing_credentials_prevents_pull(tmp_path):
 
 
 def test_notebook_snapshot_assignments():
-    assert set(notebook_checkout.NOTEBOOK_REVISIONS) == set(range(1, 14))
+    assert set(notebook_checkout.NOTEBOOK_REVISIONS) == set(range(1, 15))
     assert len(set(notebook_checkout.NOTEBOOK_REVISIONS[i] for i in range(1, 11))) == 1
     assert notebook_checkout.NOTEBOOK_REVISIONS[11] != notebook_checkout.NOTEBOOK_REVISIONS[1]
     assert notebook_checkout.NOTEBOOK_REVISIONS[12] == notebook_checkout.NOTEBOOK_REVISIONS[11]

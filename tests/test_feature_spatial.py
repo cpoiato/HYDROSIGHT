@@ -69,6 +69,15 @@ def test_main_uses_same_population_for_baseline_and_temporal_targets(sectors, gr
         assert dataset in {"hospitals", "schools", "weather"}, dataset
         return pd.DataFrame()
 
+    diameter = pd.DataFrame({
+        "cell_id": [
+            "CELL_500_500",
+            "CELL_1000_500",
+            "CELL_1500_500",
+        ],
+        features.DIAMETER: [150.0, 0.0, 0.0],
+    })
+
     with (
         patch.object(features, "load_spatial_grid", return_value=grid),
         patch.object(features, "load_sector_summary", return_value=sectors) as read_summary,
@@ -98,10 +107,16 @@ def test_main_uses_same_population_for_baseline_and_temporal_targets(sectors, gr
         patch.object(features, "print_historical_baseline") as baseline,
         patch.object(features, "build_target_variable", return_value=targets),
         patch.object(features, "build_temporal_features", wraps=features.build_temporal_features) as temporal,
+        patch.object(
+            features,
+            "load_sector_diameter",
+            return_value=diameter,
+        ) as read_diameter,
     ):
         result = features.main(output_dir=tmp_path)
 
     read_summary.assert_called_once_with()
+    read_diameter.assert_called_once_with()
     assert result["pipe_sector_ids"] == {"CELL_500_500", "CELL_1500_500"}
     pd.testing.assert_frame_equal(result["target"], targets.loc[[0, 2]])
     assert result["temporal_checks"]["rows"] == 2
@@ -123,12 +138,22 @@ def test_main_uses_same_population_for_baseline_and_temporal_targets(sectors, gr
     checks = result["feature_checks"]
     assert checks["status"] == "PASS"
     assert checks["rows"] == 2
-    assert checks["columns"] == 24
-    assert checks["predictor_columns"] == 21
-    assert result["features"].columns[-5:].tolist() == [
-        "breaks_last_24m", "breaks_last_36m", "breaks_last_60m",
-        "neighbor_breaks_last_12m", "neighbor_breaks_last_60m",
+    assert checks["columns"] == 25
+    assert checks["predictor_columns"] == 22
+
+    assert result["features"].columns[-6:].tolist() == [
+        "breaks_last_24m",
+        "breaks_last_36m",
+        "breaks_last_60m",
+        "neighbor_breaks_last_12m",
+        "neighbor_breaks_last_60m",
+        features.DIAMETER,
     ]
+
+    assert result["features"][features.DIAMETER].tolist() == [
+        150.0, 0.0
+    ]
+
     assert checks["unique_sectors"] == 2
     assert checks["reference_dates"] == 1
     assert checks["duplicate_keys"] == 0
@@ -147,6 +172,7 @@ def test_main_uses_same_population_for_baseline_and_temporal_targets(sectors, gr
         result["geographic_context"].reset_index(drop=True),
         check_exact=True,
     )
+
     import json
     assert json.loads((tmp_path / "validation_report.json").read_text(encoding="utf-8")) == {
         "features": checks,
