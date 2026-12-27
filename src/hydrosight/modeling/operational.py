@@ -1,0 +1,303 @@
+"""Prepare immutable operational CV evidence, then optionally publish it to MLflow.
+
+The two commands deliberately support separate training and MLflow client
+environments. Neither command registers or promotes a model.
+"""
+
+import argparse
+from contextlib import contextmanager
+from dataclasses import asdict
+import fcntl
+from hashlib import sha256, file_digest
+from importlib import metadata
+import json
+from pathlib import Path
+import platform
+import subprocess
+import tempfile
+
+EXPERIMENT = "HYDROSIGHT-operational-comparison"
+ARTIFACTS = (
+    "ranked.parquet", "monthly.parquet", "folds.json", "comparison.json",
+    "selection.json", "provenance.json",
+)
+INPUTS = (
+    "data/pipeline/feature_engineering/features.parquet",
+    "data/pipeline/feature_engineering/validation_report.json",
+    "data/pipeline/break_history/breaks_by_sector_month.csv",
+    "dvc.lock",
+)
+
+
+def _json_bytes(value):
+    return (json.dumps(value, sort_keys=True, indent=2, allow_nan=False) + "\n").encode()
+
+
+def _write_json(path, value):
+    path.write_bytes(_json_bytes(value))
+
+
+def _read_json(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _hash(path):
+    with path.open("rb") as stream:
+        return file_digest(stream, "sha256").hexdigest()
+
+
+@contextmanager
+def _lock(path):
+    # Keep the lock inode stable across invocations; process exit releases it.
+    with path.open("a") as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        yield
+
+
+def _git(root, *args):
+    return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+
+
+def _source_metadata(root):
+    paths = sorted((root / "src/hydrosight/modeling").glob("*.py"))
+    paths += [root / "requirements-training.txt", root / "requirements-eda.txt"]
+    return {
+        "git_commit": _git(root, "rev-parse", "HEAD"),
+        "git_dirty": bool(_git(root, "status", "--porcelain")),
+        "source_sha256": {str(path.relative_to(root)): _hash(path) for path in paths},
+    }
+
+
+def _input_hashes(root):
+    return {name: _hash(root / name) for name in INPUTS}
+
+
+def _environment():
+    return {
+        "python": platform.python_version(),
+        "platform": platform.platform(),
+        "packages": {
+            name: metadata.version(name)
+            for name in ("numpy", "pandas", "scikit-learn", "scipy", "xgboost", "joblib", "pyarrow")
+        },
+    }
+
+
+def _records(frame):
+    # Preserve Python numeric values (no presentation rounding).
+    return frame.to_dict(orient="records")
+
+
+def prepare_operational_run(repo_root, output_dir, *, device="cpu", n_bootstrap=2000,
+                            seed=None):
+    """Fit only the six CV models and persist evidence in a new directory."""
+    from . import baselines, config, data_preparation, evaluation, training
+
+    root, output = Path(repo_root).resolve(), Path(output_dir).resolve()
+    if output == root or root in output.parents:
+        raise ValueError("Use an evidence directory outside the repository.")
+    if type(n_bootstrap) is not int or n_bootstrap < 2:
+        raise ValueError("Expected at least two bootstrap replicates.")
+    seed = config.RANDOM_STATE if seed is None else seed
+    if type(seed) is not int or seed < 0:
+        raise ValueError("Expected a non-negative bootstrap seed.")
+    config.search_jobs(device)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with _lock(output.with_name(output.name + ".lock")):
+        if output.exists():
+            raise FileExistsError(output)
+        inputs, source = _input_hashes(root), _source_metadata(root)
+        environment = _environment()
+        panel, calendar = data_preparation.load_operational_data(
+            root / INPUTS[0], root / INPUTS[1])
+        history = data_preparation.load_break_history(
+            root / INPUTS[2], through=calendar.observation_end_month)
+        names = (config.FINAL_PRIMARY, config.FINAL_REFERENCE)
+        provenance = {
+            **source, "input_sha256": inputs, "environment": environment,
+            "calendar": {key: value.isoformat() if hasattr(value, "isoformat") else value
+                         for key, value in asdict(calendar).items()},
+            "cv_params": calendar.cv_params, "selection_budget": calendar.selection_budget,
+            "top_percentage": config.TOP_PERCENTAGE,
+            "ranking": {"columns": config.RANK_COLUMNS, "ascending": config.RANK_ASCENDING},
+            "device": device, "bootstrap": {"replicates": n_bootstrap, "seed": seed},
+            "candidates": {
+                name: {"features": config.final_candidate_features(name),
+                       "parameters": config.final_candidate_parameters(name, device=device)}
+                for name in names
+            },
+            "baseline_rules": baselines.COMPARISON_RULES,
+            "evaluation_scope": "operational_cross_validation",
+        }
+        ranked, monthly, folds, comparison = training.compare_operational_candidates(
+            panel, history, calendar, device=device, n_bootstrap=n_bootstrap, seed=seed)
+        selection = evaluation.select_operational_candidate(comparison, folds, calendar)
+        if inputs != _input_hashes(root) or source != _source_metadata(root):
+            raise RuntimeError("Inputs or source changed during the operational comparison.")
+
+        # Publish the directory only after every artifact is complete and verified.
+        with tempfile.TemporaryDirectory(dir=output.parent, prefix=".hydrosight-") as temporary:
+            staging = Path(temporary) / "evidence"
+            staging.mkdir()
+            ranked.to_parquet(staging / "ranked.parquet", index=False)
+            monthly.to_parquet(staging / "monthly.parquet", index=False)
+            for filename, data in (
+                ("folds.json", _records(folds)), ("comparison.json", _records(comparison)),
+                ("selection.json", selection), ("provenance.json", provenance),
+            ):
+                _write_json(staging / filename, data)
+            hashes = {name: _hash(staging / name) for name in ARTIFACTS}
+            _write_json(staging / "manifest.json", {
+                "schema_version": 1,
+                "execution_id": sha256(_json_bytes(hashes)).hexdigest(),
+                "artifacts": hashes,
+            })
+            manifest = verify_bundle(staging)
+            if output.exists():
+                raise FileExistsError(output)
+            staging.rename(output)
+    return manifest
+
+
+def verify_bundle(bundle):
+    """Check the exact artifact set and its content identity without MLflow or fit."""
+    bundle = Path(bundle)
+    expected = set(ARTIFACTS) | {"manifest.json"}
+    if bundle.is_symlink() or not bundle.is_dir():
+        raise ValueError("Expected an evidence directory.")
+    if {path.name for path in bundle.iterdir()} != expected:
+        raise ValueError("Unexpected or missing evidence files.")
+    if any((bundle / name).is_symlink() or not (bundle / name).is_file()
+           for name in expected):
+        raise ValueError("Evidence must contain regular files.")
+    manifest = _read_json(bundle / "manifest.json")
+    hashes = {name: _hash(bundle / name) for name in ARTIFACTS}
+    if manifest != {
+        "schema_version": 1, "execution_id": sha256(_json_bytes(hashes)).hexdigest(),
+        "artifacts": hashes,
+    }:
+        raise ValueError("Evidence integrity verification failed.")
+    selection = _read_json(bundle / "selection.json")
+    if selection.get("production_approved") is not False:
+        raise ValueError("Operational comparison cannot approve production.")
+    return manifest
+
+
+def _tracking():
+    if __package__:
+        from .tracking import IMPORT_ID_TAG, Tracking
+    else:
+        # Direct script execution in the isolated MLflow client environment.
+        from tracking import IMPORT_ID_TAG, Tracking
+    return IMPORT_ID_TAG, Tracking
+
+
+def _metrics(rows, *, fold=False):
+    return {
+        f'{row["candidate"].replace(" ", "_")}'
+        + (f'.fold_{row["fold"]}' if fold else "")
+        + f".{key}": value
+        for row in rows for key, value in row.items()
+        if key != "fold" and type(value) in (float, int)
+    }
+
+
+def publish_operational_run(bundle, *, verified_execution_id, tracking_uri=None):
+    """Publish one completed comparison; reruns never create another run.
+
+    Publication is independent of training and of the historical model registry.
+    """
+    original = Path(bundle)
+    if original.is_symlink():
+        raise ValueError("Expected an evidence directory, not a symlink.")
+    bundle = original.resolve()
+    with _lock(bundle.with_name(bundle.name + ".lock")):
+        manifest = verify_bundle(bundle)
+        identity = manifest["execution_id"]
+        if identity != verified_execution_id:
+            raise ValueError("Execution ID differs from the reviewed evidence.")
+        provenance = _read_json(bundle / "provenance.json")
+        selection = _read_json(bundle / "selection.json")
+        comparison = _read_json(bundle / "comparison.json")
+        folds = _read_json(bundle / "folds.json")
+        import_tag, Tracking = _tracking()
+        tracker = Tracking(tracking_uri)
+        experiment = tracker.get_or_create_experiment(EXPERIMENT)
+        existing = tracker.find_import(experiment, identity)
+        if existing is not None:
+            if (existing.info.status != "FINISHED"
+                    or existing.data.tags.get("hydrosight.evidence_sha256") != identity):
+                raise RuntimeError("Existing publication requires manual review.")
+            return existing.info.run_id, False
+
+        tags = {
+            import_tag: identity, "hydrosight.evidence_sha256": identity,
+            "hydrosight.phase": provenance["evaluation_scope"],
+            "hydrosight.source_snapshot": provenance["calendar"]["source_snapshot_utc"],
+            "hydrosight.git_commit": provenance["git_commit"],
+            "hydrosight.coverage": selection["coverage_status"],
+            "hydrosight.best_observed_ml": selection["best_observed_ml"],
+            "hydrosight.eligible_candidate": selection["eligible_candidate"] or "none",
+            "hydrosight.production_approved": "false",
+        }
+        parameters = {
+            "device": provenance["device"],
+            "selection_budget": provenance["selection_budget"],
+            "top_percentage": provenance["top_percentage"],
+            "bootstrap_replicates": provenance["bootstrap"]["replicates"],
+            "bootstrap_seed": provenance["bootstrap"]["seed"],
+            "cv_params": json.dumps(provenance["cv_params"], sort_keys=True),
+            "selection_policy": json.dumps(selection["policy"], sort_keys=True),
+            "baseline_rules": json.dumps(provenance["baseline_rules"], sort_keys=True),
+        }
+        for name, candidate in provenance["candidates"].items():
+            prefix = name.replace(" ", "_")
+            parameters[f"{prefix}.features"] = json.dumps(candidate["features"])
+            parameters.update({f"{prefix}.{key}": value
+                               for key, value in candidate["parameters"].items()})
+        with tracker.run(experiment, f"Operational comparison {identity[:12]}", tags=tags) as run_id:
+            tracker.log_parameters(run_id, parameters)
+            tracker.log_metrics(run_id, _metrics(comparison))
+            for fold in sorted({row["fold"] for row in folds}):
+                tracker.log_metrics(run_id, _metrics(
+                    [row for row in folds if row["fold"] == fold], fold=True), step=fold)
+            for filename in (*ARTIFACTS, "manifest.json"):
+                tracker.log_artifact(run_id, bundle / filename, artifact_path="evidence")
+            if verify_bundle(bundle) != manifest:
+                raise RuntimeError("Evidence changed during publication.")
+        return run_id, True
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    prepare = commands.add_parser("prepare", help="Explicitly train the six CV estimators")
+    prepare.add_argument("--repo-root", type=Path, default=Path.cwd())
+    prepare.add_argument("--output-dir", type=Path, required=True)
+    prepare.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
+    prepare.add_argument("--n-bootstrap", type=int, default=2000)
+    prepare.add_argument("--seed", type=int)
+    verify = commands.add_parser("verify", help="Verify local evidence without training")
+    verify.add_argument("--bundle", type=Path, required=True)
+    publish = commands.add_parser("publish", help="Publish reviewed evidence without training")
+    publish.add_argument("--bundle", type=Path, required=True)
+    publish.add_argument("--verified-execution-id", required=True)
+    args = parser.parse_args(argv)
+    if args.command == "prepare":
+        if not __package__:
+            parser.error("Run prepare with python -m hydrosight.modeling.operational.")
+        manifest = prepare_operational_run(args.repo_root, args.output_dir, device=args.device,
+                                           n_bootstrap=args.n_bootstrap, seed=args.seed)
+        print("Prepared evidence:", manifest["execution_id"])
+        print(json.dumps(_read_json(args.output_dir / "selection.json"), indent=2))
+    elif args.command == "verify":
+        print("Verified evidence:", verify_bundle(args.bundle)["execution_id"])
+        print(json.dumps(_read_json(args.bundle / "selection.json"), indent=2))
+    else:
+        run_id, created = publish_operational_run(
+            args.bundle, verified_execution_id=args.verified_execution_id)
+        print("PUBLISHED" if created else "SKIP", run_id)
+
+
+if __name__ == "__main__":
+    main()

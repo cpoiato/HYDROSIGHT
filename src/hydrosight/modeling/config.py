@@ -118,6 +118,14 @@ RANK_ASCENDING = (False, True)
 
 # One experimental target, expressed as a fraction of positive sector-months.
 RECALL_TOP10_TARGET = 0.40
+# Operational screening policy. Recall and gain use percentage units.
+OPERATIONAL_ELIGIBILITY = {
+    "min_mean_recall_pct": 100 * RECALL_TOP10_TARGET,
+    "min_fold_recall_pct": 100 * RECALL_TOP10_TARGET,
+    "min_gain_pp_exclusive": 0.0,
+    "min_gain_ci_low_pp_exclusive": 0.0,
+    "required_coverage_status": "confirmed",
+}
 NOTEBOOK09_RECALL_TARGET = RECALL_TOP10_TARGET  # Existing Colab notebooks.
 NOTEBOOK09_CACHE = "nb09_monthly_recall_v1"
 

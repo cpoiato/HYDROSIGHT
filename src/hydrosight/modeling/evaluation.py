@@ -611,3 +611,85 @@ def _evaluate_operational(df_val, df_history, calendar, model_score_sources, *,
     folds, summary = _sector_bootstrap(ranked, folds, n_bootstrap=n_bootstrap, seed=seed,
                                        baseline_ids=tuple(COMPARISON_RULES))
     return ranked, monthly, folds, summary.reset_index(drop=True)
+
+
+def select_operational_candidate(comparison, folds, calendar):
+    """Screen the two ML candidates without granting production approval.
+
+    The existing eight-candidate evaluation supplies the point estimates and
+    paired intervals. No metrics, rankings, or bootstrap draws are recomputed.
+    """
+    from .baselines import COMPARISON_RULES
+
+    names = (config.FINAL_PRIMARY, config.FINAL_REFERENCE)
+    expected = set(COMPARISON_RULES) | set(names)
+    if (comparison["candidate"].duplicated().any()
+            or set(comparison["candidate"]) != expected
+            or set(folds["candidate"]) != expected):
+        raise ValueError("Expected the complete eight-candidate comparison.")
+    values = comparison.set_index("candidate")
+    recall = folds.pivot(index="candidate", columns="fold", values="recall_pct")
+    split_ids = set(range(1, calendar.cv_params["n_splits"] + 1))
+    if (set(recall.columns) != split_ids
+            or not folds["selected"].eq(calendar.cv_params["test_size"]
+                                        * calendar.selection_budget).all()
+            or not np.isfinite(recall.to_numpy()).all()
+            or not ((recall >= 0) & (recall <= 100)).all().all()
+            or not np.allclose(values["mean_recall_pct"],
+                               recall.mean(axis=1).reindex(values.index),
+                               rtol=0, atol=1e-8)):
+        raise ValueError("Inconsistent operational fold recalls or selection budget.")
+
+    for column in ("mean_recall_pct", "recall_ci_low_pct", "recall_ci_high_pct",
+                   "gain_vs_best_baseline_pp", "gain_ci_low_pp", "gain_ci_high_pp"):
+        numbers = values[column]
+        limit = -100 if column.startswith("gain") else 0
+        if not np.isfinite(numbers).all() or not numbers.between(limit, 100).all():
+            raise ValueError(f"Invalid comparison metric: {column}")
+    if (not values["recall_ci_low_pct"].le(values["recall_ci_high_pct"]).all()
+            or not values["gain_ci_low_pp"].le(values["gain_ci_high_pp"]).all()
+            or not comparison["bootstrap_valid"].gt(0).all()
+            or not folds["bootstrap_valid"].gt(0).all()):
+        raise ValueError("Invalid bootstrap evidence.")
+
+    ordered = comparison.sort_values(
+        ["mean_recall_pct", "candidate"], ascending=[False, True])
+    best_baseline = ordered.loc[ordered["candidate"].isin(COMPARISON_RULES)].iloc[0]["candidate"]
+    if (not values["best_baseline"].eq(best_baseline).all()
+            or not np.allclose(values["gain_vs_best_baseline_pp"],
+                               values["mean_recall_pct"] - values.loc[best_baseline, "mean_recall_pct"],
+                               rtol=0, atol=1e-8)):
+        raise ValueError("Inconsistent statistical reference or gain.")
+
+    policy = dict(config.OPERATIONAL_ELIGIBILITY)
+    decisions = {}
+    for name in ordered.loc[ordered["candidate"].isin(names), "candidate"]:
+        row = values.loc[name]
+        checks = {
+            "mean_recall": bool(row["mean_recall_pct"] >= policy["min_mean_recall_pct"]),
+            "positive_gain": bool(row["gain_vs_best_baseline_pp"] > policy["min_gain_pp_exclusive"]),
+            "fold_stability": bool(recall.loc[name].ge(policy["min_fold_recall_pct"]).all()),
+            "positive_gain_ci": bool(row["gain_ci_low_pp"] > policy["min_gain_ci_low_pp_exclusive"]),
+            "confirmed_coverage": calendar.coverage_status == policy["required_coverage_status"],
+        }
+        decisions[name] = {
+            "checks": checks,
+            "eligible": all(checks.values()),
+            "failed_checks": [key for key, passed in checks.items() if not passed],
+            "mean_recall_pct": float(row["mean_recall_pct"]),
+            "gain_vs_best_baseline_pp": float(row["gain_vs_best_baseline_pp"]),
+            "gain_ci_low_pp": float(row["gain_ci_low_pp"]),
+            "gain_ci_high_pp": float(row["gain_ci_high_pp"]),
+            "fold_recall_pct": {str(k): float(v) for k, v in recall.loc[name].items()},
+        }
+    return {
+        "policy": policy,
+        "coverage_status": calendar.coverage_status,
+        "best_observed_candidate": ordered.iloc[0]["candidate"],
+        "best_observed_ml": next(iter(decisions)),
+        "best_baseline": best_baseline,
+        "eligible_candidate": next((name for name, decision in decisions.items()
+                                    if decision["eligible"]), None),
+        "production_approved": False,
+        "candidates": decisions,
+    }
