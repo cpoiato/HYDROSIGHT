@@ -1,4 +1,4 @@
-"""HYDROSIGHT development evaluation using existing scores only.
+"""HYDROSIGHT ranking evaluation using existing scores only.
 
 Validation rows are sector-months. Annual event counts use only the configured
 non-overlapping reference months. No estimator, cache or training is needed.
@@ -9,7 +9,7 @@ import pandas as pd
 from sklearn.metrics import average_precision_score
 
 from . import config
-from .data_preparation import validate_break_history
+from .data_preparation import holdout_months, validate_break_history
 
 _SECTOR = config.SECTOR_ID
 _DATE = config.REFERENCE_DATE
@@ -223,13 +223,17 @@ def add_ranking_metrics(table):
     return table
 
 
-def _validate_population(validation):
+def _validate_population(validation, *, holdout=False):
     """Check the common validation population before ranking each candidate."""
-    dates = pd.date_range(end=config.DEVELOPMENT_END, freq="MS",
-                          periods=config.N_SPLITS * config.TEST_SIZE)
-    fold_by_date = pd.Series(
-        np.repeat(np.arange(1, config.N_SPLITS + 1), config.TEST_SIZE), index=dates
-    )
+    if holdout:
+        dates = holdout_months()
+        fold_by_date = pd.Series(1, index=dates)
+    else:
+        dates = pd.date_range(end=config.DEVELOPMENT_END, freq="MS",
+                              periods=config.N_SPLITS * config.TEST_SIZE)
+        fold_by_date = pd.Series(
+            np.repeat(np.arange(1, config.N_SPLITS + 1), config.TEST_SIZE), index=dates
+        )
     if (validation.isna().any().any()
             or validation.duplicated(list(config.ROW_KEY)).any()
             or not validation[_TARGET].isin([0, 1]).all()
@@ -240,7 +244,6 @@ def _validate_population(validation):
 
 
 def _rank(validation, scores, budget):
-    _validate_population(validation)
     if (scores.isna().any().any()
             or scores.duplicated(["candidate", *_KEYS]).any()
             or not np.isfinite(scores["score"]).all()
@@ -360,11 +363,11 @@ def _fold_results(monthly, ranked):
     return folds.merge(metrics, on=keys, validate="one_to_one")
 
 
-def _annual_counts(monthly, budget):
+def _annual_counts(monthly, budget, years=config.VALIDATION_YEARS):
     semesters = monthly.loc[monthly[_DATE].dt.month.isin(config.EVALUATION_MONTHS)]
     annual = _aggregate(semesters, ["candidate", "year"], _COUNTS + _EVENTS)
     expected = len(config.EVALUATION_MONTHS) * budget
-    if (set(annual["year"]) != set(config.VALIDATION_YEARS)
+    if (set(annual["year"]) != set(years)
             or not annual["selected"].eq(expected).all()):
         raise ValueError("Incomplete semester coverage or incorrect annual budget.")
 
@@ -373,8 +376,8 @@ def _annual_counts(monthly, budget):
     return annual
 
 
-def _annual_results(monthly, budget):
-    annual = _annual_counts(monthly, budget)
+def _annual_results(monthly, budget, years):
+    annual = _annual_counts(monthly, budget, years)
     baselines = annual.loc[annual["candidate"].isin(config.BASELINE_IDS)]
     best = baselines.groupby("year")["capture_pct"].max()
     winners = baselines.loc[baselines["capture_pct"].eq(baselines["year"].map(best))]
@@ -386,20 +389,23 @@ def _annual_results(monthly, budget):
 
 
 def evaluate_candidates(validation, scores, history, source_dates,
-                        budget=config.SELECTION_BUDGET):
+                        budget=config.SELECTION_BUDGET, *, holdout=False):
     """Return ranked rows, monthly metrics, fold diagnostics and annual metrics.
 
-    history must cover all grid sectors through OUTCOMES_END. source_dates
+    Use holdout=True only for the complete, pooled test calendar.
+    History must cover all grid sectors through the final outcome. source_dates
     contains one date per source event, including events outside the grid.
     """
     validation = validation[[*_KEYS, _TARGET]].copy()
     scores = scores[["candidate", *_KEYS, "score"]].copy()
     for table in (validation, scores):
         table[_DATE] = pd.to_datetime(table[_DATE], errors="raise").astype("datetime64[ns]")
+    _validate_population(validation, holdout=holdout)
+    years = holdout_months().year.unique() if holdout else config.VALIDATION_YEARS
     ranked = _rank(validation, scores, budget)
     lookup = _semester_events(validation, history, source_dates)
     monthly = _monthly_results(ranked, lookup)
-    return ranked, monthly, _fold_results(monthly, ranked), _annual_results(monthly, budget)
+    return ranked, monthly, _fold_results(monthly, ranked), _annual_results(monthly, budget, years)
 
 
 def build_performance_summary(fold_summary, annual=None):

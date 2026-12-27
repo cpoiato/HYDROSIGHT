@@ -141,16 +141,26 @@ def validate_break_history(history):
     return history
 
 
-def load_break_history(path):
-    """Load development history through the final outcome month."""
+def load_break_history(path, *, through=config.OUTCOMES_END):
+    """Load history through the requested outcome month."""
     history = validate_break_history(pd.read_csv(path))
-    return history.loc[history["month"].between(config.HISTORY_START, config.OUTCOMES_END)].copy()
+    return history.loc[history["month"].between(config.HISTORY_START, through)].copy()
 
 
-def load_source_dates(path):
+def load_source_dates(path, *, through=config.OUTCOMES_END):
     """Keep one date per source event including events outside the grid."""
     dates = pd.to_datetime(pd.read_json(path, lines=True)["break_date"], errors="raise")
     if dates.isna().any():
         raise ValueError("Missing source event dates.")
-    end = pd.Timestamp(config.OUTCOMES_END) + pd.DateOffset(months=1)
+    end = pd.Timestamp(through) + pd.offsets.MonthBegin(1)
     return dates.loc[dates.between(config.HISTORY_START, end, inclusive="left")].copy()
+
+
+def holdout_months():
+    """Use only full forecast windows inside the test period."""
+    stop = pd.Timestamp(config.TEST_END) + pd.Timedelta(days=1)
+    horizon = pd.DateOffset(months=config.FORECAST_HORIZON)
+    start = pd.Timestamp(config.TEST_START)
+    if pd.Timestamp(config.DEVELOPMENT_END) + horizon > start or stop > pd.Timestamp(config.RESERVE_START):
+        raise ValueError("Forecast windows overlap development or reserve.")
+    return pd.date_range(start, stop - horizon, freq="MS")

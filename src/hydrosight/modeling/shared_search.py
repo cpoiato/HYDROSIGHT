@@ -25,6 +25,7 @@ MODES = {
     "XGB": tuple(job for job in JOBS if job.startswith("XGB")),
     "ALL": JOBS,
     "EVALUATION": (),
+    "FINAL": (),
 }
 MODES["COLAB"] = MODES["RF_E00"] + MODES["XGB"]
 
