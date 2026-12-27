@@ -101,6 +101,8 @@ CACHE_DIRS = {
     "V3": CACHE_ROOT / "model_cache_v3",
 }
 CACHE_VERSION = "1"
+NOTEBOOK13_FOLDER = "nb13_parallel"
+NOTEBOOK13_LOCAL_CACHE = Path.home() / ".cache" / "hydrosight" / "model_cache_v3"
 FORCE_FIT = False
 
 # Parallelize one level at a time. Pass the actual device explicitly.
