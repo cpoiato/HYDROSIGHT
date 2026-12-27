@@ -135,6 +135,9 @@ def test_notebook_snapshot_assignments():
                          if c["cell_type"] == "code" and "retrieve_data(" in "".join(c["source"])]
             assert len(retrieval) == 1
             call = retrieval[0].body[0]
+            if notebook_id == 13:
+                assert isinstance(call, ast.If) and ast.unparse(call.test) == "not LOCAL"
+                call = call.body[0]
             targets = ["data/pipeline/feature_engineering"]
             if notebook_id in (12, 13):
                 targets = [
@@ -337,7 +340,7 @@ def test_development_comparison_uses_shared_protocol(number):
     assert annual_charts
     assert all(".axhline(" not in chart for chart in annual_charts)
     if number == 13:
-        assert "model.run_randomized_search(" in code
+        assert "shared_search.run_search(" in code
         assert "RandomizedSearchCV(" not in code
 
 
@@ -355,6 +358,8 @@ def test_notebooks_reuse_modeling_and_keep_experiments(number):
     assert not functions.intersection(shared | {"run_randomized_search", "run_ablation_study"})
     # Shared training handles cache access and the universal evaluator computes rankings.
     shared -= {"fit_or_load", "calculate_ranking_metrics"}
+    if number == 13:
+        shared.remove("train_model")  # shared_search reloads the winning folds.
     assert all(f"model.{name}(" in code for name in shared)
     if number == 12:
         calls = [ast.unparse(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)]
@@ -371,56 +376,54 @@ def test_notebooks_reuse_modeling_and_keep_experiments(number):
         assert "len(references) * len(additions)" in code
         assert "layout=(-1, 2)" in code
     else:
-        assert "model.run_randomized_search(" in code
-        assert "model.display_search_results(" in code
-        assert "search.best_params_" in code
-        assert "config.rf_param_dist(" in code and "config.XGB_PARAM_DIST" in code
+        assert "shared_search.run_search(" in code
+        assert "shared_search.collect(" in code
+        assert "shared_search.share_panel(" in code
         assert "model.calculate_classification_metrics(" in code
         assert "model.calculate_selection_overlap(" in code
-        assert "allow_fit=False" in code
         assert "assert_checkout(ROOT_DIR, repo_commit)" in code
+        assert "if ready:" in code
 
 
 def test_notebook13_searches_every_panel_independently():
-    """Exercise the notebook search loop with a small in-memory fold fixture."""
+    """The split workers together must perform the same eight independent jobs."""
     import pandas as pd
+    from hydrosight.modeling import shared_search as shared
 
     path, = NOTEBOOK_DIRECTORY.glob("13_*.ipynb")
-    notebook = json.loads(path.read_text(encoding="utf-8"))
-    code = ["".join(c["source"]) for c in notebook["cells"] if c["cell_type"] == "code"]
-    setup = next(s for s in code if "additions = {" in s)
-    loop = next(s for s in code if "for experiment, extra in additions.items()" in s)
+    cells = json.loads(path.read_text(encoding="utf-8"))["cells"]
+    code = ["".join(c["source"]) for c in cells if c["cell_type"] == "code"]
+    setup = next(s for s in code if "def prepare_experiment" in s)
+    loop = next(s for s in code if "shared_search.run_search(" in s)
     keys = ["cell_id", "reference_date"]
+    base = [f"x{i}" for i in range(19)]
     spatial = ["neighbor_breaks_last_12m", "neighbor_breaks_last_60m"]
     diameter = "infra_diameter_weighted_mean"
-    base = [f"x{i}" for i in range(19)]
     columns = keys + ["target_6m"] + base + spatial + [diameter]
     panel = pd.DataFrame([[1] * len(columns)], columns=columns)
-    calls = []
+    calls = {}
 
     def prepare(frame, version, extra_features):
         assert version == "V2"
         assert frame.columns.tolist() == keys + ["target_6m"] + base + extra_features
         return {5: {1: frame}, 9: {1: frame.target_6m}}
 
-    def optimize(name, estimator, params, folds):
-        features = folds[5][1].columns[3:].tolist()
-        if estimator == "RF":
-            assert params["max_features"][-1] == len(features)
-        calls.append((name, estimator, features))
-        return {}, {}, {"candidate": name}, 0.4
+    def run_search(folder, name, folds, signature, n_iter, device, allow_fit):
+        assert name not in calls and n_iter == 50
+        calls[name] = folds[5][1].columns[3:].tolist()
 
-    scope = dict(panel=panel, diameter=diameter, pd=pd, display=lambda frame: None,
-                 rf="RF", xgb="XGB", optimize=optimize,
+    scope = dict(panel=panel, diameter=diameter, pd=pd, folder=None, signature="test",
+                 N_ITER=50, device="cpu", ALLOW_FIT=True,
+                 shared_search=SimpleNamespace(PANELS=shared.PANELS, SPATIAL=shared.SPATIAL,
+                                               run_search=run_search),
                  model=SimpleNamespace(prepare_temporal_folds=prepare),
-                 config=SimpleNamespace(ROW_KEY=keys, EXCLUDED_COLUMNS=keys + ["target_6m"],
-                                        SPATIAL_FEATURES=spatial, XGB_PARAM_DIST={},
-                                        rf_param_dist=lambda version: {"max_features": [19]}))
+                 config=SimpleNamespace(ROW_KEY=keys, EXCLUDED_COLUMNS=keys + ["target_6m"]))
     exec(setup.split("reference = prepare_experiment")[0], scope)
     scope.update(df_val={1: panel}, y_val={1: panel.target_6m})
-    exec(loop, scope)
+    for mode in ["COLAB", "RF", "EVALUATION"]:
+        scope["jobs"] = shared.MODES[mode]
+        exec(loop, scope)
     expected = {"E00": base, "E13": base + spatial, "E16": base + [diameter],
                 "E21": base + spatial + [diameter]}
-    assert calls == [(f"{family} {study}", family, features)
-                     for study, features in expected.items() for family in ("RF", "XGB")]
-    assert all(params["candidate"] == name for name, params in scope["parameters"].items())
+    assert calls == {f"{family} {study}": features
+                     for study, features in expected.items() for family in ("RF", "XGB")}
