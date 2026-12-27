@@ -29,6 +29,44 @@ MODES = {
     "FINAL": (),
 }
 MODES["COLAB"] = MODES["RF_E00"] + MODES["XGB"]
+EXTENDED_FAMILIES = ("CAT", "LGBM", "ET", "EBM")
+
+
+def get_jobs(notebook_id=13):
+    if notebook_id == 13:
+        return JOBS
+
+    if notebook_id == 14:
+        return tuple(
+            f"{family} {study}"
+            for study in PANELS
+            for family in EXTENDED_FAMILIES
+        )
+
+    raise ValueError(f"Unsupported notebook: {notebook_id}")
+
+
+def get_modes(notebook_id=13):
+    if notebook_id == 13:
+        return MODES
+
+    jobs = get_jobs(notebook_id)
+
+    modes = {
+        family: tuple(
+            job for job in jobs
+            if job.startswith(f"{family} ")
+        )
+        for family in EXTENDED_FAMILIES
+    }
+
+    modes.update({
+        "ALL": jobs,
+        "EVALUATION": (),
+        "FINAL": (),
+    })
+
+    return modes
 
 
 def shared_folder(local, override=None):
