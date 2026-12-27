@@ -7,8 +7,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import geopandas as gpd
+import numpy as np
 import pandas as pd
 from shapely.geometry import shape
+
+DIAMETER = "infra_diameter_weighted_mean"
+DIAMETER_FILENAME = "sector_diameter.parquet"
 
 
 def assign_pipes_to_grid(
@@ -42,8 +46,9 @@ def assign_pipes_to_grid(
 def aggregate_pipe_features(
     gdf_pipes_grid: gpd.GeoDataFrame,
     grid: gpd.GeoDataFrame,
+    *, include_diameter: bool = False,
 ) -> pd.DataFrame:
-    """Aggregate pipe characteristics by spatial grid cell."""
+    """Aggregate characteristics using one set of pipe-sector lengths."""
 
     pipes = gdf_pipes_grid.dropna(subset=["cell_id"]).copy()
 
@@ -70,6 +75,15 @@ def aggregate_pipe_features(
         .reset_index()
     )
 
+    if include_diameter:
+        # Same calculation as NB13: only pre-2016 pipes, intersection-length weights.
+        older = pipes.loc[pipes.year.lt(2016)].reset_index(drop=True)
+        total = older.groupby("cell_id").pipe_length_in_cell_m.sum()
+        weighted = (older.diam * older.pipe_length_in_cell_m).groupby(older.cell_id).sum()
+        diameter = weighted / total
+        if not np.isfinite(diameter).all() or not diameter.gt(0).all():
+            raise ValueError("Invalid pre-2016 length-weighted diameter.")
+        df_features[DIAMETER] = df_features.cell_id.map(diameter).fillna(0.)
     return df_features
 
 
@@ -99,10 +113,14 @@ def export_sector_summary(
 
     df_clean = pd.read_json(pipes_path, lines=True)
     pipe_pairs = assign_pipes_to_grid(df_clean, grid)
-    lengths = aggregate_pipe_features(pipe_pairs, grid).set_index("cell_id")["pipe_length_m"]
+    pipe_features = aggregate_pipe_features(pipe_pairs, grid, include_diameter=True).set_index("cell_id")
+    lengths = pipe_features["pipe_length_m"]
     sectors = grid[["cell_id"]].sort_values("cell_id").set_index("cell_id")
     sectors["pipe_length_m"] = lengths.reindex(sectors.index, fill_value=0.0)
     sectors["observed_breaks_2016_2025"] = observed.reindex(sectors.index, fill_value=0)
+    # Keep the existing Notebook 06 sector_summary schema byte-compatible.
+    # Parquet retains the full diameter precision needed for Notebook 13 parity.
+    diameter = pipe_features[DIAMETER].reindex(sectors.index, fill_value=0.).rename(DIAMETER)
     sectors["grid_version"] = manifest["active_version"]
     sectors["pipe_snapshot"] = pipes_path.name
     sectors["break_snapshot"] = breaks_path.name
@@ -111,7 +129,10 @@ def export_sector_summary(
     with TemporaryDirectory(dir=output_path.parent) as temporary:
         staged = Path(temporary) / output_path.name
         sectors.reset_index().to_json(staged, orient="records", lines=True, force_ascii=False)
+        diameter_path = Path(temporary) / DIAMETER_FILENAME
+        diameter.reset_index().to_parquet(diameter_path, index=False)
         staged.replace(output_path)
+        diameter_path.replace(output_path.parent / DIAMETER_FILENAME)
     return len(sectors)
 
 

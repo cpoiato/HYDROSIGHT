@@ -158,14 +158,14 @@ stages:
       size: 13314
     - path: src/hydrosight/preprocessing/spatial_relationships.py
       hash: md5
-      md5: d1dd11d5beb91835b499a56ebb71aa0e
-      size: 4967
+      md5: 0b4b0660bbfb1cedd83b0be13c8a6e24
+      size: 6233
     outs:
     - path: data/pipeline/spatial_relationships
       hash: md5
-      md5: 96cc9c0a2ddb36f40980a628a76a5cbe.dir
-      size: 701742
-      nfiles: 1
+      md5: 368f0b56487ad0fd6c96cbdc3bdd8a19.dir
+      size: 747107
+      nfiles: 2
   feature_engineering:
     cmd: PYTHONPATH=src python -m hydrosight.main feature-engineering
     deps:
