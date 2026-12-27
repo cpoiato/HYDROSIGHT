@@ -72,6 +72,34 @@ N_FEATURES = {
     for version, windows in HISTORICAL_WINDOWS.items()
 }
 
+# Notebook 13 ablation panels. Keep lists and keys unchanged: they are
+# part of the historical shared-search protocol signature.
+NOTEBOOK13_DIAMETER = "infra_diameter_weighted_mean"
+NOTEBOOK13_SPATIAL = list(SPATIAL_FEATURES)
+NOTEBOOK13_PANELS = {
+    "E00": [],
+    "E13": NOTEBOOK13_SPATIAL,
+    "E16": [NOTEBOOK13_DIAMETER],
+    "E21": [*NOTEBOOK13_SPATIAL, NOTEBOOK13_DIAMETER],
+}
+# The saved estimators use interleaved weather values and missing indicators,
+# not WEATHER_GROUP order. Preserve both independent contracts.
+NOTEBOOK13_BASE_FEATURES = (
+    *(f"breaks_last_{m}m" for m in V1_WINDOWS),
+    *(column for pair in zip(WEATHER_FEATURES, MISSING_INDICATORS) for column in pair),
+    *(f"breaks_last_{m}m" for m in V2_WINDOWS if m not in V1_WINDOWS),
+)
+FINAL_PRIMARY = "XGB E16"
+FINAL_REFERENCE = "RF E13"
+
+
+def final_candidate_features(name):
+    """Return the ordered predictors of an original final estimator."""
+    if name not in (FINAL_PRIMARY, FINAL_REFERENCE):
+        raise ValueError(f"Unknown final candidate: {name}")
+    return (*NOTEBOOK13_BASE_FEATURES, *NOTEBOOK13_PANELS[name.split()[1]])
+
+
 # All baseline histories end strictly before the reference month.
 BASELINES = {
     "B01": {"method": "count", "start": DEVELOPMENT_START},
@@ -129,6 +157,8 @@ RF_REFERENCE = {
     "n_jobs": CPU_JOBS,
 }
 RF_BALANCED = {**RF_REFERENCE, "class_weight": "balanced"}
+# Frozen Notebook 13 development winner (RF E13).
+RF_E13_PARAMETERS = {**RF_BALANCED, "max_depth": 5, "min_samples_leaf": 20}
 RF_V1_INITIAL = {
     **RF_BALANCED,
     "max_depth": None,
@@ -176,10 +206,23 @@ XGB_V2_OPTIMIZED = {
 }
 
 
+# Frozen Notebook 13 development winner (XGB E16). Hardware is separate.
+XGB_E16_PARAMETERS = {**XGB_V2_OPTIMIZED, "enable_categorical": True}
+
+
 def xgb_params(params, device="cpu", *, for_search=False):
     """Return a fresh parameter dictionary for an individual fit or search."""
     jobs = search_jobs(device)
     return {**params, "device": device, "n_jobs": SINGLE_JOB if for_search else jobs}
+
+
+def final_candidate_parameters(name, device="cpu"):
+    """Return a fresh frozen configuration; choose XGB device at runtime."""
+    if name == FINAL_PRIMARY:
+        return xgb_params(XGB_E16_PARAMETERS, device=device)
+    if name == FINAL_REFERENCE:
+        return dict(RF_E13_PARAMETERS)
+    raise ValueError(f"Unknown final candidate: {name}")
 
 
 # Sample configurations in the original order. Score on monthly priority lists.
