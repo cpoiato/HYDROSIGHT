@@ -366,7 +366,8 @@ def test_notebooks_reuse_modeling_and_keep_experiments(number):
         assert "config.XGB_V2_OPTIMIZED" in code
         assert "config.RF_REFERENCE" not in code
         assert "extra_features=new_features" in code
-        assert all(f"E{i:02d} " in code for i in range(21))
+        assert all(f"E{i:02d} " in code for i in range(22))
+        assert '"E21": "E13"' in code
         assert "audit_checks" in code and "additional_spatial_history" in code
         assert "len(new_features) == 12" in code
         assert "len(references) * len(additions)" in code
@@ -379,3 +380,15 @@ def test_notebooks_reuse_modeling_and_keep_experiments(number):
         assert "df_version_comparison" in code
         assert "historical_windows = config.HISTORICAL_WINDOWS[VERSION]" in code
         assert "window_scores" in code and "df_semester" in code
+
+def test_notebook12_diameter_is_the_only_change_from_e13():
+    path, = NOTEBOOK_DIRECTORY.glob("12_*.ipynb")
+    cells = json.loads(path.read_text(encoding="utf-8"))["cells"]
+    study = next("".join(c["source"]) for c in cells if "additions = {" in "".join(c["source"]))
+    groups = next(node.value for node in ast.parse(study).body
+                  if isinstance(node, ast.Assign) and node.targets[0].id == "additions")
+    features = {key.value[:3]: value for key, value in zip(groups.keys, groups.values)}
+    e21 = features["E21"].elts
+    assert len(e21) == 2 and isinstance(e21[0], ast.Starred)
+    assert ast.dump(e21[0].value) == ast.dump(features["E13"])
+    assert e21[1].value == "infra_diameter_weighted_mean"
