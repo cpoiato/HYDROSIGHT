@@ -1,6 +1,7 @@
 """HYDROSIGHT training and notebook-compatible experiment caching.
 
-Mount the private Drive before use. Only load trusted joblib files.
+The operational fit_estimator needs no experiment cache or Drive.
+Mount the private Drive only for notebook caching. Only load trusted joblib files.
 Pass the complete tuple from prepare_temporal_folds as folds.
 By default, a missing fit raises CacheMiss instead of starting training.
 """
@@ -79,6 +80,14 @@ def _save(result, key, folder):
         temporary.unlink(missing_ok=True)
 
 
+def fit_estimator(estimator, x, y, experiment_name="estimator"):
+    """Clone and fit a fresh estimator without reading or writing any cache."""
+    if isinstance(estimator, RandomizedSearchCV):
+        raise ValueError("Use run_randomized_search to cache each fit separately.")
+    print(f"Training: {experiment_name}", flush=True)
+    return clone(estimator).fit(x, y)
+
+
 def fit_or_load(estimator, x, y, experiment_name, *, version,
                 allow_fit=False, force_fit=config.FORCE_FIT, cache_group=None):
     """Reuse a compatible model. allow_fit enables misses, force_fit replaces it."""
@@ -95,10 +104,7 @@ def fit_or_load(estimator, x, y, experiment_name, *, version,
             if not allow_fit:
                 raise
 
-    if isinstance(estimator, RandomizedSearchCV):
-        raise ValueError("Use run_randomized_search to cache each fit separately.")
-    print(f"Training: {experiment_name}", flush=True)
-    model = clone(estimator).fit(x, y)
+    model = fit_estimator(estimator, x, y, experiment_name)
     _save(model, key, folder)
     return model
 
