@@ -1,3 +1,5 @@
 # MLflow tracking client.
 # Keep the client version aligned with the tracking server.
 mlflow-skinny==3.8.1
+
+numpy==2.4.6

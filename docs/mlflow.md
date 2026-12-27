@@ -124,3 +124,42 @@ Persistence of actual registered experiments and model
 artifacts will be validated during historical import.
 
 Production deployment has not yet been approved.
+
+## Historical experiment import
+
+Notebook 13 development experiments are imported through
+src/hydrosight/modeling/import_experiments.py.
+
+The import process has two independent phases:
+
+- prepare: validate historical NPZ artifacts and generate
+  a verified import manifest.
+- publish: register verified historical results in MLflow
+  through the centralized tracking interface.
+
+The prepare phase uses the existing scientific environment.
+The publish phase uses the isolated MLOps environment.
+
+### Acceptance results
+
+Validated on 2026-12-27:
+
+- Eight historical development runs imported.
+- 400 hyperparameter configurations preserved.
+- Three temporal validation folds preserved.
+- Repeated import created zero duplicate runs.
+- Original run identifiers preserved.
+- No model retraining.
+- No hyperparameter search execution.
+- No notebook modifications.
+- 305 main suite tests passed.
+- 19 tracking unit tests passed.
+
+Historical development metrics must remain separate from
+final holdout evaluation metrics.
+
+Sequential import idempotency has been validated.
+Concurrent imports are not part of the supported workflow.
+
+Model registration and production approval remain
+independent lifecycle operations.

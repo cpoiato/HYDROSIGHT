@@ -196,3 +196,5 @@ src/hydrosight/eda/.DS_Store
 /.env.mlflow
 /mlruns/
 /mlartifacts/
+
+/.venv-mlflow/
