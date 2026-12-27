@@ -185,10 +185,14 @@ stages:
       hash: md5
       md5: 23155059372d7e9c2dc20537bf8fad32
       size: 1478867
+    - path: data/pipeline/spatial_relationships/sector_diameter.parquet
+      hash: md5
+      md5: 7c39f48d527b771724c47b30475209b5
+      size: 45386
     - path: data/pipeline/spatial_relationships/sector_summary.jsonl
       hash: md5
-      md5: e50b99c1ed21a92f6fb26be708e34986
-      size: 701742
+      md5: 53e8453beab933031fb08778f038e1f2
+      size: 701721
     - path: data/processed/spatial_grid.geojson
       hash: md5
       md5: 3df43b2ddbce0dfad5d5789af0177752
@@ -211,8 +215,8 @@ stages:
       size: 172
     - path: src/hydrosight/features/feature_engineering.py
       hash: md5
-      md5: 3a60676db958e5aca97c944a8385562e
-      size: 39342
+      md5: c8c5060d55d0791a401e7b156b2d7bcc
+      size: 41785
     - path: src/hydrosight/main.py
       hash: md5
       md5: ac99c47b6efc479ab19be028a986d415
@@ -224,6 +228,6 @@ stages:
     outs:
     - path: data/pipeline/feature_engineering
       hash: md5
-      md5: 9323f5db004d12a1266204a067a07491.dir
-      size: 479939
+      md5: 2c865759426cf1e0f332f8dfd90c6464.dir
+      size: 508694
       nfiles: 3
