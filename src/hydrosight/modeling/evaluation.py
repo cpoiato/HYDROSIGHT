@@ -472,7 +472,7 @@ def development_comparison(folds):
     return report.sort_values("Mean (%)", ascending=False, kind="stable")
 
 
-def _sector_bootstrap(ranked, folds, *, n_bootstrap, seed):
+def _sector_bootstrap(ranked, folds, *, n_bootstrap, seed, baseline_ids=None):
     """Paired percentile intervals, conditional on the original monthly selections.
 
     A draw samples the same sectors for every candidate and fold, retaining all
@@ -533,8 +533,13 @@ def _sector_bootstrap(ranked, folds, *, n_bootstrap, seed):
         for i, name in enumerate(candidates)
     ]), on="candidate", validate="one_to_one")
     summary = summary.sort_values(["mean_recall_pct", "candidate"], ascending=[False, True])
-    best = summary.iloc[0]["candidate"]
-    best_mean = summary.iloc[0]["mean_recall_pct"]
+    # The reference must be a statistical rule, even if an ML model wins.
+    references = summary if baseline_ids is None else summary.loc[
+        summary["candidate"].isin(baseline_ids)]
+    if references.empty:
+        raise ValueError("No baseline reference in the comparison.")
+    best = references.iloc[0]["candidate"]
+    best_mean = references.iloc[0]["mean_recall_pct"]
     best_draws = means[:, candidates.index(best)]
     summary["best_baseline"] = best
     summary["gain_vs_best_baseline_pp"] = summary["mean_recall_pct"] - best_mean
@@ -557,6 +562,30 @@ def evaluate_operational_baselines(df_val, df_history, calendar, *,
     are relative to the observed best rule (ties resolved by rule ID). They are
     descriptive, not a selection-adjusted test or an independent holdout.
     """
+    return _evaluate_operational(df_val, df_history, calendar, {},
+                                 n_bootstrap=n_bootstrap, seed=seed)
+
+
+def evaluate_operational_candidates(df_val, df_history, calendar, model_score_sources, *,
+                                    n_bootstrap=2000, seed=config.RANDOM_STATE):
+    """Evaluate both frozen candidates and all six rules in one paired comparison.
+
+    Model probabilities must follow the validation row order in each fold.
+    Gains and their intervals always use the observed best statistical rule,
+    never an ML model, even when a model ranks first.
+    """
+    if set(model_score_sources) != {config.FINAL_PRIMARY, config.FINAL_REFERENCE}:
+        raise ValueError("Expected exactly both frozen final candidates.")
+    for predictions in model_score_sources.values():
+        for _, _, values in _fold_vectors(df_val, predictions):
+            if not ((values >= 0) & (values <= 1)).all():
+                raise ValueError("Expected positive-class probabilities in [0, 1].")
+    return _evaluate_operational(df_val, df_history, calendar, model_score_sources,
+                                 n_bootstrap=n_bootstrap, seed=seed)
+
+
+def _evaluate_operational(df_val, df_history, calendar, model_score_sources, *,
+                          n_bootstrap, seed):
     from .baselines import COMPARISON_RULES, build_operational_baseline_scores
 
     params = calendar.cv_params
@@ -568,15 +597,17 @@ def evaluate_operational_baselines(df_val, df_history, calendar, *,
     if set(df_val) != set(range(1, n_splits + 1)):
         raise ValueError("Expected every operational validation fold.")
     scores = build_operational_baseline_scores(df_val, df_history, calendar)
-    validation, scores = build_evaluation_inputs(df_val, scores)
+    validation, scores = build_evaluation_inputs(df_val, scores, model_score_sources)
     for table in (validation, scores):
         table[_DATE] = pd.to_datetime(table[_DATE], errors="raise").astype("datetime64[ns]")
     _validate_population_for_dates(validation, fold_by_date, calendar.sector_count)
-    if set(scores["candidate"]) != set(COMPARISON_RULES):
-        raise ValueError("Expected exactly six operational baseline rules.")
+    expected = set(COMPARISON_RULES) | set(model_score_sources)
+    if set(scores["candidate"]) != expected:
+        raise ValueError("Incomplete operational candidate comparison.")
     ranked = _rank(validation, scores, calendar.selection_budget,
                    baseline_ids=tuple(COMPARISON_RULES), expected_sectors=calendar.sector_count)
     monthly = _monthly_results(ranked, {})
     folds = _fold_results(monthly, ranked)
-    folds, summary = _sector_bootstrap(ranked, folds, n_bootstrap=n_bootstrap, seed=seed)
+    folds, summary = _sector_bootstrap(ranked, folds, n_bootstrap=n_bootstrap, seed=seed,
+                                       baseline_ids=tuple(COMPARISON_RULES))
     return ranked, monthly, folds, summary.reset_index(drop=True)

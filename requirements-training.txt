@@ -1,0 +1,6 @@
+# Operational model training dependencies.
+# macOS prerequisite: brew install libomp
+-r requirements-eda.txt
+
+# Preserve the validated XGBoost model family version.
+xgboost==3.4.1
