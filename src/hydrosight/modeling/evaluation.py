@@ -234,33 +234,40 @@ def _validate_population(validation, *, holdout=False):
         fold_by_date = pd.Series(
             np.repeat(np.arange(1, config.N_SPLITS + 1), config.TEST_SIZE), index=dates
         )
+    _validate_population_for_dates(validation, fold_by_date, config.EXPECTED_SECTORS)
+
+
+def _validate_population_for_dates(validation, fold_by_date, expected_sectors):
     if (validation.isna().any().any()
             or validation.duplicated(list(config.ROW_KEY)).any()
             or not validation[_TARGET].isin([0, 1]).all()
-            or validation[_SECTOR].nunique() != config.EXPECTED_SECTORS
-            or len(validation) != len(dates) * config.EXPECTED_SECTORS
+            or validation[_SECTOR].nunique() != expected_sectors
+            or len(validation) != len(fold_by_date) * expected_sectors
             or not validation[_DATE].map(fold_by_date).eq(validation["fold"]).all()):
         raise ValueError("Invalid validation population, calendar, folds or targets.")
 
 
-def _rank(validation, scores, budget):
+def _rank(validation, scores, budget, *, baseline_ids=None, expected_sectors=None):
+    baseline_ids = config.BASELINE_IDS if baseline_ids is None else baseline_ids
     if (scores.isna().any().any()
             or scores.duplicated(["candidate", *_KEYS]).any()
             or not np.isfinite(scores["score"]).all()
             or not scores.groupby("candidate").size().eq(len(validation)).all()
-            or not set(config.BASELINE_IDS).issubset(scores["candidate"].unique())):
+            or not set(baseline_ids).issubset(scores["candidate"].unique())):
         raise ValueError("Expected complete, unique, finite scores and all baselines.")
 
     ranked = scores.merge(validation, on=_KEYS, how="left", validate="many_to_one")
     if ranked[_TARGET].isna().any():
         raise ValueError("A score does not match any validation row.")
 
-    return _rank_rows(ranked, ["candidate", _DATE], budget, config.RANK_COLUMNS[0])
+    return _rank_rows(ranked, ["candidate", _DATE], budget, config.RANK_COLUMNS[0],
+                      expected_sectors=expected_sectors)
 
 
-def _rank_rows(frame, groups, budget, score_column):
+def _rank_rows(frame, groups, budget, score_column, *, expected_sectors=None):
     """Use the same monthly cutoff and tie order for models and baselines."""
-    if not isinstance(budget, (int, np.integer)) or not 0 < budget <= config.EXPECTED_SECTORS:
+    expected_sectors = config.EXPECTED_SECTORS if expected_sectors is None else expected_sectors
+    if not isinstance(budget, (int, np.integer)) or not 0 < budget <= expected_sectors:
         raise ValueError("Invalid selection budget.")
 
     ranked = frame.sort_values(
@@ -463,3 +470,113 @@ def development_comparison(folds):
     report["vs target (pp)"] = mean - target
     report["Target reached"] = mean.ge(target)
     return report.sort_values("Mean (%)", ascending=False, kind="stable")
+
+
+def _sector_bootstrap(ranked, folds, *, n_bootstrap, seed):
+    """Paired percentile intervals, conditional on the original monthly selections.
+
+    A draw samples the same sectors for every candidate and fold, retaining all
+    monthly observations of each sampled sector. No re-ranking or fitting.
+    """
+    if (isinstance(n_bootstrap, bool) or not isinstance(n_bootstrap, (int, np.integer))
+            or n_bootstrap < 2):
+        raise ValueError("Provide at least two bootstrap replicates.")
+    candidates = sorted(folds["candidate"].unique())
+    fold_ids = sorted(folds["fold"].unique())
+    sectors = sorted(ranked[_SECTOR].unique())
+    index = pd.MultiIndex.from_product([candidates, fold_ids], names=["candidate", "fold"])
+
+    # Positives are shared across candidates; count them once.
+    reference = ranked.loc[ranked["candidate"].eq(candidates[0])]
+    positives = (reference.groupby([_SECTOR, "fold"])[_TARGET].sum()
+                 .unstack(fill_value=0).reindex(index=sectors, columns=fold_ids))
+    captured = (ranked.assign(hit=ranked["selected"] & ranked[_TARGET].eq(1))
+                .groupby([_SECTOR, "candidate", "fold"])["hit"].sum()
+                .unstack(["candidate", "fold"], fill_value=0)
+                .reindex(index=sectors, columns=index))
+    denominator = positives.to_numpy(dtype=np.int64)
+    numerator = captured.to_numpy(dtype=np.int64)
+    if (denominator.sum(axis=0) == 0).any():
+        raise ValueError("Recall is undefined in a fold with no positives.")
+
+    rng = np.random.default_rng(seed)
+    draws = np.empty((n_bootstrap, len(candidates), len(fold_ids)))
+    # Batch the multinomial cluster counts rather than materializing sampled rows.
+    for start in range(0, n_bootstrap, 128):
+        size = min(128, n_bootstrap - start)
+        weights = rng.multinomial(len(sectors), np.full(len(sectors), 1 / len(sectors)), size=size)
+        total = (weights @ denominator)[:, None, :]
+        hits = (weights @ numerator).reshape(size, len(candidates), len(fold_ids))
+        draws[start:start + size] = np.divide(
+            100.0 * hits, total, out=np.full(hits.shape, np.nan), where=total != 0,
+        )
+
+    def interval(values):
+        valid = values[np.isfinite(values)]
+        if not len(valid):
+            raise ValueError("No defined bootstrap replicates for recall.")
+        lo, hi = np.percentile(valid, [2.5, 97.5])
+        return {"recall_ci_low_pct": lo, "recall_ci_high_pct": hi,
+                "bootstrap_valid": len(valid)}
+
+    fold_intervals = pd.DataFrame([
+        {"candidate": candidate, "fold": fold, **interval(draws[:, i, j])}
+        for i, candidate in enumerate(candidates)
+        for j, fold in enumerate(fold_ids)
+    ])
+    # Mean of fold recalls, not pooled recall. Undefined folds invalidate the draw.
+    means = draws.mean(axis=2)
+    summary = folds.groupby("candidate", as_index=False)["recall_pct"].mean()
+    summary = summary.rename(columns={"recall_pct": "mean_recall_pct"})
+    summary = summary.merge(pd.DataFrame([
+        {"candidate": name, **interval(means[:, i])}
+        for i, name in enumerate(candidates)
+    ]), on="candidate", validate="one_to_one")
+    summary = summary.sort_values(["mean_recall_pct", "candidate"], ascending=[False, True])
+    best = summary.iloc[0]["candidate"]
+    best_mean = summary.iloc[0]["mean_recall_pct"]
+    best_draws = means[:, candidates.index(best)]
+    summary["best_baseline"] = best
+    summary["gain_vs_best_baseline_pp"] = summary["mean_recall_pct"] - best_mean
+    differences = {name: interval(means[:, i] - best_draws)
+                   for i, name in enumerate(candidates)}
+    summary["gain_ci_low_pp"] = summary["candidate"].map(
+        lambda name: differences[name]["recall_ci_low_pct"])
+    summary["gain_ci_high_pp"] = summary["candidate"].map(
+        lambda name: differences[name]["recall_ci_high_pct"])
+    return folds.merge(fold_intervals, on=["candidate", "fold"], validate="one_to_one"), summary
+
+
+def evaluate_operational_baselines(df_val, df_history, calendar, *,
+                                   n_bootstrap=2000, seed=config.RANDOM_STATE):
+    """Return ranked rows, monthly metrics, fold metrics and six-rule comparison.
+
+    The operational calendar comes from the canonical feature validation report.
+    All candidates share every sector-month, the same monthly budget and tie
+    policy. Intervals are paired 95% sector-cluster percentile intervals; gains
+    are relative to the observed best rule (ties resolved by rule ID). They are
+    descriptive, not a selection-adjusted test or an independent holdout.
+    """
+    from .baselines import COMPARISON_RULES, build_operational_baseline_scores
+
+    params = calendar.cv_params
+    n_splits, test_size = params["n_splits"], params["test_size"]
+    dates = calendar.months[-n_splits * test_size:]
+    if len(dates) != n_splits * test_size:
+        raise ValueError("Incomplete operational validation calendar.")
+    fold_by_date = pd.Series(np.repeat(np.arange(1, n_splits + 1), test_size), index=dates)
+    if set(df_val) != set(range(1, n_splits + 1)):
+        raise ValueError("Expected every operational validation fold.")
+    scores = build_operational_baseline_scores(df_val, df_history, calendar)
+    validation, scores = build_evaluation_inputs(df_val, scores)
+    for table in (validation, scores):
+        table[_DATE] = pd.to_datetime(table[_DATE], errors="raise").astype("datetime64[ns]")
+    _validate_population_for_dates(validation, fold_by_date, calendar.sector_count)
+    if set(scores["candidate"]) != set(COMPARISON_RULES):
+        raise ValueError("Expected exactly six operational baseline rules.")
+    ranked = _rank(validation, scores, calendar.selection_budget,
+                   baseline_ids=tuple(COMPARISON_RULES), expected_sectors=calendar.sector_count)
+    monthly = _monthly_results(ranked, {})
+    folds = _fold_results(monthly, ranked)
+    folds, summary = _sector_bootstrap(ranked, folds, n_bootstrap=n_bootstrap, seed=seed)
+    return ranked, monthly, folds, summary.reset_index(drop=True)
