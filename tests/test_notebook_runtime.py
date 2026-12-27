@@ -366,9 +366,11 @@ def test_notebooks_reuse_modeling_and_keep_experiments(number):
         assert "config.XGB_V2_OPTIMIZED" in code
         assert "config.RF_REFERENCE" not in code
         assert "extra_features=new_features" in code
-        assert all(f"E{i:02d} " in code for i in range(14))
+        assert all(f"E{i:02d} " in code for i in range(21))
         assert "audit_checks" in code and "additional_spatial_history" in code
-        assert "len(new_features) == 8" in code
+        assert "len(new_features) == 12" in code
+        assert "len(references) * len(additions)" in code
+        assert "layout=(-1, 2)" in code
     else:
         assert "fixed_comparison" in code
         assert code.count("model.evaluate_top_configurations(") == 2
