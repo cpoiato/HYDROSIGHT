@@ -12,6 +12,10 @@ import pandas as pd
 from . import baselines, config as c, data_preparation as data, evaluation, shared_search, training
 
 DATE, ID, TARGET = c.REFERENCE_DATE, c.SECTOR_ID, c.TARGET
+# Notebook 01 excludes entire pre-2000 event years due to first-of-month heaping.
+# This cutoff is independent of pipe installation years and the stricter baseline start.
+BREAK_HISTORY_FLOOR = pd.Timestamp("2000-01-01")
+HISTORY_BLOCKS = {120: 60, 192: 120}
 FAMILIES = ("RF", "XGB", *shared_search.get_families(14), "LR", "BRF")
 # Screening settings are fixed across panels. No outer-fold selection.
 SETTINGS = {
@@ -92,12 +96,21 @@ def inventory(path, grid_path, panel):
     return features.add_prefix("pipe_"), quality
 
 
+def eligible_history(history):
+    """Apply the event cutoff before aggregation without changing source files."""
+    return history.loc[history.month.ge(BREAK_HISTORY_FLOOR)].copy()
+
+
 def remote_history(panel, history, *, horizon=120):
-    """Count breaks in the previous disjoint 5- or 10-year block."""
-    if horizon not in (120, 240):
-        raise ValueError("Expected a ten- or twenty-year history.")
-    width = horizon // 2
+    """Use lag months 61–120 or 121–192, excluding the reference month."""
     start = panel[DATE].min() - pd.DateOffset(months=horizon)
+    if start < BREAK_HISTORY_FLOOR:
+        raise ValueError("Lookback reaches excluded pre-2000 break history.")
+    if horizon not in HISTORY_BLOCKS:
+        raise ValueError("Unsupported history block.")
+    history = eligible_history(history)
+    skip = HISTORY_BLOCKS[horizon]
+    width = horizon - skip
     months = pd.date_range(start, panel[DATE].max(), freq="MS")
     if history.month.min() > start:
         raise ValueError("Insufficient older history.")
@@ -108,7 +121,7 @@ def remote_history(panel, history, *, horizon=120):
     def align(frame):
         return frame.stack().reindex(index).to_numpy()
     np.testing.assert_array_equal(align(recent), panel.breaks_last_60m)
-    return align(counts.shift(width + 1).rolling(width).sum())
+    return align(counts.shift(skip + 1).rolling(width).sum())
 
 
 def inputs(root):
@@ -124,8 +137,11 @@ def inputs(root):
             raise ValueError(f"Input differs from dvc.lock: {path}")
     base, calendar = data.load_operational_data(root / paths[0])
     folds = data.prepare_operational_folds(base, calendar)
-    history = data.validate_break_history(pd.read_csv(root / paths[3]))
+    raw = pd.read_csv(root / paths[3], parse_dates=["month"])
+    history = data.validate_break_history(eligible_history(raw))
     features, quality = inventory(root / paths[1], root / paths[2], base)
+    quality.update(first_eligible_month=str(history.month.min().date()),
+                   earliest_feature_month=str((base[DATE].min() - pd.DateOffset(months=max(HISTORY_BLOCKS))).date()))
     panel = base.join(features, on=ID, validate="m:1")
     panel["breaks_61_120m"] = remote_history(base, history)
     if panel.isna().any().any() or not panel.index.equals(base.index):
@@ -181,8 +197,8 @@ def screen(panel, folds, panels, cache, workers=2, families=FAMILIES, allow_fit=
     """Store only scientific scores, bound to the rows, runtime, code and split."""
     import inspect
     digest = sha256(pd.util.hash_pandas_object(panel, index=True).values.tobytes())
-    digest.update(json.dumps([versions(), panels, SETTINGS, list(panel.columns)], sort_keys=True).encode())
-    for source in (estimator, _fit, training.build_final_estimator, shared_search.search_settings):
+    digest.update(json.dumps([BREAK_HISTORY_FLOOR.isoformat(), HISTORY_BLOCKS, versions(), panels, SETTINGS, list(panel.columns)], sort_keys=True).encode())
+    for source in (eligible_history, remote_history, estimator, _fit, training.build_final_estimator, shared_search.search_settings):
         digest.update(inspect.getsource(source).encode())
     digest.update(Path(c.__file__).read_bytes())
     for train, test in folds:
@@ -225,7 +241,7 @@ def evaluate(panel, folds, calendar, history, results):
     if calendar.selection_budget != c.SELECTION_BUDGET or calendar.sector_count != c.EXPECTED_SECTORS:
         raise ValueError("Unexpected Notebook 14 population.")
     validation = {i: panel.iloc[test] for i, (_, test) in enumerate(folds, 1)}
-    rules = baselines.build_operational_baseline_scores(validation, history, calendar)
+    rules = baselines.build_operational_baseline_scores(validation, eligible_history(history), calendar)
     keys = [ID, DATE]
     frame = pd.concat([rows[keys + [TARGET, "breaks_last_60m", "breaks_61_120m"]].assign(fold=i)
                        for i, rows in validation.items()], ignore_index=True)
@@ -298,9 +314,9 @@ def history_panels(panels):
 
 def extended_screen(panel, folds, panels, history, cache, workers=2, allow_fit=True):
     """Exploratory follow-up for sectors with no breaks over the last decade."""
-    column = "breaks_121_240m"
-    extended = panel.assign(**{column: remote_history(panel, history, horizon=240)})
-    variants = {"H240": history_panels(panels)["H120"] + [column],
-                "BOTH240": panels["BOTH"] + [column]}
+    column = "breaks_121_192m"
+    extended = panel.assign(**{column: remote_history(panel, history, horizon=192)})
+    variants = {"H192": history_panels(panels)["H120"] + [column],
+                "BOTH192": panels["BOTH"] + [column]}
     return screen(extended, folds, variants, cache, workers=workers,
                   families=("CAT", "LGBM", "EBM", "XGB"), allow_fit=allow_fit, references=False)

@@ -60,10 +60,30 @@ def test_correlated_draws_preserve_identical_predictions():
     assert study.paired(cases, hits, "A", "B", draws=100).eq(0).all().all()
 
 
-def test_twenty_year_extension_excludes_the_most_recent_decade():
-    months = pd.date_range("1996-01-01", "2016-01-01", freq="MS")
+def test_cutoff_is_by_event_year_and_keeps_january_2000():
+    history = pd.DataFrame({"month": pd.to_datetime(["1956-01-01", "1999-12-01", "2000-01-01",
+                                                      "2000-02-01", "2001-01-01"]),
+                            "break_count": [555, 999, 1, 2, 3]})
+    assert study.eligible_history(history).break_count.tolist() == [1, 2, 3]
+    assert len(history) == 5
+
+
+def test_sixteen_year_extension_is_disjoint_and_never_uses_excluded_events():
+    months = pd.date_range("1999-12-01", "2016-02-01", freq="MS")
     history = pd.DataFrame({"month": months, "cell_id": "A", "break_count": 0})
-    history.loc[[0, 119, 120, 180, 240], "break_count"] = [1, 2, 4, 8, 16]
-    panel = pd.DataFrame({"reference_date": [months[-1]], "cell_id": ["A"], "breaks_last_60m": [8]})
-    assert study.remote_history(panel, history, horizon=240).item() == 3
-    assert study.remote_history(panel, history).item() == 4
+    history.loc[[0, 1, 72, 73, 132, 133, 193], "break_count"] = [1000, 1, 2, 4, 8, 16, 32]
+    panel = pd.DataFrame({"reference_date": [months[193], months[194]], "cell_id": "A",
+                          "breaks_last_60m": [16, 32]})
+    for rows in (history, history.iloc[1:]):
+        np.testing.assert_array_equal(study.remote_history(panel, rows, horizon=192), [3, 6])
+        np.testing.assert_array_equal(study.remote_history(panel, rows), [12, 24])
+
+
+@pytest.mark.parametrize("reference, horizon", [("2016-01", 240), ("2015-12", 192), ("2009-12", 120)])
+def test_no_zero_padding_before_2000(reference, horizon):
+    months = pd.date_range("1996-01", "2016-01", freq="MS")
+    history = pd.DataFrame({"month": months, "cell_id": "A", "break_count": 0})
+    panel = pd.DataFrame({"reference_date": [pd.Timestamp(reference)], "cell_id": "A",
+                          "breaks_last_60m": 0})
+    with pytest.raises(ValueError, match="excluded pre-2000"):
+        study.remote_history(panel, history, horizon=horizon)
