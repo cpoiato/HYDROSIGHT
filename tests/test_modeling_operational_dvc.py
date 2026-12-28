@@ -166,12 +166,23 @@ def test_dvc_dag_and_dry_run_without_training(tmp_path):
 
     if importlib.util.find_spec("dvc") is None:
         pytest.skip("DVC is not installed in the test environment.")
-    env = {**os.environ, "DVC_NO_ANALYTICS": "1"}
+    home = tmp_path / "home"
+    home.mkdir()
+    env = {
+        **os.environ,
+        "DVC_NO_ANALYTICS": "1",
+        "HOME": str(home),
+        "XDG_CONFIG_HOME": str(home / ".config"),
+        "XDG_CACHE_HOME": str(home / ".cache"),
+    }
 
     def dvc(*args):
-        return subprocess.check_output(
+        result = subprocess.run(
             [sys.executable, "-m", "dvc", *args], cwd=tmp_path,
-            env=env, text=True, stderr=subprocess.STDOUT)
+            env=env, text=True, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT)
+        assert result.returncode == 0, result.stdout
+        return result.stdout
 
     dvc("init", "--no-scm")
     shutil.copyfile(ROOT / "dvc.yaml", tmp_path / "dvc.yaml")
