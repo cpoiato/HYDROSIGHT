@@ -267,3 +267,96 @@ XGB_PARAM_DIST = {
     "reg_alpha": [0, 0.01, 0.1, 1],
     "reg_lambda": [1, 3, 5, 10],
 }
+
+
+# Research model catalogue. Add a family here and opt in through
+# NOTEBOOK_FAMILIES; neither the search executor nor the operational policy
+# needs to change. Imports are resolved only when a family is fitted.
+MODEL_CATALOG = {
+    "RF": {
+        "class": "sklearn.ensemble.RandomForestClassifier",
+        "distribution": "scikit-learn",
+        "params": {"random_state": RANDOM_STATE, "n_jobs": CPU_JOBS},
+        "grid": rf_param_dist("V2"),
+        "width_grid_parameter": "max_features",
+    },
+    "XGB": {
+        "class": "xgboost.XGBClassifier",
+        "distribution": "xgboost",
+        "params": XGB_COMMON,
+        "devices": {device: xgb_params({}, device=device) for device in ("cpu", "cuda")},
+        "grid": XGB_PARAM_DIST,
+    },
+    "CAT": {
+        "class": "catboost.CatBoostClassifier",
+        "distribution": "catboost",
+        "params": {
+            "random_seed": RANDOM_STATE, "loss_function": "Logloss",
+            "verbose": False, "allow_writing_files": False,
+            "bootstrap_type": "Bayesian",
+        },
+        "devices": {
+            "cpu": {"task_type": "CPU", "thread_count": CPU_JOBS},
+            "cuda": {"task_type": "GPU", "thread_count": SINGLE_JOB},
+        },
+        "grid": {
+            "iterations": [100, 200, 300, 500],
+            "depth": [3, 4, 5, 6],
+            "learning_rate": [0.01, 0.03, 0.05, 0.1],
+            "l2_leaf_reg": [1, 3, 5, 10],
+            "bagging_temperature": [0, 0.5, 1],
+            "auto_class_weights": [None, "Balanced", "SqrtBalanced"],
+        },
+    },
+    "LGBM": {
+        "class": "lightgbm.LGBMClassifier",
+        "distribution": "lightgbm",
+        "params": {
+            "objective": "binary", "random_state": RANDOM_STATE,
+            "n_jobs": CPU_JOBS, "verbosity": -1, "device_type": "cpu",
+            "subsample_freq": 1,
+        },
+        "grid": {
+            "n_estimators": [100, 200, 300, 500],
+            "max_depth": [3, 4, 5, 6],
+            "num_leaves": [7, 8],  # Valid for every sampled depth.
+            "learning_rate": [0.01, 0.03, 0.05, 0.1],
+            "min_child_samples": [10, 20, 50, 100],
+            "subsample": [0.7, 0.8, 1.0],
+            "colsample_bytree": [0.6, 0.8, 1.0],
+            "reg_alpha": [0, 0.1, 1],
+            "reg_lambda": [0, 1, 5],
+            "class_weight": [None, "balanced"],
+        },
+    },
+    "ET": {
+        "class": "sklearn.ensemble.ExtraTreesClassifier",
+        "distribution": "scikit-learn",
+        "params": {"random_state": RANDOM_STATE, "n_jobs": CPU_JOBS},
+        "grid": rf_param_dist("V2") | {"bootstrap": [False, True]},
+        "width_grid_parameter": "max_features",
+    },
+    "EBM": {
+        "class": "interpret.glassbox.ExplainableBoostingClassifier",
+        "distribution": "interpret-core",
+        "params": {
+            "random_state": RANDOM_STATE, "n_jobs": CPU_JOBS,
+            "validation_size": 0, "early_stopping_rounds": 0, "outer_bags": 1,
+        },
+        "grid": {
+            "max_rounds": [1000, 3000, 5000],
+            "learning_rate": [0.01, 0.03, 0.05],
+            "max_bins": [64, 128, 256],
+            "max_leaves": [2, 3],
+            "min_samples_leaf": [5, 10, 20],
+            "interactions": [0, 5, 10],
+        },
+    },
+}
+
+# Notebook 13 is frozen. New research notebooks must opt in explicitly.
+NOTEBOOK_FAMILIES = {
+    13: ("RF", "XGB"),
+    14: ("CAT", "LGBM", "ET", "EBM"),
+}
+SHARED_SEARCH_PROTOCOL_VERSION = 1

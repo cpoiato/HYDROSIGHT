@@ -20,6 +20,23 @@ NOTEBOOK_REVISIONS = {**dict.fromkeys(range(1, 11), V1), 11: V2, 12: V2, 13: V3,
 
 # Pinned modeling package for notebook evaluation. Never resolve modeling from a moving main branch.
 MODELING_REVISION = "40628c0c36dddd133bd45b6ea0c5fda54c16ab76"
+# New notebooks have independent pins. Fill the Notebook 14 entry in a
+# subsequent approval commit, after the refactored package has a real SHA.
+NOTEBOOK_MODELING_REVISIONS = {14: "4713c2d9b2afd902db1a97bb723dfcae711294eb"}
+
+
+def modeling_revision(notebook_id: int) -> str:
+    """Resolve a notebook's immutable modeling commit, without a moving fallback."""
+    if notebook_id not in NOTEBOOK_REVISIONS:
+        raise ValueError(f"No approved snapshot for notebook {notebook_id}")
+    revision = NOTEBOOK_MODELING_REVISIONS.get(
+        notebook_id, MODELING_REVISION if notebook_id <= 13 else None,
+    )
+    if revision is None:
+        raise RuntimeError(f"Notebook {notebook_id} modeling revision is not approved yet.")
+    if len(revision) != 40 or any(char not in "0123456789abcdef" for char in revision):
+        raise ValueError("Expected a full modeling commit SHA.")
+    return revision
 
 
 class _ModelingFinder:
@@ -27,9 +44,9 @@ class _ModelingFinder:
 
     package = "hydrosight.modeling"
 
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, revision: str):
         self.root = root
-        self.revision = MODELING_REVISION
+        self.revision = revision
         self.directory = None
 
     def find_spec(self, fullname, path=None, target=None):
@@ -61,17 +78,17 @@ class _ModelingFinder:
         return spec
 
 
-def _enable_modeling(root: Path) -> None:
+def _enable_modeling(root: Path, revision: str) -> None:
     # Colab executes this file again on each initialization, creating a new class.
     for finder in sys.meta_path:
         if getattr(finder, "package", None) != _ModelingFinder.package:
             continue
-        if finder.root == root and finder.revision == MODELING_REVISION:
+        if finder.root == root and finder.revision == revision:
             return
         raise RuntimeError("Restart the Colab runtime before changing the modeling revision.")
     if _ModelingFinder.package in sys.modules:
         raise RuntimeError("Restart the Colab runtime before loading pinned modeling code.")
-    sys.meta_path.insert(0, _ModelingFinder(root))
+    sys.meta_path.insert(0, _ModelingFinder(root, revision))
 
 
 def select_notebook_revision(root: Path, notebook_id: int) -> str:
@@ -79,6 +96,7 @@ def select_notebook_revision(root: Path, notebook_id: int) -> str:
     if notebook_id not in NOTEBOOK_REVISIONS:
         raise ValueError(f"No approved snapshot for notebook {notebook_id}")
     expected = NOTEBOOK_REVISIONS[notebook_id]
+    revision = modeling_revision(notebook_id)
     root = root.resolve()
 
     def git(*args):
@@ -108,5 +126,5 @@ def select_notebook_revision(root: Path, notebook_id: int) -> str:
     subprocess.run(["git", "diff", "--quiet", "HEAD", "--"], cwd=root, check=True)
     # The Git tree must contain the exact versioned DVC lock, not a fallback.
     git("rev-parse", "HEAD:dvc.lock")
-    _enable_modeling(root)
+    _enable_modeling(root, revision)
     return expected

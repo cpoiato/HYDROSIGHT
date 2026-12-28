@@ -169,7 +169,7 @@ def fit_or_load(estimator, x, y, experiment_name, *, version,
 
 def train_model(estimator, folds, experiment_name, *, version, features=None,
                 allow_fit=False, force_fit=config.FORCE_FIT, show_report=False,
-                zero_division="warn"):
+                zero_division="warn", cache_group=None):
     """Return fitted models, class predictions and positive probabilities by fold."""
     x_train, y_train, x_val, y_val = folds[6:10]
     models, predictions, probabilities = {}, {}, {}
@@ -183,6 +183,7 @@ def train_model(estimator, folds, experiment_name, *, version, features=None,
         model = fit_or_load(
             estimator, train, y_train[fold], f"{experiment_name}_fold_{fold}",
             version=version, allow_fit=allow_fit, force_fit=force_fit,
+            **({"cache_group": cache_group} if cache_group is not None else {}),
         )
         models[fold] = model
         predictions[fold] = model.predict(validation)
@@ -196,7 +197,8 @@ def train_model(estimator, folds, experiment_name, *, version, features=None,
 
 
 def run_randomized_search(estimator, param_dist, experiment_name, folds, *,
-                          version, device="cpu", n_iter=None, allow_fit=False, force_fit=False):
+                          version, device="cpu", n_iter=None, allow_fit=False, force_fit=False,
+                          cache_group=None):
     """Rank sampled fits by mean Recall@Top10% on the same folds as Notebook 09.
 
     Reuse compatible fold fits only. Earlier search summaries used a different
@@ -214,6 +216,7 @@ def run_randomized_search(estimator, param_dist, experiment_name, folds, *,
         _, _, proba = train_model(
             candidate, folds, f"{experiment_name}_{index}",
             version=version, allow_fit=allow_fit, force_fit=force_fit,
+            **({"cache_group": cache_group} if cache_group is not None else {}),
         )
         scores[index] = proba
         results = prepare_prediction_results(folds[5], proba)
