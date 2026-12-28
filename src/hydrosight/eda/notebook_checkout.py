@@ -22,7 +22,7 @@ NOTEBOOK_REVISIONS = {**dict.fromkeys(range(1, 11), V1), 11: V2, 12: V2, 13: V3,
 MODELING_REVISION = "40628c0c36dddd133bd45b6ea0c5fda54c16ab76"
 # New notebooks have independent pins. Fill the Notebook 14 entry in a
 # subsequent approval commit, after the refactored package has a real SHA.
-NOTEBOOK_MODELING_REVISIONS = {14: None}
+NOTEBOOK_MODELING_REVISIONS = {14: "4713c2d9b2afd902db1a97bb723dfcae711294eb"}
 
 
 def modeling_revision(notebook_id: int) -> str:
