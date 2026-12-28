@@ -273,6 +273,16 @@ def run_feature_engineering() -> None:
     build_features()
 
 
+def run_operational_training() -> None:
+    """Execute the DVC evidence stage without publishing or promoting."""
+    from hydrosight.modeling import operational
+
+    manifest = operational.prepare_operational_run(
+        PROJECT_ROOT, PROJECT_ROOT / operational.DVC_OUTPUT, dvc_managed=True
+    )
+    print("Prepared evidence:", manifest["execution_id"])
+
+
 def run_inspection() -> None:
     """Inspect real processed datasets and the saved spatial grid."""
     import pandas as pd
@@ -431,6 +441,11 @@ def main() -> None:
     )
 
     commands.add_parser(
+        "operational-training",
+        help="Train and evaluate operational CV candidates; save local DVC evidence.",
+    )
+
+    commands.add_parser(
         "inspect",
         help="Inspect processed datasets and spatial grid schemas.",
     )
@@ -449,6 +464,8 @@ def main() -> None:
         run_spatial_relationships(args)
     elif args.command == "feature-engineering":
         run_feature_engineering()
+    elif args.command == "operational-training":
+        run_operational_training()
 
 
 if __name__ == "__main__":

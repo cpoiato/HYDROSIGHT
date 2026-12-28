@@ -53,8 +53,8 @@ stages:
       size: 30113
     - path: src/hydrosight/main.py
       hash: md5
-      md5: ac99c47b6efc479ab19be028a986d415
-      size: 13314
+      md5: 2fcd7e5aa07d9c89d7c6f93e4024941c
+      size: 13908
     - path: src/hydrosight/preprocessing/hospitals.py
       hash: md5
       md5: ea80b961b38b4b30f32dbfe711ab35f6
@@ -86,8 +86,8 @@ stages:
     outs:
     - path: data/pipeline/preprocessed
       hash: md5
-      md5: 880602fd7107def6cf75b48686cc8ab5.dir
-      size: 30820405
+      md5: 7c4a5e094d53042de62996973a435a4c.dir
+      size: 30820157
       nfiles: 5
   break_history:
     cmd: PYTHONPATH=src python -m hydrosight.main break-history --water-breaks 
@@ -110,8 +110,8 @@ stages:
       size: 216
     - path: src/hydrosight/main.py
       hash: md5
-      md5: ac99c47b6efc479ab19be028a986d415
-      size: 13314
+      md5: 2fcd7e5aa07d9c89d7c6f93e4024941c
+      size: 13908
     - path: src/hydrosight/preprocessing/break_history.py
       hash: md5
       md5: 613f9fa8135e5e5b9930ce30482086da
@@ -138,8 +138,8 @@ stages:
       nfiles: 2
     - path: data/pipeline/preprocessed/pipes.jsonl
       hash: md5
-      md5: ee04516cb71dff33fb99cfed07fcdfe3
-      size: 24282514
+      md5: 0c079136a773c32730d1983a663f95ec
+      size: 24282274
     - path: data/pipeline/preprocessed/water_breaks.jsonl
       hash: md5
       md5: 75565449c2f953925588bd270b572153
@@ -154,8 +154,8 @@ stages:
       size: 216
     - path: src/hydrosight/main.py
       hash: md5
-      md5: ac99c47b6efc479ab19be028a986d415
-      size: 13314
+      md5: 2fcd7e5aa07d9c89d7c6f93e4024941c
+      size: 13908
     - path: src/hydrosight/preprocessing/spatial_relationships.py
       hash: md5
       md5: 0b4b0660bbfb1cedd83b0be13c8a6e24
@@ -179,8 +179,8 @@ stages:
       size: 2774
     - path: data/pipeline/preprocessed/schools.jsonl
       hash: md5
-      md5: 4f7ba45a91f71a99d7233156aa0749ab
-      size: 414286
+      md5: b7143ef36ea14930b7a11805c45a148e
+      size: 414278
     - path: data/pipeline/preprocessed/weather.jsonl
       hash: md5
       md5: 23155059372d7e9c2dc20537bf8fad32
@@ -219,8 +219,8 @@ stages:
       size: 43129
     - path: src/hydrosight/main.py
       hash: md5
-      md5: ac99c47b6efc479ab19be028a986d415
-      size: 13314
+      md5: 2fcd7e5aa07d9c89d7c6f93e4024941c
+      size: 13908
     - path: src/hydrosight/source_snapshots.py
       hash: md5
       md5: 80d0a1d9faa5e82ece2e4923ea51400d
@@ -231,3 +231,72 @@ stages:
       md5: e05c22487e37d196b3e8d9d6536c627d.dir
       size: 509036
       nfiles: 3
+  operational_training:
+    cmd: PYTHONPATH=src python -m hydrosight.main operational-training
+    deps:
+    - path: data/pipeline/break_history/breaks_by_sector_month.csv
+      hash: md5
+      md5: 3cf05c85df65e1f48fc8df08fbe0d2e0
+      size: 1007583
+    - path: data/pipeline/feature_engineering/features.parquet
+      hash: md5
+      md5: 5b4a45923e9255f0da076dd48f6fef4e
+      size: 457338
+    - path: data/pipeline/feature_engineering/validation_report.json
+      hash: md5
+      md5: dce232309787713e20bb120b960d4dee
+      size: 1450
+    - path: requirements-eda.txt
+      hash: md5
+      md5: 8cb7a05a66b179f6cc33d9fae300465e
+      size: 172
+    - path: requirements-training.txt
+      hash: md5
+      md5: 80da1e2171090760864a9e9c6f65108e
+      size: 180
+    - path: src/hydrosight/main.py
+      hash: md5
+      md5: 2fcd7e5aa07d9c89d7c6f93e4024941c
+      size: 13908
+    - path: src/hydrosight/modeling/__init__.py
+      hash: md5
+      md5: abe4bfd317fbf4729171351b88d200e9
+      size: 3340
+    - path: src/hydrosight/modeling/baselines.py
+      hash: md5
+      md5: 169a3e2330eb7b4e9869060347e76827
+      size: 5609
+    - path: src/hydrosight/modeling/config.py
+      hash: md5
+      md5: 74c2346b859b6841fbb2ae1ee11ca626
+      size: 12646
+    - path: src/hydrosight/modeling/data_preparation.py
+      hash: md5
+      md5: a50433ed45b0ecd358e831c00868cec3
+      size: 15247
+    - path: src/hydrosight/modeling/diagnostics.py
+      hash: md5
+      md5: 0089cca97111aae829f13e8c294f140b
+      size: 4599
+    - path: src/hydrosight/modeling/evaluation.py
+      hash: md5
+      md5: 01b7cc046ff4342c25f9bf959e2a1b7e
+      size: 33989
+    - path: src/hydrosight/modeling/operational.py
+      hash: md5
+      md5: 73b9591606cc0486ca7a82aa24496378
+      size: 15786
+    - path: src/hydrosight/modeling/training.py
+      hash: md5
+      md5: 517706516a5ef948f84901d1c1243462
+      size: 13253
+    - path: src/hydrosight/modeling/visualization.py
+      hash: md5
+      md5: b1c99010374425524649342908420c0c
+      size: 8866
+    outs:
+    - path: data/pipeline/operational_training
+      hash: md5
+      md5: 6d5986864397714480f75438efa75e3c.dir
+      size: 1423041
+      nfiles: 7

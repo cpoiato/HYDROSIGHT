@@ -88,10 +88,10 @@ def fit_estimator(estimator, x, y, experiment_name="estimator"):
     return clone(estimator).fit(x, y)
 
 
-def build_final_estimator(name, *, device="cpu"):
+def build_final_estimator(name, *, device="cpu", n_jobs=None):
     """Construct a fresh, frozen candidate without creating a search or fitting."""
     config.search_jobs(device)  # Reject unsupported devices even for a CPU forest.
-    params = config.final_candidate_parameters(name, device=device)
+    params = config.final_candidate_parameters(name, device=device, n_jobs=n_jobs)
     if name == config.FINAL_REFERENCE:
         return RandomForestClassifier(**params)
     from xgboost import XGBClassifier
@@ -99,7 +99,7 @@ def build_final_estimator(name, *, device="cpu"):
 
 
 def compare_operational_candidates(panel, history, calendar, *, device="cpu",
-                                   n_bootstrap=2000, seed=config.RANDOM_STATE):
+                                   n_bootstrap=2000, seed=config.RANDOM_STATE, n_jobs=None):
     """Fit six fresh fold estimators and evaluate eight candidates jointly.
 
     This explicit operation is for operational cross-validation only. It uses
@@ -119,7 +119,7 @@ def compare_operational_candidates(panel, history, calendar, *, device="cpu",
     # Construct both candidates before fitting, so a missing dependency fails
     # without partially training one candidate.
     names = (config.FINAL_PRIMARY, config.FINAL_REFERENCE)
-    estimators = {name: build_final_estimator(name, device=device) for name in names}
+    estimators = {name: build_final_estimator(name, device=device, n_jobs=n_jobs) for name in names}
     probabilities = {}
     for name, estimator in estimators.items():
         columns = list(config.final_candidate_features(name))

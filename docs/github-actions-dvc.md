@@ -4,7 +4,7 @@
 
 Cloudflare R2 is the sole DVC remote. Git tracks source code, EDA notebooks, tests, manifests, DVC pointers, `dvc.yaml`, and `dvc.lock`; R2 stores content-addressed data objects. The configured remote is `r2`, with URL `s3://hydrosight/dvc`, the account-specific R2 endpoint and region `auto` in `.dvc/config`.
 
-The current pipeline uses fixed official source snapshots from October 2026 and a versioned 500 m spatial grid. It defines four stages: `preprocess` (five JSONL datasets), `break_history` (CSV and quality JSON), `spatial_relationships` (sector summary JSONL), and `feature_engineering` (validated Parquet datasets and JSON quality report). The feature artifacts become reviewed operational data only after the DVC publication workflow succeeds and its metadata PR is merged. Model training, acquisition of new observations, drift monitoring and retraining are not implemented by this workflow.
+The current pipeline uses fixed official source snapshots from October 2026 and a versioned 500 m spatial grid. Its data-only workflow covers four stages: `preprocess` (five JSONL datasets), `break_history` (CSV and quality JSON), `spatial_relationships` (sector summary JSONL), and `feature_engineering` (validated Parquet datasets and JSON quality report). The feature artifacts become reviewed operational data only after the DVC publication workflow succeeds and its metadata PR is merged. Model training is a separate, local DVC stage (see [Step 4.8](operational-dvc.md)); it is excluded from this workflow's reproduction and transfers. Acquisition of new observations, drift monitoring and automatic retraining are not implemented by this workflow.
 
 ## Acquisition and source approval
 
@@ -89,16 +89,17 @@ read -rs 'AWS_SECRET_ACCESS_KEY?R2 Secret Access Key: '; echo
 export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
 unset AWS_SESSION_TOKEN
 dvc remote list
-dvc pull -r r2
+source scripts/dvc_data_targets.sh
+dvc pull -r r2 "${DATA_TARGETS[@]}"
 bash scripts/verify_dvc_pipeline.sh validate
-dvc status
-dvc status -c
+dvc status "${DATA_TARGETS[@]}"
+dvc status -c "${DATA_TARGETS[@]}"
 dvc dag
 ```
 
 Expected: the only remote is `r2`; the four committed stages are reproducible after the reviewed feature lock is merged; tests and grid/history quality checks pass. Review any change to the lockfile. Remote synchronization alone does not prove scientific validity or unchanged workspace contents.
 
-For an intentional, reviewed publication, use write credentials, execute `dvc push -r r2`, verify `dvc status -c`, and commit only reviewed metadata on a branch for a PR. Never commit local credentials or cache objects. Unset credential environment variables at the end of the session. Respect [data licensing requirements](DATA_LICENSES.md).
+For an intentional, reviewed publication, use write credentials, source `scripts/dvc_data_targets.sh`, execute `dvc push -r r2 "${DATA_TARGETS[@]}"`, verify `dvc status -c "${DATA_TARGETS[@]}"`, and commit only reviewed metadata on a branch for a PR. Never commit local credentials or cache objects. Unset credential environment variables at the end of the session. Respect [data licensing requirements](DATA_LICENSES.md).
 
 ## References
 
@@ -136,7 +137,7 @@ Local diagnostic execution after a strict DVC pull and a clean checkout:
 PYTHONPATH=src python -m hydrosight.main feature-engineering
 ```
 
-The command builds, validates and writes the artifacts in `data/pipeline/feature_engineering/`. Use it for individual local development; use `dvc repro` for operational reproduction. Do not add Parquet files to Git or run `dvc add` on stage outputs.
+The command builds, validates and writes the artifacts in `data/pipeline/feature_engineering/`. Use it for individual local development; use `dvc repro feature_engineering` for data-only reproduction. Do not add Parquet files to Git or run `dvc add` on stage outputs.
 
 | Artifact | Contract |
 | --- | --- |
