@@ -1,41 +1,38 @@
-# Research model catalogue and Notebook 14
+# Notebook 13 and 14 development protocol
 
-## Current Notebook 14
+[Notebook 13](../src/hydrosight/eda/notebooks/13_model_development_v3.ipynb) tunes Random Forest and XGBoost on four feature sets. Its original development searches remain reusable. It ends with the development comparison. The archived evaluation of XGB E16 and RF E13 has no role in selecting a new model.
 
-Open [Notebook 14](../src/hydrosight/eda/notebooks/14_model_development_v3_other_algoritms.ipynb).
-It supersedes the draft shared-search instructions below. Use a dedicated
-environment with the training and research requirements. The notebook uses
-the existing model catalogue for CAT, LGBM, ET and EBM. It adds two
-research-only controls, logistic regression and balanced random forest,
-and keeps RF E13 and XGB E16 as frozen references. Its snapshot and cache
-are separate from Notebook 13. No notebook checkout selector needs editing.
+[Notebook 14](../src/hydrosight/eda/notebooks/14_model_development_v3_other_algoritms.ipynb) builds the additional predictors in the notebook and calls the shared training functions once per model and feature set. The Colab checkout pins code and data at `cc2b794ec49b633cd46a77f39e291c8072fac882`. In a fresh runtime, run the setup and data cells, then each model and the common evaluation. Cached fits remain in the notebook14 group. The cache key changes when the training data changes.
 
-### Break-date quality rule
+## Common calendar
 
-Notebook 01 identified first-day heaping in the older break records. For
-Notebook 14, exclude every break before 2000-01-01 at ingestion and check
-the lower bound of every historical block before constructing the monthly
-index. A missing pre-cutoff period must never be represented as zero breaks.
-The original files remain intact. Keep stricter start dates in the existing
-baseline and operational feature definitions. The cutoff does not apply to
-pipe installation years or to legitimate first-day events from 2000 onward.
+Both notebooks use the development loader and temporal splits. There are 2,516 sectors, 91 forecast dates from January 2016 through July 2023 and 228,956 rows. A positive row means at least one break in the forecast month or the following five months. The last eligible outcome month is December 2023. Exclude break records before January 2000 from all calculations. Keep later history starts where already required. The cutoff does not apply to pipe installation years.
 
-The former 20-year extension reached January 1996 in training and is
-withdrawn. Four models on two panels were affected. The corrected panels
-H192 and BOTH192 use disjoint lag blocks of months 1–60, 61–120 and 121–192.
-The oldest block for January 2016 is January 2000 through December 2005.
-The cache identity includes the cutoff, lag definitions and extraction
-functions. Do not compare the windows as an isolated date-quality treatment:
-the lookback length also changed.
+| Fold | Last training origin | Validation origins | Positives |
+| --- | --- | --- | ---: |
+| 1 | February 2020 | August 2020 to July 2021 | 921 |
+| 2 | February 2021 | August 2021 to July 2022 | 930 |
+| 3 | February 2022 | August 2022 to July 2023 | 965 |
 
-The executed study contains 58 configurations and six statistical rules.
-[Aggregate results](notebook-14-results.csv) report overall mean fold recall,
-pooled group recall, selected slots and captured positive sector-months.
-All recall values are percentages. See the notebook for the inventory
-limitations, experiment key and paired uncertainty. These results are
-exploratory and do not constitute an operational approval.
+The five-month gap prevents overlap of the six-month targets. Each month, rank the whole city by descending score and ascending sector ID, then select 252 sectors. Overall recall is the arithmetic mean of the three fold recalls. Group recall pools the positive rows across the folds after the citywide selection.
 
-## Earlier catalogue and shared-search design
+## Reading the [development results](notebook-14-results.csv)
+
+The 64 rows cover 58 configurations and six rules. The CSV keeps the original identifiers for comparison. The earlier calendar that included test dates is superseded and remains in Git history only.
+
+| Identifier | Predictors |
+| --- | --- |
+| H21, H120, H192 | No inventory, with five, ten or sixteen years of local break history |
+| C22, LONG | Diameter only as inventory input, with five or ten years |
+| PIPE, BOTH, BOTH192 | Full inventory, with five, ten or sixteen years |
+| RF E13, XGB E16 | Original Notebook 13 references using neighbourhood counts or diameter, respectively |
+| B01 to B06 | Count since 2016, 12-month count, 60-month count, recency, linear decay and exponential decay |
+
+The 2026 inventory may omit removed pipes. Treat every result using inventory, including diameter, as a retrospective sensitivity analysis. Earlier runs examined 2024–2025. Do not use their scores to select the winner. Notebook 15 should tune and select on development data, freeze all choices, then test once on 19 monthly forecast dates from January 2024 through July 2025, with outcomes through December 2025. Report prior exposure and reserve independent confirmation for unseen data.
+
+## Historical design notes
+
+The remaining sections document an earlier design. Use the notebook links and instructions above for the current run.
 
 Base revision: `aeeb0ab7b24b5dc8a072c3d22008b61eb7970f7a`
 (`feature/production-pipeline`). This change is research-only. It does not
