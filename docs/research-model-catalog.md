@@ -1,5 +1,24 @@
 # Research model catalogue and Notebook 14
 
+## Current Notebook 14
+
+Open [Notebook 14](../src/hydrosight/eda/notebooks/14_model_development_v3_other_algoritms.ipynb).
+It supersedes the draft shared-search instructions below. Use a dedicated
+environment with the training and research requirements. The notebook uses
+the existing model catalogue for CAT, LGBM, ET and EBM. It adds two
+research-only controls, logistic regression and balanced random forest,
+and keeps RF E13 and XGB E16 as frozen references. Its snapshot and cache
+are separate from Notebook 13. No notebook checkout selector needs editing.
+
+The executed study contains 58 configurations and six statistical rules.
+[Aggregate results](notebook-14-results.csv) report overall mean fold recall,
+pooled group recall, selected slots and captured positive sector-months.
+All recall values are percentages. See the notebook for the inventory
+limitations, experiment key and paired uncertainty. These results are
+exploratory and do not constitute an operational approval.
+
+## Earlier catalogue and shared-search design
+
 Base revision: `aeeb0ab7b24b5dc8a072c3d22008b61eb7970f7a`
 (`feature/production-pipeline`). This change is research-only. It does not
 change the DVC stages, datasets, temporal targets, operational calendar,
