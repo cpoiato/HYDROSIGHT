@@ -171,6 +171,7 @@ def test_dvc_dag_and_dry_run_without_training(tmp_path):
     env = {
         **os.environ,
         "DVC_NO_ANALYTICS": "1",
+        "DVC_SITE_CACHE_DIR": str(tmp_path / "dvc-site-cache"),
         "HOME": str(home),
         "XDG_CONFIG_HOME": str(home / ".config"),
         "XDG_CACHE_HOME": str(home / ".cache"),
