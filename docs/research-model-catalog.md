@@ -10,6 +10,24 @@ research-only controls, logistic regression and balanced random forest,
 and keeps RF E13 and XGB E16 as frozen references. Its snapshot and cache
 are separate from Notebook 13. No notebook checkout selector needs editing.
 
+### Break-date quality rule
+
+Notebook 01 identified first-day heaping in the older break records. For
+Notebook 14, exclude every break before 2000-01-01 at ingestion and check
+the lower bound of every historical block before constructing the monthly
+index. A missing pre-cutoff period must never be represented as zero breaks.
+The original files remain intact. Keep stricter start dates in the existing
+baseline and operational feature definitions. The cutoff does not apply to
+pipe installation years or to legitimate first-day events from 2000 onward.
+
+The former 20-year extension reached January 1996 in training and is
+withdrawn. Four models on two panels were affected. The corrected panels
+H192 and BOTH192 use disjoint lag blocks of months 1–60, 61–120 and 121–192.
+The oldest block for January 2016 is January 2000 through December 2005.
+The cache identity includes the cutoff, lag definitions and extraction
+functions. Do not compare the windows as an isolated date-quality treatment:
+the lookback length also changed.
+
 The executed study contains 58 configurations and six statistical rules.
 [Aggregate results](notebook-14-results.csv) report overall mean fold recall,
 pooled group recall, selected slots and captured positive sector-months.
