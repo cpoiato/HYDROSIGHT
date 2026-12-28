@@ -1,6 +1,6 @@
 # Docker development and testing
 
-Scope: OPS-02 / HYD-54, development/test foundation, validated strict local Docker DVC reproduction, validated ordinary CI on native AMD64, and validated manual DVC validation in Docker, and validated selective preview/publication without changes, and candidate migration of standalone EDA validation. Production services and MLflow are not included. The four canonical DVC stages, source selection, datasets and notebooks are unchanged. Local strict real-data reproduction is disposable and never publishes.
+Scope: OPS-02 / HYD-54, development/test foundation, validated strict local Docker DVC reproduction, validated ordinary CI on native AMD64, and validated manual DVC validation in Docker, and validated selective preview/publication without changes, and candidate migration of standalone EDA validation. Production services and MLflow are not included. The four canonical data DVC stages, source selection, datasets and notebooks are unchanged. The local operational training stage added in [Step 4.8](operational-dvc.md) is excluded from this workflow. Local strict real-data reproduction is disposable and never publishes.
 
 ## Prerequisites
 
@@ -99,7 +99,7 @@ The actual developer checkout and its datasets are not modified.
 
 Acceptance requires a strict pull of the reviewed data from R2, a clean DVC
 status and verified source bytes, and actual execution of all four stages via
-`dvc repro --force --no-run-cache`. The recomputed lock and tracked files must
+`dvc repro --force --no-run-cache feature_engineering`. The recomputed lock and tracked files must
 remain identical. The canonical validation script also runs the tests,
 history/grid checks and the existing full real-data EDA audit (01–06,
 independent spatial and feature equivalence). Notebooks 07–08 remain exploratory.

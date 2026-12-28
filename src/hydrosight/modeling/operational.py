@@ -5,7 +5,7 @@ environments. Neither command registers or promotes a model.
 """
 
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import asdict
 import fcntl
 from hashlib import sha256, file_digest
@@ -21,12 +21,37 @@ ARTIFACTS = (
     "ranked.parquet", "monthly.parquet", "folds.json", "comparison.json",
     "selection.json", "provenance.json",
 )
+DVC_OUTPUT = "data/pipeline/operational_training"
 INPUTS = (
     "data/pipeline/feature_engineering/features.parquet",
     "data/pipeline/feature_engineering/validation_report.json",
     "data/pipeline/break_history/breaks_by_sector_month.csv",
     "dvc.lock",
 )
+
+# Source closure for the DVC computation, also declared in dvc.yaml.
+DVC_SOURCES = (
+    "src/hydrosight/main.py",
+    "src/hydrosight/modeling/__init__.py",
+    "src/hydrosight/modeling/operational.py",
+    "src/hydrosight/modeling/config.py",
+    "src/hydrosight/modeling/data_preparation.py",
+    "src/hydrosight/modeling/baselines.py",
+    "src/hydrosight/modeling/evaluation.py",
+    "src/hydrosight/modeling/training.py",
+    "src/hydrosight/modeling/diagnostics.py",
+    "src/hydrosight/modeling/visualization.py",
+    "requirements-training.txt",
+    "requirements-eda.txt",
+)
+
+
+def _dvc_source_metadata(root):
+    # Mutable HEAD / dirty status and the lock being generated are not inputs.
+    return {
+        "source_sha256": {name: _hash(root / name) for name in DVC_SOURCES},
+        "lineage_mode": "dvc_content",
+    }
 
 
 def _json_bytes(value):
@@ -68,8 +93,9 @@ def _source_metadata(root):
     }
 
 
-def _input_hashes(root):
-    return {name: _hash(root / name) for name in INPUTS}
+def _input_hashes(root, *, dvc_managed=False):
+    paths = INPUTS[:-1] if dvc_managed else INPUTS
+    return {name: _hash(root / name) for name in paths}
 
 
 def _environment():
@@ -89,12 +115,17 @@ def _records(frame):
 
 
 def prepare_operational_run(repo_root, output_dir, *, device="cpu", n_bootstrap=2000,
-                            seed=None):
+                            seed=None, dvc_managed=False):
     """Fit only the six CV models and persist evidence in a new directory."""
     from . import baselines, config, data_preparation, evaluation, training
 
     root, output = Path(repo_root).resolve(), Path(output_dir).resolve()
-    if output == root or root in output.parents:
+    if dvc_managed:
+        if output != root / DVC_OUTPUT or device != "cpu":
+            raise ValueError("DVC requires its canonical output directory and CPU.")
+        if (root / DVC_OUTPUT).is_symlink():
+            raise ValueError("DVC evidence must not be a symlink.")
+    elif output == root or root in output.parents:
         raise ValueError("Use an evidence directory outside the repository.")
     if type(n_bootstrap) is not int or n_bootstrap < 2:
         raise ValueError("Expected at least two bootstrap replicates.")
@@ -106,7 +137,11 @@ def prepare_operational_run(repo_root, output_dir, *, device="cpu", n_bootstrap=
     with _lock(output.with_name(output.name + ".lock")):
         if output.exists():
             raise FileExistsError(output)
-        inputs, source = _input_hashes(root), _source_metadata(root)
+        source_metadata = _dvc_source_metadata if dvc_managed else _source_metadata
+        def input_hashes():
+            return _input_hashes(root, dvc_managed=True) if dvc_managed else _input_hashes(root)
+
+        inputs, source = input_hashes(), source_metadata(root)
         environment = _environment()
         panel, calendar = data_preparation.load_operational_data(
             root / INPUTS[0], root / INPUTS[1])
@@ -123,16 +158,27 @@ def prepare_operational_run(repo_root, output_dir, *, device="cpu", n_bootstrap=
             "device": device, "bootstrap": {"replicates": n_bootstrap, "seed": seed},
             "candidates": {
                 name: {"features": config.final_candidate_features(name),
-                       "parameters": config.final_candidate_parameters(name, device=device)}
+                       "parameters": config.final_candidate_parameters(name, device=device, n_jobs=1 if dvc_managed else None)}
                 for name in names
             },
             "baseline_rules": baselines.COMPARISON_RULES,
             "evaluation_scope": "operational_cross_validation",
         }
-        ranked, monthly, folds, comparison = training.compare_operational_candidates(
-            panel, history, calendar, device=device, n_bootstrap=n_bootstrap, seed=seed)
+        options = {"device": device, "n_bootstrap": n_bootstrap, "seed": seed}
+        if dvc_managed:
+            provenance["thread_limit"] = 1
+            environment.setdefault("packages", {})["threadpoolctl"] = metadata.version("threadpoolctl")
+            options["n_jobs"] = 1
+        limits = nullcontext()
+        if dvc_managed:
+            from threadpoolctl import threadpool_limits
+
+            limits = threadpool_limits(limits=1)
+        with limits:
+            ranked, monthly, folds, comparison = training.compare_operational_candidates(
+                panel, history, calendar, **options)
         selection = evaluation.select_operational_candidate(comparison, folds, calendar)
-        if inputs != _input_hashes(root) or source != _source_metadata(root):
+        if inputs != input_hashes() or source != source_metadata(root):
             raise RuntimeError("Inputs or source changed during the operational comparison.")
 
         # Publish the directory only after every artifact is complete and verified.
@@ -234,12 +280,15 @@ def publish_operational_run(bundle, *, verified_execution_id, tracking_uri=None)
             import_tag: identity, "hydrosight.evidence_sha256": identity,
             "hydrosight.phase": provenance["evaluation_scope"],
             "hydrosight.source_snapshot": provenance["calendar"]["source_snapshot_utc"],
-            "hydrosight.git_commit": provenance["git_commit"],
             "hydrosight.coverage": selection["coverage_status"],
             "hydrosight.best_observed_ml": selection["best_observed_ml"],
             "hydrosight.eligible_candidate": selection["eligible_candidate"] or "none",
             "hydrosight.production_approved": "false",
         }
+        if "git_commit" in provenance:
+            tags["hydrosight.git_commit"] = provenance["git_commit"]
+        if "lineage_mode" in provenance:
+            tags["hydrosight.lineage_mode"] = provenance["lineage_mode"]
         parameters = {
             "device": provenance["device"],
             "selection_budget": provenance["selection_budget"],

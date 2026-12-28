@@ -91,3 +91,26 @@ stages:
       - data/pipeline/spatial_relationships/sector_diameter.parquet
     outs:
       - data/pipeline/feature_engineering
+
+
+  operational_training:
+    cmd: PYTHONPATH=src python -m hydrosight.main operational-training
+    deps:
+      - data/pipeline/feature_engineering/features.parquet
+      - data/pipeline/feature_engineering/validation_report.json
+      - data/pipeline/break_history/breaks_by_sector_month.csv
+      - src/hydrosight/main.py
+      - src/hydrosight/modeling/__init__.py
+      - src/hydrosight/modeling/operational.py
+      - src/hydrosight/modeling/config.py
+      - src/hydrosight/modeling/data_preparation.py
+      - src/hydrosight/modeling/baselines.py
+      - src/hydrosight/modeling/evaluation.py
+      - src/hydrosight/modeling/training.py
+      - src/hydrosight/modeling/diagnostics.py
+      - src/hydrosight/modeling/visualization.py
+      - requirements-training.txt
+      - requirements-eda.txt
+    outs:
+      - data/pipeline/operational_training:
+          push: false

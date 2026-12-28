@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Validate the committed real-data pipeline. Never download synthetic production data.
 set -euo pipefail
+source scripts/dvc_data_targets.sh
 
 if [[ ! -f dvc.yaml || ! -f .dvc/config ]]; then
   echo "Run this script from the HYDROSIGHT repository root." >&2
@@ -33,11 +34,11 @@ if [[ "$force_reproduction" == "--force-reproduce" ]]; then
     echo "Forced reproduction requires a clean, disposable checkout." >&2
     exit 1
   fi
-  dvc pull -r r2
-  dvc status --json | python -c 'import json,sys; status=json.load(sys.stdin); sys.exit(f"Reviewed baseline is not current: {status}" if status else 0)'
+  dvc pull -r r2 "${DATA_TARGETS[@]}"
+  dvc status --json "${DATA_TARGETS[@]}" | python -c 'import json,sys; status=json.load(sys.stdin); sys.exit(f"Reviewed baseline is not current: {status}" if status else 0)'
   repro_args=(--force --no-run-cache)
 else
-  dvc pull --allow-missing
+  dvc pull --allow-missing "${DATA_TARGETS[@]}"
 fi
 # Missing derived outputs may be rebuilt; missing approved source files may not.
 PYTHONPATH=src python -c 'from hydrosight.source_snapshots import approved_sources; approved_sources(verify_files=True)'
@@ -47,7 +48,7 @@ if [[ "$force_reproduction" == "--force-reproduce" ]]; then
   trap 'rm -rf -- "$baseline_dir"' EXIT
   PYTHONPATH=src:. python scripts/compare_dvc_artifacts.py snapshot "$baseline_dir"
 fi
-dvc repro "${repro_args[@]}"
+dvc repro "${repro_args[@]}" "$DATA_TERMINAL_STAGE"
 if [[ "$force_reproduction" == "--force-reproduce" ]]; then
   # A new lock hash is a failure of strict equivalence, not approval to publish.
   if ! git diff --quiet HEAD --; then
@@ -88,11 +89,11 @@ if [[ "$force_reproduction" == "--force-reproduce" ]]; then
 else
   PYTHONPATH=src:. python -c 'from scripts.verify_eda_parity import verify_features; verify_features()'
 fi
-dvc status
-dvc status --json | python -c 'import json,sys; status=json.load(sys.stdin); sys.exit(f"Pipeline remains dirty: {status}" if status else 0)'
+dvc status "${DATA_TARGETS[@]}"
+dvc status --json "${DATA_TARGETS[@]}" | python -c 'import json,sys; status=json.load(sys.stdin); sys.exit(f"Pipeline remains dirty: {status}" if status else 0)'
 if [[ "$force_reproduction" == "--force-reproduce" ]]; then
   git diff --exit-code HEAD --
-  dvc status -c -r r2
+  dvc status -c -r r2 "${DATA_TARGETS[@]}"
   echo "PASS: strict real-data DVC reproduction and full EDA parity"
 fi
 

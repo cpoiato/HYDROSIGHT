@@ -224,13 +224,17 @@ def xgb_params(params, device="cpu", *, for_search=False):
     return {**params, "device": device, "n_jobs": SINGLE_JOB if for_search else jobs}
 
 
-def final_candidate_parameters(name, device="cpu"):
+def final_candidate_parameters(name, device="cpu", *, n_jobs=None):
     """Return a fresh frozen configuration; choose XGB device at runtime."""
     if name == FINAL_PRIMARY:
-        return xgb_params(XGB_E16_PARAMETERS, device=device)
-    if name == FINAL_REFERENCE:
-        return dict(RF_E13_PARAMETERS)
-    raise ValueError(f"Unknown final candidate: {name}")
+        params = xgb_params(XGB_E16_PARAMETERS, device=device)
+    elif name == FINAL_REFERENCE:
+        params = dict(RF_E13_PARAMETERS)
+    else:
+        raise ValueError(f"Unknown final candidate: {name}")
+    if n_jobs is not None:
+        params["n_jobs"] = n_jobs
+    return params
 
 
 # Sample configurations in the original order. Score on monthly priority lists.

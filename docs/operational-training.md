@@ -5,6 +5,9 @@ This change introduces an explicit operational CV entry point, not a DVC
 stage, a final holdout experiment, or a deployment. The EDA notebooks and
 historical MLflow runs/registered models remain untouched.
 
+The standalone workflow below remains supported. For DVC-managed evidence, see
+[Step 4.8](operational-dvc.md).
+
 ## Architecture and contracts
 
 1. Read the canonical `features.parquet` and `validation_report.json` from
