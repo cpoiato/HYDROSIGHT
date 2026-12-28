@@ -30,6 +30,9 @@ class NotebookModelingTest(unittest.TestCase):
         shutil.copytree(SOURCE / "modeling", pkg / "modeling",
                         ignore=shutil.ignore_patterns("__pycache__"))
         self.pin = self.commit("Approved modeling package")
+        self.snapshots[14] = self.snapshots[13]
+        (pkg / "modeling/research_marker.py").write_text("NOTEBOOK = 14")
+        self.research_pin = self.commit("Independent research modeling package")
         # A later main must not leak either newer models or other scientific code.
         (pkg / "modeling/config.py").write_text("raise RuntimeError('Unpinned code')")
         (pkg / "historical.py").write_text("raise RuntimeError('Wrong snapshot')")
@@ -57,6 +60,7 @@ def select():
     exec(compile(source, "notebook_checkout.py", "exec"), selector)
     selector["NOTEBOOK_REVISIONS"] = {self.snapshots!r}
     selector["MODELING_REVISION"] = {pin!r}
+    selector["NOTEBOOK_MODELING_REVISIONS"] = {{14: {self.research_pin!r}}}
     return selector["select_notebook_revision"](root, {notebook})
 assert select() == {self.snapshots[notebook]!r}
 assert "hydrosight" not in sys.modules
@@ -102,4 +106,24 @@ except (ImportError, subprocess.CalledProcessError):
     pass
 else:
     raise AssertionError("Unexpected fallback to another modeling revision")
+""")
+
+    def test_notebook14_uses_distinct_modeling_commit_on_same_data(self):
+        self.run_kernel(14, self.pin, """
+from hydrosight import historical
+from hydrosight.modeling import research_marker
+assert historical.VERSION == "V3"
+assert research_marker.NOTEBOOK == 14
+assert select() == (subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip())
+""")
+        self.run_kernel(13, self.pin, """
+from hydrosight import historical
+from hydrosight.modeling import config
+assert historical.VERSION == "V3"
+try:
+    from hydrosight.modeling import research_marker
+except ImportError:
+    pass
+else:
+    raise AssertionError("Notebook 13 unexpectedly loaded Notebook 14 code")
 """)

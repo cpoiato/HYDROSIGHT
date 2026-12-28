@@ -1,0 +1,6 @@
+# Optional Notebook 14 estimators. Install in a separate research environment.
+# Base dependencies are provided by the approved notebook or requirements-eda.txt.
+# Record all resolved versions with every experiment.
+catboost==1.2.10
+lightgbm==4.7.0
+interpret-core==0.7.8
