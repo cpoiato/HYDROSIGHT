@@ -33,10 +33,7 @@ class Tracking:
         if parsed.scheme not in {"http", "https"} or not parsed.hostname:
             raise ValueError("An HTTP or HTTPS tracking URI is required.")
 
-        self.client = MlflowClient(
-            tracking_uri=uri,
-            registry_uri=uri,
-        )
+        self.client = MlflowClient(tracking_uri=uri, registry_uri=uri)
 
     def get_or_create_experiment(self, name):
         """Return the identifier of an active experiment."""
@@ -68,9 +65,7 @@ class Tracking:
 
         runs = self.client.search_runs(
             experiment_ids=[experiment_id],
-            filter_string=(
-                f"tags.`{IMPORT_ID_TAG}` = '{import_id}'"
-            ),
+            filter_string=f"tags.`{IMPORT_ID_TAG}` = '{import_id}'",
             max_results=2,
         )
 
@@ -84,109 +79,52 @@ class Tracking:
     @contextmanager
     def run(self, experiment_id, name, *, tags=None):
         """Manage the lifecycle of an MLflow run."""
-        run = self.client.create_run(
-            experiment_id=experiment_id,
-            run_name=name,
-            tags={
-                key: str(value)
-                for key, value in (tags or {}).items()
-            },
-        )
-
-        run_id = run.info.run_id
-
+        run_id = self.client.create_run(
+            experiment_id=experiment_id, run_name=name,
+            tags={k: str(v) for k, v in (tags or {}).items()},
+        ).info.run_id
         try:
             yield run_id
         except BaseException:
             try:
-                self.client.set_terminated(
-                    run_id,
-                    status="FAILED",
-                )
+                self.client.set_terminated(run_id, status="FAILED")
             except Exception:
-                LOGGER.exception(
-                    "Unable to mark MLflow run as failed: %s",
-                    run_id,
-                )
+                LOGGER.exception("Unable to mark MLflow run as failed: %s", run_id)
             raise
         else:
-            self.client.set_terminated(
-                run_id,
-                status="FINISHED",
-            )
+            self.client.set_terminated(run_id, status="FINISHED")
 
     def log_parameters(self, run_id, parameters):
-        """Record model and execution parameters."""
         from mlflow.entities import Param
 
-        self.client.log_batch(
-            run_id,
-            params=[
-                Param(str(key), str(value))
-                for key, value in parameters.items()
-            ],
-        )
+        self.client.log_batch(run_id, params=[Param(str(k), str(v)) for k, v in parameters.items()])
 
     def log_metrics(self, run_id, metrics, *, step=0):
-        """Record finite numeric metrics."""
-        from mlflow.entities import Metric
         from time import time
+        from mlflow.entities import Metric
 
         timestamp = int(time() * 1000)
         entries = []
-
         for key, value in metrics.items():
-            if isinstance(value, bool):
+            if isinstance(value, bool) or not math.isfinite(float(value)):
                 raise ValueError(f"Invalid metric: {key}")
-
-            number = float(value)
-
-            if not math.isfinite(number):
-                raise ValueError(f"Non-finite metric: {key}")
-
-            entries.append(
-                Metric(str(key), number, timestamp, step)
-            )
-
+            entries.append(Metric(str(key), float(value), timestamp, step))
         self.client.log_batch(run_id, metrics=entries)
 
     def log_tags(self, run_id, tags):
-        """Record provenance and lifecycle metadata."""
         from mlflow.entities import RunTag
 
-        self.client.log_batch(
-            run_id,
-            tags=[
-                RunTag(str(key), str(value))
-                for key, value in tags.items()
-            ],
-        )
+        self.client.log_batch(run_id, tags=[RunTag(str(k), str(v)) for k, v in tags.items()])
 
     def log_artifact(self, run_id, path, *, artifact_path=None):
-        """Upload an existing file without modifying it."""
-        path = Path(path)
-
-        if not path.is_file():
-            raise FileNotFoundError(path)
-
-        self.client.log_artifact(
-            run_id,
-            str(path),
-            artifact_path=artifact_path,
-        )
+        if not Path(path).is_file():
+            raise FileNotFoundError(Path(path))
+        self.client.log_artifact(run_id, str(path), artifact_path=artifact_path)
 
     def log_artifacts(self, run_id, directory, *, artifact_path=None):
-        """Upload an existing artifact directory."""
-        directory = Path(directory)
-
-        if not directory.is_dir():
-            raise NotADirectoryError(directory)
-
-        self.client.log_artifacts(
-            run_id,
-            str(directory),
-            artifact_path=artifact_path,
-        )
+        if not Path(directory).is_dir():
+            raise NotADirectoryError(Path(directory))
+        self.client.log_artifacts(run_id, str(directory), artifact_path=artifact_path)
 
     def register_model(self, name, source, run_id, *, tags=None):
         """Register a model version without promoting it."""
@@ -208,9 +146,6 @@ class Tracking:
             name=name,
             source=source,
             run_id=run_id,
-            tags={
-                key: str(value)
-                for key, value in (tags or {}).items()
-            },
+            tags={k: str(v) for k, v in (tags or {}).items()},
             await_creation_for=300,
         )
