@@ -123,7 +123,7 @@ def test_notebook_snapshot_assignments():
         if notebook_id == 14:
             # Notebook 14 pins a separate corrected development checkout in Colab.
             code = "\n".join("".join(c["source"]) for c in cells if c["cell_type"] == "code")
-            assert code.count('revision = "cc2b794ec49b633cd46a77f39e291c8072fac882"') == 1
+            assert sum(line.strip() == 'revision = "cc2b794ec49b633cd46a77f39e291c8072fac882"' for line in code.splitlines()) == 1
             assert 'Repo(root).git.checkout("--detach", revision)' in code
             assert 'assert Repo(root).head.commit.hexsha == revision' in code
             assert code.count("retrieve_data(root, revision, [") == 1
