@@ -439,3 +439,55 @@ def test_notebook13_searches_every_panel_independently():
                 "E21": base + spatial + [diameter]}
     assert calls == {f"{family} {study}": features
                      for study, features in expected.items() for family in ("RF", "XGB")}
+
+
+def test_course_notebooks_have_clean_outputs_and_ordered_sections():
+    for number in range(1, 15):
+        path, = NOTEBOOK_DIRECTORY.glob(f"{number:02}_*.ipynb" if number != 5 else "5_*.ipynb")
+        cells = json.loads(path.read_text())["cells"]
+        headings = [line for c in cells if c["cell_type"] == "markdown"
+                    for line in "".join(c["source"]).splitlines() if line.startswith("## ")]
+        stages = ["Objective", "Setup", "Load data", "Prepare data",
+                  "Training" if number in (9, 10, 11, 13, 14) else "Analysis",
+                  "Evaluation and plots", "Conclusion"]
+        positions = [headings.index("## " + title) for title in stages]
+        assert positions == sorted(positions), path
+        for cell in cells:
+            if cell["cell_type"] == "code":
+                assert cell["outputs"] == [] and cell["execution_count"] is None, path
+
+
+def test_notebook14_preserves_each_classifier_panel_and_reference():
+    from hydrosight.modeling import config
+    from unittest.mock import Mock
+
+    path, = NOTEBOOK_DIRECTORY.glob("14_*.ipynb")
+    code = ["".join(c["source"]) for c in json.loads(path.read_text())["cells"]
+            if c["cell_type"] == "code"]
+    train = Mock(return_value=({}, {}, {}))
+    env = dict(original_features=[*config.NOTEBOOK13_BASE_FEATURES, *config.SPATIAL_FEATURES,
+                                  config.NOTEBOOK13_DIAMETER],
+               pipe_features=SimpleNamespace(columns=["inventory"]), folds=object(),
+               training=SimpleNamespace(train_model=train), probabilities={})
+    exec(next(s for s in code if s.startswith("without_inventory =")), env)
+    helper = next(s for s in code if "def compare_features(" in s)
+    exec(helper[helper.index("def compare_features("):], env)
+    for name, candidate in [("forest", config.FINAL_REFERENCE), ("xgboost", config.FINAL_PRIMARY)]:
+        env[name + "_sets"] = dict(env["feature_sets" if name == "forest" else "extended_sets"])
+        env[name + "_sets"]["Notebook 13 reference"] = config.final_candidate_features(candidate)
+    counts = {}
+    for cell in code:
+        for line in cell.splitlines():
+            if not line.startswith("compare_features("):
+                continue
+            name, estimator, panels = ast.parse(line).body[0].value.args
+            env[estimator.id] = object()
+            train.reset_mock()
+            exec(line, env)
+            counts[name.value] = train.call_count
+            assert [c.kwargs["features"] for c in train.call_args_list] == list(env[panels.id].values())
+            assert all(c.args[0] is env[estimator.id] for c in train.call_args_list)
+    assert counts == {"LightGBM": 8, "Explainable Boosting Machine": 8, "XGBoost": 9,
+                      "CatBoost": 8, "Random Forest": 7, "Extra Trees": 6,
+                      "Logistic Regression": 6, "Balanced Random Forest": 6}
+    assert len(env["probabilities"]) == 58
