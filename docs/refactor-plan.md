@@ -539,3 +539,83 @@ not an approved replacement of the historical runtime or model. Wait for
 further scientific validation and user approval before repointing the
 approved image, advancing, or using Confluence/Jira. No phase 8, notebook 15,
 reserved evaluation, merge, deployment, or publication.
+
+## Phase 7.1 continuation — Docker-first development and notebook lock
+
+User-approved correction: PyCharm must execute in Docker, not a native macOS
+venv, and notebooks 01–14 must use the same candidate dependency lock.
+Remote starting point: `4ab8afde6d350f9763bc169fe6d1103c039dc629`.
+Checked that the regular automation was finished and recovery paused. Used
+an isolated checkout. Before editing, verified all 14 current Git notebook
+blob IDs against the remote branch and all 14 original Git backup blob IDs.
+Rechecked the independent Drive backup listing (distinct IDs) and the byte
+counts of the already downloaded 14 copies. No Drive files edited or original
+outputs reattached; no Notebook 15 content read.
+
+### Changes
+
+- `compose.candidate.yaml` is the isolated local development service:
+  Linux AMD64, candidate Dockerfile, a dedicated persistent candidate volume,
+  Jupyter server bound to host loopback, and only explicitly supplied R2 read
+  credential variables. PyCharm can use its Docker Compose interpreter
+  or its authenticated Jupyter server. `run_docker_dev.sh` now defaults
+  to the candidate Docker service; `--historical` explicitly preserves
+  the previous immutable reviewed image path.
+- Added ipykernel 7.4.0 and jupyter-server 2.21.3 to the existing universal
+  lock. The solver added 38 distribution names including platform-specific
+  entries. No pre-existing resolved package version changed. The Linux
+  CPU environment has 239 installed distributions; the universal lock has
+  262 possible distributions, including the optional GPU-detection profile.
+  Python remains 3.13.18.
+- All 14 branch notebooks use a shared small bootstrap and verify the
+  executing interpreter and every locked package before data access.
+  No notebook installs separate libraries, fetches moving main, or imports
+  the original Drive bootstrap. Candidate source stays on the refactoring
+  branch. Independent local snapshot clones retain the exact historical
+  V1/V2/V3 and Notebook 14 data revisions. Verified all four data revisions
+  are ancestors of the starting remote commit. No historical pin changed.
+  Candidate cache paths include the full code commit and lock hash and
+  cannot use the historical Drive directory. Notebook 13 can prepare its
+  locked panel in Docker instead of depending on a Mac/Drive cache, while
+  retaining its original RF/Colab default worker allocation and job set.
+  Notebook 11 uses the locked optional GPU detection profile only with
+  explicit opt-in; default CPU. Notebook 14 fresh evidence identifies
+  the actual candidate source revision, not the historical data commit.
+  Archived evidence remains distinct.
+- Offline CI candidate checks include notebook/setup changes. The
+  original approved Docker recipe, DVC lock and stages, historical
+  requirements, model definitions, original notebook data snapshot pins
+  and archived evidence are unchanged. No publication or workflow dispatch.
+
+### Evidence and gates
+
+- Fresh CPython 3.13.18 Linux x86_64 candidate sync:
+  `uv lock --check`, `uv pip check`, and strict version verifier passed
+  for 239 distributions. No scientific dependency version changed from
+  the preceding candidate checkpoint.
+- Regression excluding the reserved evaluation:
+  480 passed, 72 subtests passed, no skips (three additional candidate
+  contracts). After final guard and local runner changes, targeted
+  candidate/registry checks passed 9 tests. 14 notebook schemas and
+  Python cell syntax passed. The original image reference still resolves
+  to its previously reviewed immutable digest. Git diff and shell syntax
+  checks passed.
+- Snapshot contract tests create a disposable real Git repo, verify
+  independent pinned clone and repeat cache identity, and reject a native
+  kernel or unavailable read-only credentials. These are tests, not
+  real-data replay. All changed scientific notebook cells were restricted
+  to notebook initialization, retrieval, worker routing and fresh evidence
+  provenance; no model definitions or metric computations changed.
+- Docker engine not installed in this execution environment. A smoke attempt
+  with the installed Jupyter kernel was blocked by the executor's ZeroMQ
+  socket permissions (TCP and IPC both reported Operation not permitted).
+  Thus actual Jupyter server/kernel connectivity, Docker image build and
+  PyCharm/Colab installation remain unverified. The guide provides the
+  local Docker commands and Colab locked setup. No full notebook execution,
+  model training or new real-data result is claimed here.
+
+Phase 7 remains open: missing locked artifacts, historical DVC differences
+and EBM divergences remain from the previous checkpoint. No historic
+MLflow, original Drive, R2 access, main, backup branch, production, merge,
+deployment, reserved evaluation, or phase 8. Do not replace the approved
+image or advance until the remaining validation gates pass.

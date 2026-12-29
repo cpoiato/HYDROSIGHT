@@ -8,6 +8,11 @@ on:
       - .python-version
       - docker/Dockerfile.candidate*
       - scripts/verify_environment.py
+      - compose.candidate.yaml
+      - src/hydrosight/eda/candidate_notebook.py
+      - src/hydrosight/eda/notebooks/**
+      - tests/test_candidate_environment.py
+      - tests/test_notebook_runtime.py
       - .github/workflows/candidate-environment.yaml
   workflow_dispatch:
 

@@ -47,3 +47,83 @@ def test_candidate_docker_is_separate_and_offline():
     assert compose["name"] == "hydrosight-mlflow-candidate"
     assert compose["volumes"]["postgres_data"]["name"] == "hydrosight-candidate-postgres"
     assert compose["volumes"]["mlflow_artifacts"]["name"] == "hydrosight-candidate-mlflow-artifacts"
+
+
+def test_candidate_compose_uses_linux_kernel_and_separate_volume():
+    compose = yaml.safe_load((ROOT / "compose.candidate.yaml").read_text())
+    assert compose["name"] == "hydrosight-candidate"
+    workspace = compose["services"]["workspace"]
+    assert workspace["platform"] == "linux/amd64"
+    assert workspace["build"]["dockerfile"] == "docker/Dockerfile.candidate"
+    assert workspace["ports"] == ["127.0.0.1:8888:8888"]
+    assert workspace["volumes"] == [".:/workspace", "candidate_workspace:/hydrosight-candidate"]
+    assert workspace["command"][:2] == ["jupyter", "server"]
+    assert "HYDROSIGHT_R2_WRITE_ACCESS_KEY_ID" not in workspace["environment"]
+    runner = (ROOT / "scripts/run_docker_dev.sh").read_text()
+    assert "compose.candidate.yaml" in runner and "--historical" in runner
+    assert runner.index("compose.candidate.yaml") < runner.index("approved-only")
+    names = {p["name"] for p in tomllib.loads((ROOT / "uv.lock").read_text())["package"]}
+    assert {"ipykernel", "jupyter-server"} <= names
+
+
+def test_candidate_snapshot_and_cache_are_isolated(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+    from hydrosight.eda import candidate_notebook as setup
+    from hydrosight.modeling import config
+
+    project = tmp_path / "project"
+    project.mkdir()
+    def git(*args):
+        return subprocess.check_output(["git", "-C", str(project), *args], text=True).strip()
+    git("init", "-b", setup.BRANCH)
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.invalid")
+    (project / "dvc.lock").write_text("historical snapshot")
+    git("add", ".")
+    git("commit", "-m", "snapshot")
+    revision = git("rev-parse", "HEAD")
+    (project / "dvc.lock").write_text("candidate snapshot")
+    (project / "uv.lock").write_text("test-only lock")
+    git("add", ".")
+    git("commit", "-m", "candidate")
+    code = git("rev-parse", "HEAD")
+    monkeypatch.setattr(setup, "__file__", str(project / "src/hydrosight/eda/candidate_notebook.py"))
+    monkeypatch.setitem(setup.NOTEBOOK_REVISIONS, 1, revision)
+    monkeypatch.setenv("HYDROSIGHT_CONTAINER", "1")
+    monkeypatch.setenv("HYDROSIGHT_CANDIDATE_WORKSPACE", str(tmp_path / "hydrosight-candidate"))
+    monkeypatch.delenv("HYDROSIGHT_CANDIDATE_CACHE_DIR", raising=False)
+    monkeypatch.setattr(config, "__file__", str(project / "src/hydrosight/modeling/config.py"))
+    monkeypatch.setattr(config, "CACHE_ROOT", config.CACHE_ROOT)
+    monkeypatch.setattr(config, "CACHE_DIRS", config.CACHE_DIRS)
+    monkeypatch.setattr(config, "NOTEBOOK13_LOCAL_CACHE", config.NOTEBOOK13_LOCAL_CACHE)
+    original = subprocess.run
+    verified = []
+    def run(command, *args, **kwargs):
+        if command[0] == sys.executable and "verify_environment.py" in str(command[1]):
+            verified.append(command)
+            return subprocess.CompletedProcess(command, 0)
+        return original(command, *args, **kwargs)
+    monkeypatch.setattr(subprocess, "run", run)
+    root, pinned = setup.initialize(project, 1)
+    assert pinned == revision
+    assert root != project and (root / "dvc.lock").read_text() == "historical snapshot"
+    assert git("rev-parse", "HEAD") == code
+    assert (project / "dvc.lock").read_text() == "candidate snapshot"
+    assert setup.initialize(project, 1) == (root, pinned)
+    assert len(verified) == 2
+    assert code in str(config.CACHE_ROOT) and config.CACHE_ROOT.is_relative_to(tmp_path)
+    assert config.NOTEBOOK13_LOCAL_CACHE == config.CACHE_DIRS["V3"]
+
+
+def test_candidate_rejects_local_kernel_and_missing_credentials(tmp_path, monkeypatch):
+    from hydrosight.eda import candidate_notebook as setup
+    monkeypatch.delenv("HYDROSIGHT_CONTAINER", raising=False)
+    with pytest.raises(RuntimeError, match="Docker kernel"):
+        setup.initialize(tmp_path, 1)
+    monkeypatch.delenv("HYDROSIGHT_R2_READ_ACCESS_KEY_ID", raising=False)
+    monkeypatch.delenv("HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="read-only R2 credentials"):
+        setup.credentials()
+    with pytest.raises(ValueError, match="01–14"):
+        setup.initialize(tmp_path, 15)

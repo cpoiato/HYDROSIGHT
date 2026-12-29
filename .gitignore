@@ -201,3 +201,6 @@ src/hydrosight/eda/.DS_Store
 
 # Candidate dependency validation environment
 /.venv-candidate/
+
+# Disposable executed notebook copies (candidate results only)
+/.candidate-notebooks/

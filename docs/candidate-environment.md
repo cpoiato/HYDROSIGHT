@@ -14,24 +14,71 @@ the candidate lock. Do not reuse historical model caches, pickle/joblib artifact
 MLflow stores or DVC output paths for candidate execution. In particular, the
 approved XGBoost artifact remains tied to its original environment.
 
-## PyCharm on macOS
+## PyCharm on macOS: Docker is the development interpreter
 
-From a separate checkout of the refactoring branch, install uv 0.13.15 using your
-normal package installation process. Install Apple's Command Line Tools and
-Homebrew `libomp` if required by the native estimators.
+Keep the historical local venv untouched. Use a separate, **full-history**
+checkout of `refactor/course-simplification` (not a shallow clone; the
+notebooks require the immutable ancestor commits). Docker Desktop must be running.
 
 ```sh
-uv python install 3.13.18
-UV_PROJECT_ENVIRONMENT=.venv-candidate uv sync --locked --python 3.13.18
-.venv-candidate/bin/python scripts/verify_environment.py
-uv pip check --python .venv-candidate/bin/python
+git clone --single-branch --branch refactor/course-simplification \
+  https://github.com/cpoiato/HYDROSIGHT.git HYDROSIGHT-candidate
+cd HYDROSIGHT-candidate
+docker compose --env-file /dev/null -f compose.candidate.yaml up -d --build
+docker compose --env-file /dev/null -f compose.candidate.yaml exec workspace python scripts/verify_environment.py
 ```
 
-Select `.venv-candidate/bin/python` as the local PyCharm interpreter. This
-uses macOS/ARM64, not Docker. Install the optional GPU detection extra only if
-needed (append `--extra gpu-detection` to the sync command and
-`--gpu-detection` to the verification command). Do not overwrite the old venv.
-For Notebook 11 on macOS, CUDA is not available.
+The service is Linux AMD64 to match the Colab CPU architecture and candidate
+CI image. Apple Silicon may emulate AMD64, which is slower than native ARM64.
+No local Python or Homebrew packages are needed for candidate execution.
+For terminal-based development, `bash scripts/run_docker_dev.sh` now opens
+the same candidate service. The explicit `--historical` option retains the
+previous approved image path without rebuilding it.
+
+In PyCharm select the Docker Compose Python interpreter using
+`compose.candidate.yaml`, service `workspace`, and interpreter
+`/opt/hydrosight/venv/bin/python`. Map the checkout to `/workspace`.
+For notebooks, connect to the existing Jupyter server in that same service.
+Get its local authenticated URL from:
+
+```sh
+docker compose --env-file /dev/null -f compose.candidate.yaml logs workspace
+```
+
+Use the localhost URL and token in PyCharm's existing Jupyter server
+configuration. Do not share the token. The server is bound to host loopback
+only and uses the Python 3 kernel from the locked container. If the IDE
+cannot configure a Docker Compose interpreter, the authenticated Jupyter
+server still provides the container notebook kernel. Check a notebook cell:
+
+```python
+import sys, platform
+print(sys.executable, sys.version, platform.system(), platform.machine())
+```
+
+Expected: `/opt/hydrosight/venv/bin/python`, Python 3.13.18, Linux, x86_64.
+The candidate helper rejects an ordinary macOS/local Python kernel.
+
+To avoid saving execution outputs into tracked notebook files, run a disposable
+copy of the chosen notebook in `.candidate-notebooks/` (Git-ignored). For example:
+
+```sh
+mkdir -p .candidate-notebooks
+cp src/hydrosight/eda/notebooks/01_eda_water_breaks.ipynb .candidate-notebooks/
+```
+
+Open the copied notebook in PyCharm with the container kernel. Keep the
+tracked branch checkout clean; use a separate copy in Colab as well.
+
+Provide only the reviewed R2 read credentials through
+`HYDROSIGHT_R2_READ_ACCESS_KEY_ID` and
+`HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY` in the host shell before starting the
+workspace, if a notebook needs locked inputs. No credentials are needed
+for offline tests. Do not mount the old venv, historical model cache,
+Docker socket, or historical MLflow database.
+
+Stop the workspace with `docker compose --env-file /dev/null -f compose.candidate.yaml down`.
+The separate candidate volume is retained for safe resumption.
 
 ## Google Colab
 
@@ -39,14 +86,35 @@ Use a disposable runtime, a separate checkout of this branch, and the actual
 notebook kernel. Do not run these commands in the original Drive notebooks.
 Run the following setup before importing scientific libraries. Use the
 repository directory containing this lock, not a historical detached snapshot.
-The branch checkout must already exist; do not put credentials in a cell.
+Clone the full branch into `/content/HYDROSIGHT-candidate` using the existing read-only GitHub authorization mechanism. Do not put the token into a cell or URL, and do not use a shallow clone.
 
 ```python
+import base64
+import os
 import subprocess
 import sys
 from pathlib import Path
+from google.colab import userdata
 
 candidate_root = Path("/content/HYDROSIGHT-candidate")
+if not candidate_root.exists():
+    token = userdata.get("HYDROSIGHT_GITHUB_TOKEN")
+    if not token:
+        raise RuntimeError("Missing read-only GitHub token.")
+    authorization = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    git_env = {**os.environ, "GIT_CONFIG_COUNT": "1",
+               "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
+               "GIT_CONFIG_VALUE_0": f"Authorization: Basic {authorization}",
+               "GIT_TERMINAL_PROMPT": "0"}
+    try:
+        subprocess.run(
+            ["git", "clone", "--single-branch", "--branch",
+             "refactor/course-simplification",
+             "https://github.com/cpoiato/HYDROSIGHT.git", str(candidate_root)],
+            env=git_env, check=True,
+        )
+    finally:
+        del token, authorization, git_env
 expected = (candidate_root / ".python-version").read_text().strip()
 if ".".join(map(str, sys.version_info[:3])) != expected:
     raise RuntimeError(f"Select a Colab runtime with Python {expected} first.")
@@ -88,16 +156,35 @@ not ignore it or proceed with mixed imported versions. Colab controls the
 interpreter patch, CUDA driver and notebook transport packages. No automatic
 runtime downgrade or global environment replacement is performed.
 
-The numbered notebooks' existing setup cells intentionally retain historical
-pins. In particular, 01–08 install historical requirements; 09–13 call the
-historical Drive bootstrap; 14 uses a fixed Git commit and installs its old
-requirements. These setup cells must **not** be run after the candidate
-installation. The candidate preflight is a separate entry point; use the
-existing offline EDA and development-only replay procedures on verified
-snapshot inputs. Do not substitute a current DVC lock for the V1–V3 snapshot
-locks. A complete candidate notebook bootstrap and real-input replay remain
-gated by the phase 7 evidence gaps. No archived output is presented as a
-candidate result. Notebook 15 and the reserved evaluation are out of scope.
+The numbered branch notebooks 01–14 now use the shared
+`hydrosight.eda.candidate_notebook` setup. Every notebook verifies the exact
+Python and lock in the executing kernel before pulling data or importing
+estimators. Notebook 11 uses CPU by default; to use the optional locked
+GPU-detection extra, export it as described above, verify it, then set
+`os.environ["HYDROSIGHT_GPU_DETECTION"] = "1"` in the kernel before setup.
+The local Docker workspace is CPU-only.
+
+The setup uses branch source code and separate local Git clones at the
+original V1, V2, V3 and Notebook 14 data revisions. It never switches the
+code checkout or reads the original Drive bootstrap. Historical data
+targets, DVC lock checks, model configurations and scientific cells are
+retained. Only the numbered branch copies are changed; use the verified
+historical backups for exact original-runtime reproduction.
+
+Candidate data and caches are isolated by the full code commit and lock
+SHA-256. By default the Docker service persists its dedicated volume;
+Colab uses a disposable local candidate directory. For explicitly reviewed
+parallel/resume work across runtimes, manually mount a separate candidate
+cache directory named `hydrosight-candidate` (never the historical
+`HYDROSIGHT` Drive directory) and set
+`HYDROSIGHT_CANDIDATE_CACHE_DIR` to that directory before setup.
+Use the same code revision and lock and avoid running the same job
+concurrently. A local Notebook 13 worker may now prepare its pinned panel
+directly rather than depending on an old Mac/Drive cache.
+
+No archived output is presented as a candidate result. Full real-input
+replay still requires the missing locked artifacts and scientific review.
+Notebook 15 and the reserved evaluation remain out of scope.
 
 ## Docker (Linux)
 

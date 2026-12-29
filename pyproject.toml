@@ -7,7 +7,7 @@ dependencies = [
   "scikit-learn", "contextily", "ipython", "pyarrow", "scipy", "pyproj", "pyogrio",
   "rasterio", "seaborn", "joblib", "threadpoolctl", "tqdm", "gitpython", "botocore",
   "requests", "packaging", "xgboost", "catboost", "lightgbm", "interpret-core", "imbalanced-learn",
-  "pytest", "nbformat", "pyOpenSSL", "mlflow>=3.19", "mlflow-skinny>=3.19", "psycopg2-binary", "SQLAlchemy",
+  "pytest", "nbformat", "ipykernel", "jupyter-server", "pyOpenSSL", "mlflow>=3.19", "mlflow-skinny>=3.19", "psycopg2-binary", "SQLAlchemy",
 ]
 [tool.uv]
 package = false

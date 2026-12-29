@@ -12,4 +12,4 @@ Consult [Data sources, licences and attribution](docs/DATA_LICENSES.md) before d
 
 ## Candidate dependency environment
 
-For phase 7.1 development validation, see [the candidate environment guide](docs/candidate-environment.md). The approved historical image and notebook reproduction path remain unchanged.
+For phase 7.1 development, use the Docker candidate via [the candidate environment guide](docs/candidate-environment.md). PyCharm and notebooks 01–14 use the locked candidate environment; the approved historical image and original notebook backups remain available for historical reproduction.
