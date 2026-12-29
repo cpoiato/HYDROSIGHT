@@ -300,6 +300,7 @@ def verify_features() -> dict:
         expected_report = {
             "features": run["feature_checks"],
             "geographic_context": run["geographic_checks"],
+            "target_observation": run["target_observation"],
         }
         for folder in (temporary, features.FEATURE_OUTPUT_DIR):
             for key, filename in (
