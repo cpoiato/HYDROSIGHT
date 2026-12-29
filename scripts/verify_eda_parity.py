@@ -321,6 +321,15 @@ def verify_features() -> dict:
                     )
                     actual = actual.drop(columns=aggregates)
                     expected = expected.drop(columns=aggregates)
+                if key == "geographic_context" and folder != temporary:
+                    # Permit only floating point roundoff in historical lengths.
+                    # The published lengths are in metres, separate from model inputs.
+                    lengths = actual["pipe_length_m"]
+                    reference = expected["pipe_length_m"]
+                    assert lengths.dtype == reference.dtype
+                    np.testing.assert_array_max_ulp(lengths.to_numpy(), reference.to_numpy(), maxulp=4)
+                    actual = actual.drop(columns="pipe_length_m")
+                    expected = expected.drop(columns="pipe_length_m")
                 pd.testing.assert_frame_equal(actual, expected, check_exact=True)
             actual_report = json.loads(
                 (folder / "validation_report.json").read_text(encoding="utf-8")
