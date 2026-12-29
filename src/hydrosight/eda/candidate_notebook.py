@@ -25,7 +25,13 @@ def credentials():
     keys = ("HYDROSIGHT_R2_READ_ACCESS_KEY_ID", "HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY")
     if "google.colab" in sys.modules:
         from google.colab import userdata
-        values = [userdata.get(key) for key in keys]
+        values = []
+        for key in keys:
+            try:
+                values.append(userdata.get(key))
+            except userdata.TimeoutException:
+                print("Colab secret request timed out. Retrying once from the notebook UI.")
+                values.append(userdata.get(key))
     else:
         values = [os.environ.get(key) for key in keys]
     if not all(values):

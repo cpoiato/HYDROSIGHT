@@ -1,5 +1,8 @@
 """Prepare the active Colab interpreter from the shared lock, only if needed."""
 import argparse
+import importlib
+import os
+import signal
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 import subprocess
@@ -53,6 +56,35 @@ def prepare(*, gpu_detection=False):
     subprocess.run([sys.executable, "-m", "pip", "check"], check=True)
     print(f"Python {expected}; {verify_requirements(requirements)} locked distributions verified.")
     return RESTART_REQUIRED if changed else 0
+
+
+def prepare_kernel():
+    """Restart hosted Colab only if installation replaced an imported file."""
+    def loaded_files():
+        files = {}
+        for module in tuple(sys.modules.values()):
+            path = getattr(module, "__file__", None)
+            if isinstance(path, str) and os.path.isfile(path):
+                stat = os.stat(path)
+                files[path] = (stat.st_ino, stat.st_mtime_ns, stat.st_size)
+        return files
+
+    before = loaded_files()
+    command = [sys.executable, str(ROOT / "scripts/prepare_colab.py")]
+    if os.environ.get("HYDROSIGHT_GPU_DETECTION") == "1":
+        command.append("--gpu-detection")
+    result = subprocess.run(command)
+    if result.returncode == RESTART_REQUIRED:
+        after = loaded_files()
+        if any(after.get(path) != state for path, state in before.items()):
+            if "google.colab" not in sys.modules or "hydrosight" in sys.modules:
+                raise RuntimeError("Save your work, restart the session and run all cells again.")
+            print("Loaded dependencies changed. Reconnect and run all cells again.", flush=True)
+            os.kill(os.getpid(), signal.SIGTERM)
+            raise RuntimeError("Restart the Colab session before continuing.")
+    else:
+        result.check_returncode()
+    importlib.invalidate_caches()
 
 
 if __name__ == "__main__":

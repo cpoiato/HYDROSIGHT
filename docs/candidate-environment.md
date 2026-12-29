@@ -104,67 +104,27 @@ now selects decorator 4.4.2 without changing the scientific stack.
 Docker uses the same lock. This is a compatibility candidate, not evidence
 of scientific equivalence or of every possible Colab runtime.
 
-For the first Notebook 01 pilot, run this cell before importing any project
-or scientific modules. Keep the existing GitHub secret; do not put it in
-notebook source or a URL.
+Run the first code cell in any numbered notebook (01–14) in the Colab UI.
+Allow the notebook to use the existing secrets `HYDROSIGHT_GITHUB_TOKEN`,
+`HYDROSIGHT_R2_READ_ACCESS_KEY_ID` and `HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY`.
+The first cell clones the refactor branch when absent. An older clean checkout
+without the kernel helper can fast-forward on the same branch. An existing
+compatible checkout is reused. Docker uses its mounted source and skips
+Colab installation.
 
-```python
-import base64
-import os
-import subprocess
-import sys
-from pathlib import Path
-from google.colab import userdata
+The shared helper verifies Python, exports the locked requirements and
+installs hashed packages only when versions differ. It checks the full
+environment with `pip check`. Changes to files already imported by a fresh
+Colab kernel trigger a restart request. Save other work before setup.
+A restart clears in-memory variables and interrupts Run all. After reconnection
+run all cells again in the same VM. Do not delete the runtime. If HYDROSIGHT
+is already imported and a restart is needed, save work and restart manually.
+An expired VM needs fresh setup. A timed-out Colab R2 secret request is
+retried once. If it persists, check notebook secret access and rerun the
+data cell in the connected Colab UI.
 
-root = Path("/content/HYDROSIGHT-candidate")
-if not root.exists():
-    token = userdata.get("HYDROSIGHT_GITHUB_TOKEN")
-    if not token:
-        raise RuntimeError("Missing read-only GitHub token.")
-    authorization = base64.b64encode(f"x-access-token:{token}".encode()).decode()
-    git_env = {**os.environ, "GIT_CONFIG_COUNT": "1",
-               "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
-               "GIT_CONFIG_VALUE_0": f"Authorization: Basic {authorization}",
-               "GIT_TERMINAL_PROMPT": "0"}
-    try:
-        subprocess.run(
-            ["git", "clone", "--single-branch", "--branch",
-             "refactor/course-simplification",
-             "https://github.com/cpoiato/HYDROSIGHT.git", str(root)],
-            env=git_env, check=True,
-        )
-    finally:
-        del token, authorization, git_env
-
-result = subprocess.run([sys.executable, str(root / "scripts/prepare_colab.py")])
-if result.returncode == 10:
-    raise RuntimeError("Dependencies changed. Restart the session, then rerun this cell.")
-result.check_returncode()
-```
-
-The helper installs the pinned uv tool only if required, exports the shared
-lock, installs hashed requirements only when versions differ, and checks the
-complete active environment with `pip check`. It does not uninstall unrelated
-Colab packages to hide conflicts. A return code of 10 means dependencies
-changed: restart the kernel (not the VM), rerun the same cell, and proceed only
-when it exits successfully. If a runtime is replaced, rerun setup in the new
-VM; setup cannot preserve an expired Colab instance. If the candidate checkout
-already exists but does not contain this helper, start a clean disposable
-runtime or explicitly fast-forward a clean checkout on the refactor branch.
-Do not proceed on any remaining conflict. A different Colab runtime version
-may have a different set of native dependencies.
-
-For the optional GPU profile, add `--gpu-detection` to the helper command;
-verify the GPU profile before opting in to Notebook 11. No GPU is required
-for the initial Notebook 01 smoke check. Stop after setup and report the
-actual Colab output before updating any other notebooks.
-
-The numbered branch notebooks 01–14 now use the shared
-`hydrosight.eda.candidate_notebook` setup. Every notebook verifies the exact
-Python and lock in the executing kernel before pulling data or importing
-estimators. Notebook 11 uses CPU by default; to use the optional locked
-GPU-detection extra, export it as described above, verify it, then set
-`os.environ["HYDROSIGHT_GPU_DETECTION"] = "1"` in the kernel before setup.
+Notebook 11 uses CPU by default. To enable the optional GPU detection
+profile, set `os.environ["HYDROSIGHT_GPU_DETECTION"] = "1"` before setup.
 The local Docker workspace is CPU-only.
 
 The setup uses branch source code and separate local Git clones at the

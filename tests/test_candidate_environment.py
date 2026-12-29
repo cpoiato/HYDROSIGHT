@@ -153,3 +153,69 @@ def test_reported_colab_conflicts_are_resolved():
         requirement = Requirement(value)
         assert requirement.specifier.contains(versions[requirement.name]), value
     assert "jedi" in versions
+
+
+@pytest.mark.parametrize("status, replaced", [(0, False), (10, False), (10, True), (1, False)])
+def test_colab_restart_only_for_replaced_loaded_files(tmp_path, monkeypatch, status, replaced):
+    import subprocess
+    import sys
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    import prepare_colab as setup
+
+    path = tmp_path / "loaded.py"
+    path.write_text("old")
+    monkeypatch.setitem(sys.modules, "loaded", SimpleNamespace(__file__=str(path)))
+    monkeypatch.setitem(sys.modules, "google.colab", SimpleNamespace())
+    monkeypatch.delitem(sys.modules, "hydrosight", raising=False)
+    stop = Mock()
+    monkeypatch.setattr(setup.os, "kill", stop)
+
+    def run(command):
+        if replaced:
+            path.write_text("updated")
+        return subprocess.CompletedProcess(command, status)
+
+    monkeypatch.setattr(setup.subprocess, "run", run)
+    if replaced:
+        with pytest.raises(RuntimeError, match="Restart"):
+            setup.prepare_kernel()
+    elif status == 1:
+        with pytest.raises(subprocess.CalledProcessError):
+            setup.prepare_kernel()
+    else:
+        setup.prepare_kernel()
+    assert stop.call_count == int(replaced)
+
+
+def test_all_notebooks_prepare_before_project_import():
+    import json
+    import re
+    setups = set()
+    for path in (ROOT / "src/hydrosight/eda/notebooks").glob("*.ipynb"):
+        cells = json.loads(path.read_text())["cells"]
+        code = "".join(next(c["source"] for c in cells if c["cell_type"] == "code"))
+        assert code.index("checkout()") < code.index("prepare_kernel()") < code.index("from hydrosight.")
+        assert "--single-branch" in code and "--ff-only" in code
+        setups.add(re.sub(r"NOTEBOOK_ID = [0-9]+", "NOTEBOOK_ID", code.split("repo_path =")[0]))
+    assert len(setups) == 1
+
+
+def test_colab_read_secret_timeout_retries_once(monkeypatch):
+    import sys
+    from types import ModuleType, SimpleNamespace
+    from unittest.mock import Mock
+    from hydrosight.eda.candidate_notebook import credentials
+
+    colab = ModuleType("google.colab")
+    get = Mock(side_effect=[TimeoutError(), "reader", "secret"])
+    colab.userdata = SimpleNamespace(get=get, TimeoutException=TimeoutError)
+    monkeypatch.setitem(sys.modules, "google.colab", colab)
+    assert credentials() == {"AWS_ACCESS_KEY_ID": "reader", "AWS_SECRET_ACCESS_KEY": "secret"}
+    assert get.call_count == 3
+    get.side_effect = [TimeoutError(), TimeoutError()]
+    with pytest.raises(TimeoutError):
+        credentials()
+    assert get.call_count == 5

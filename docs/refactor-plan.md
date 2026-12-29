@@ -751,3 +751,33 @@ Docker historical environment, model, or data was modified.
   Drive, R2, historical MLflow, primary or backup branch, production, merge,
   deployment, notebook 15, reserved evaluation, phase 8, or Jira/Confluence
   changes.
+
+### Shared Colab startup for notebooks 01–14 (2026-12-29)
+
+- Checked the fourteen original Git blobs at backup commit
+  `30f80fabfd38475e364f81ece109a877be3754b1`, the Drive backup listing and
+  the current branch files before editing. The previous Colab pilot on
+  `9259804` completed Notebook 01 with 37,520 clean events and matching Python
+  preprocessing. The saved Notebook 06 session continued after install
+  status 10. Notebook 02 reached a separate Colab secret timeout.
+- The first code cell now establishes the branch checkout, prepares the
+  locked environment and only then imports HYDROSIGHT. A clean older checkout
+  can fast-forward to acquire the helper. Docker skips Colab preparation.
+  The helper checks loaded file identities across installation. A changed
+  loaded file requests a hosted kernel restart before import. In-memory
+  variables are lost on restart and the user must run all again after
+  reconnecting. A kernel already using HYDROSIGHT stops for manual restart.
+  R2 secret timeouts retry once. Notebook 08 uses the shared read-only
+  retrieval path instead of a second credential block.
+- Unchanged Python 3.13.18 and 238 selected distributions verified. All
+  fourteen setup cells passed both Colab and Docker path checks with real
+  local Git and simulated host services. The targeted suite passed 36 tests,
+  including restart decisions, failed preparation and bounded secret retry.
+  No live Colab restart, Docker engine, R2 transfer, model run or reserved
+  evaluation was performed. Existing phase 7 scientific gaps remain open.
+  No DVC or environment lock changes. Drive delivery uses existing file
+  IDs only, with the validated historical Notebook 01 retained separately.
+- The regression run excluding reserved evaluation passed 488 tests and
+  72 subtests with the existing Notebook 09 pandas warning. The extra
+  timeout retry test was added during that run and passed in the targeted
+  suite above.
