@@ -677,3 +677,17 @@ image or advance until the remaining validation gates pass.
   candidate caches across revisions or claim parity from dependency checks.
   No notebook training, reserved evaluation, data write, historical store
   access, merge, deployment or phase 8.
+
+### Colab pilot: remaining MoviePy constraint
+
+The user's first revised Colab preflight reported exactly one remaining
+global conflict: the preinstalled MoviePy 1.0.3 requires decorator >=4.0.2,
+<5. MoviePy is not a HYDROSIGHT dependency; decorator is shared with
+IPython. The common lock now resolves decorator 4.4.2 instead of 5.3.2.
+No other locked package version changed. Fresh isolated CPython 3.13.18
+sync: 238 locked distributions verified, installed dependency check passed,
+7 candidate contract tests passed, and an interactive IPython NumPy/pandas
+cell passed. The full 480-test regression was run at the preceding
+checkpoint, not repeated for this single transitive adjustment. Actual
+Colab pip check must be rerun before proceeding; no notebook, Drive file,
+Docker historical environment, model, or data was modified.

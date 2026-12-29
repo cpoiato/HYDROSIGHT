@@ -147,7 +147,7 @@ def test_reported_colab_conflicts_are_resolved():
         "opentelemetry-proto==1.46.1", "atpublic>=2.3,<6",
         "tomlkit>=0.12.0,<0.15.0", "jupyter-client>=5.2.0,<8.0",
         "atpublic>=5.1,<6", "cryptography>=50.0.2", "rich>=12,<14",
-        "fsspec<=2026.6.0",
+        "fsspec<=2026.6.0", "decorator>=4.0.2,<5",
     ]
     for value in requirements:
         requirement = Requirement(value)

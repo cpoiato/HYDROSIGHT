@@ -99,6 +99,8 @@ previous candidate lock passed the project version check but caused 21
 reported global dependency conflicts. The common lock now constrains the
 packages required by the observed Colab runtime (including its notebook
 transport and native pandas version) and the other reported constraints.
+The next Colab pilot exposed one additional MoviePy requirement; the lock
+now selects decorator 4.4.2 without changing the scientific stack.
 Docker uses the same lock. This is a compatibility candidate, not evidence
 of scientific equivalence or of every possible Colab runtime.
 
