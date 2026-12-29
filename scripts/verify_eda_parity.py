@@ -557,9 +557,16 @@ def main(scope: str = "all") -> None:
             report["failures"].append({"check": name, "error": str(error)})
             return None
 
+    def reviewed_data_status():
+        """Check the same DVC targets retrieved by the data-only workflow."""
+        command = 'source scripts/dvc_data_targets.sh; dvc status --json "${DATA_TARGETS[@]}"'
+        return json.loads(subprocess.check_output(
+            ["bash", "-euo", "pipefail", "-c", command], cwd=ROOT, text=True,
+        ))
+
     def validate_inputs():
         assert_checkout(ROOT, commit)
-        status = json.loads(subprocess.check_output(["dvc", "status", "--json"], text=True))
+        status = reviewed_data_status()
         if status:
             raise RuntimeError(f"DVC inputs or outputs are not current: {status}")
         return approved_sources(ROOT, verify_files=True)
@@ -581,7 +588,7 @@ def main(scope: str = "all") -> None:
 
         def validate_final_status():
             assert_checkout(ROOT, commit)
-            final_status = json.loads(subprocess.check_output(["dvc", "status", "--json"], text=True))
+            final_status = reviewed_data_status()
             if final_status:
                 raise RuntimeError(f"Validation modified operational data: {final_status}")
             return "PASS"
