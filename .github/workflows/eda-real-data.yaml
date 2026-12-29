@@ -10,12 +10,14 @@ on:
         default: all
         required: true
   push:
+    branches: [main]
     paths:
       - .github/workflows/eda-real-data.yaml
       - scripts/verify_eda_parity.py
       - scripts/docker_image.py
       - scripts/workspace_image.sh
       - docker/approved-image.json
+      - scripts/ci_workspace.sh
       - scripts/run_eda_ci.sh
       - scripts/retrieve_reviewed_eda_data.sh
       - Dockerfile

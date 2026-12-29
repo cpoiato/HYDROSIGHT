@@ -6,35 +6,14 @@ fail() { echo "$1" >&2; exit 1; }
 [[ "$#" == 1 ]] || fail "Usage: run_eda_ci.sh build|retrieve|audit|cleanup"
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] || fail "Expected a GitHub-hosted Actions job."
 [[ "${GITHUB_RUN_ID:-}" =~ ^[0-9]+$ && "${GITHUB_RUN_ATTEMPT:-}" =~ ^[0-9]+$ ]] || fail "Missing run identity."
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-cd "$root"
-[[ "$root" == "$(cd "$GITHUB_WORKSPACE" && pwd -P)" ]] || fail "Expected the disposable Actions checkout."
-[[ "$(id -u)" != 0 && "$(uname -m)" == x86_64 && "${DOCKER_DEFAULT_PLATFORM:-}" == linux/amd64 ]] || fail "Expected native AMD64, non-root runner."
-export HYDROSIGHT_UID="$(id -u)" HYDROSIGHT_GID="$(id -g)"
+source "$(dirname "${BASH_SOURCE[0]}")/ci_workspace.sh"
 project="hydrosight-eda-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
 image="$project-workspace"
 state=".git/hydrosight-eda-ci"
-compose() {
-    docker compose --env-file /dev/null --project-name "$project" \
-        --project-directory "$root" -f compose.yaml -f compose.dvc.yaml "$@"
-}
-image_id() { docker image inspect --format '{{.Id}}' "$image"; }
-check_image() {
-    [[ -f "$state/image-id" && "$(image_id)" == "$(cat "$state/image-id")" ]] || fail "Built image identity changed."
-    [[ "$(docker image inspect --format '{{.Architecture}}' "$image")" == amd64 ]] || fail "Expected AMD64 image."
-}
 check_checkout() {
-    [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]] || fail "Checkout revision changed."
+    check_revision
     [[ "$(git rev-parse --is-shallow-repository)" == false ]] || fail "Full Git history required."
-    [[ ! -e .dvc/config.local ]] || fail "Local DVC configuration forbidden."
     git diff --quiet HEAD -- || fail "Tracked checkout changed."
-}
-run_built() {
-    check_image
-    local status=0
-    compose run --rm --no-deps --pull never -T "$@" || status=$?
-    check_image
-    return "$status"
 }
 run_with_summary() {
     local status=0
@@ -43,19 +22,10 @@ run_with_summary() {
     cat "$state/summary.md" >> "$GITHUB_STEP_SUMMARY"
     return "$status"
 }
-source "$root/scripts/workspace_image.sh"
 case "$1" in
     build)
         check_checkout
-        [[ ! -e .dvc/cache ]] || fail "Unexpected pre-existing DVC cache."
-        mkdir -m 700 "$state"
-        docker version
-        docker compose version
-        [[ "$(docker info --format '{{.Architecture}}')" == x86_64 ]] || fail "Expected native AMD64 Docker engine."
-        compose config --quiet
-        prepare_workspace_image "$root" "$image"
-        image_id > "$state/image-id"
-        run_built workspace bash -euc 'test "$(uname -m)" = x86_64; test "$(id -u)" != 0; python -m pip check; echo "PASS: prebuilt AMD64 EDA container"'
+        build_workspace
         ;;
     retrieve)
         check_checkout

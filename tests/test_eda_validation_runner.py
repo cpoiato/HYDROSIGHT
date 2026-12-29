@@ -60,6 +60,10 @@ def test_feature_changes_trigger_read_only_real_data_validation():
     assert "dvc pull -r r2" in retrieval
     assert "publication_pending" in retrieval
     assert "ready=false" in retrieval and "ready=true" in retrieval
+    assert triggers["push"]["branches"] == ["main"]
+    assert "scripts/ci_workspace.sh" in triggers["push"]["paths"]
+    assert "ci_workspace.sh" in helper and "build_workspace" in helper
+    helper += (PATH.parent / "ci_workspace.sh").read_text()
     assert "compose.dvc.yaml" in helper and "--pull never" in helper
     assert "git rev-parse --is-shallow-repository" in helper
     assert "python scripts/verify_eda_parity.py --scope" in helper

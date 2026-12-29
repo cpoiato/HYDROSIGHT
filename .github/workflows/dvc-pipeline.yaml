@@ -18,6 +18,8 @@ on:
     paths:
       # Workflow-only changes are validated manually, not published automatically.
       - .dvc/config
+      - scripts/ci_workspace.sh
+      - scripts/run_dvc_ci.sh
       - scripts/verify_dvc_pipeline.sh
       - dvc.yaml
       - dvc.lock
@@ -56,34 +58,65 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Verify native AMD64 Docker environment
-        run: |
-          set -euo pipefail
-          test "$(uname -m)" = x86_64
-          docker version
-          docker compose version
-          test "$(docker info --format '{{.Architecture}}')" = x86_64
-
       - name: Reproduce and validate the real-data pipeline in Docker
         env:
           HYDROSIGHT_GHCR_TOKEN: ${{ github.token }}
           HYDROSIGHT_R2_READ_ACCESS_KEY_ID: ${{ secrets.HYDROSIGHT_R2_READ_ACCESS_KEY_ID }}
           HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY: ${{ secrets.HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY }}
-        run: |
-          set -euo pipefail
-          bash scripts/run_docker_tests.sh --real-data
+        run: bash scripts/run_docker_tests.sh --real-data
 
       - name: Record strict validation result
         run: |
           printf '%s\n' '### Strict real-data DVC validation' 'PASS: native AMD64 Docker, forced reproduction, unchanged lock, tests, full EDA parity and R2 synchronization. See the validation step for detailed metrics.' >> "$GITHUB_STEP_SUMMARY"
 
-  publish:
-    name: Preview or propose selective DVC updates
+  preview:
+    name: Preview selective updates without write access
     if: >-
       (github.event_name == 'workflow_dispatch' && inputs.operation == 'preview') ||
-      (github.ref == 'refs/heads/main' &&
-       ((github.event_name == 'push' && vars.HYDROSIGHT_DVC_ENABLED == 'true') ||
-        (github.event_name == 'workflow_dispatch' && inputs.operation == 'publish')))
+      (github.event_name == 'push' && vars.HYDROSIGHT_DVC_ENABLED == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      DOCKER_DEFAULT_PLATFORM: linux/amd64
+      HYDROSIGHT_DVC_OPERATION: preview
+    steps:
+      - &checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - &build
+        name: Prepare shared native AMD64 image
+        env:
+          HYDROSIGHT_GHCR_TOKEN: ${{ github.token }}
+        run: bash scripts/run_dvc_ci.sh build
+      - &reproduce
+        name: Reproduce and validate with read-only credentials
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.HYDROSIGHT_R2_READ_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY }}
+        run: bash scripts/run_dvc_ci.sh reproduce
+      - &changes
+        name: Check validated metadata
+        id: dvc_changes
+        run: |
+          git rev-parse --verify HEAD >/dev/null
+          if git diff --quiet -- dvc.lock data/pipeline/.gitignore; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "DVC metadata is unchanged."
+          else
+            status=$?
+            [[ "$status" == 1 ]] || exit "$status"
+            git diff --stat -- dvc.lock data/pipeline/.gitignore
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - &cleanup
+        name: Clean up DVC Docker project
+        if: always()
+        run: bash scripts/run_dvc_ci.sh cleanup
+
+  publish:
+    name: Propose validated DVC updates for review
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'publish' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
@@ -92,52 +125,21 @@ jobs:
       packages: read
     env:
       DOCKER_DEFAULT_PLATFORM: linux/amd64
-      HYDROSIGHT_DVC_OPERATION: ${{ inputs.operation || 'publish' }}
+      HYDROSIGHT_DVC_OPERATION: publish
     steps:
-      - name: Checkout selected branch (main for real publication)
-        uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-
-      - name: Prepare shared native AMD64 image
-        env:
-          HYDROSIGHT_GHCR_TOKEN: ${{ github.token }}
-        run: bash scripts/run_dvc_ci.sh build
-
-      - name: Reproduce and validate before publishing
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.HYDROSIGHT_R2_READ_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY }}
-        run: bash scripts/run_dvc_ci.sh reproduce
-
-      - name: Check whether DVC metadata actually changed
-        id: dvc_changes
-        run: |
-          if git diff --quiet -- dvc.lock data/pipeline/.gitignore; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "DVC metadata is unchanged; skip publication."
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
-
+      - *checkout
+      - *build
+      - *reproduce
+      - *changes
       - name: Publish new versioned data to Cloudflare R2
-        if: github.ref == 'refs/heads/main' && steps.dvc_changes.outputs.changed == 'true' && inputs.operation != 'preview'
+        if: steps.dvc_changes.outputs.changed == 'true'
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.HYDROSIGHT_R2_WRITE_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.HYDROSIGHT_R2_WRITE_SECRET_ACCESS_KEY }}
         run: bash scripts/run_dvc_ci.sh push
 
-      - name: Preview publication decision (read-only)
-        if: inputs.operation == 'preview'
-        run: |
-          if [[ "${{ steps.dvc_changes.outputs.changed }}" == "true" ]]; then
-            echo "PREVIEW: DVC metadata changed; real publication would require dvc push and review PR."
-          else
-            echo "PREVIEW: No changes; real publication would skip dvc push and PR."
-          fi
-
       - name: Open PR for changed DVC metadata (never auto-merge)
-        if: github.ref == 'refs/heads/main' && steps.dvc_changes.outputs.changed == 'true' && inputs.operation != 'preview'
+        if: steps.dvc_changes.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.run_id }}
@@ -164,6 +166,4 @@ jobs:
             --title "chore(dvc): review updated HYDROSIGHT pipeline outputs" \
             --body "Generated by the selective DVC publish workflow. All existing real-data pipeline stages and automated tests completed successfully. Content-addressed DVC outputs have been pushed to the configured Cloudflare R2 remote. Review dvc.lock and the data quality summary before merging. No new source observations were downloaded or inferred by this run."
 
-      - name: Clean up DVC Docker project
-        if: always()
-        run: bash scripts/run_dvc_ci.sh cleanup
+      - *cleanup

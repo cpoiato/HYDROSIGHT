@@ -14,7 +14,7 @@ Times are Toronto local. Update this table after each verified change. Check rem
 |3 DVC|Dec 29 2026 04:49|Validated offline with DVC 3.67.1|Simplify redundant scripts with targeted native DVC commands. Keep six stages, lock, dependencies, historical snapshots, real data checks and reviewed publication. Keep operational training separate.|
 |4 MLflow|Dec 29 2026 06:49|Validated on isolated MLflow and PostgreSQL|Prefer native MLflow APIs. Keep local Docker/PostgreSQL and one offline Colab exchange path with idempotent import. Preserve historical importers until verified, registry and review controls.|
 |5 Operations and MLOps|Dec 29 2026 08:49|Validated on offline operational contracts|Unify research and operations. Simplify training, approved prediction, monitoring and retraining criteria. Distinguish drift from six-month delayed performance. No model changes or live deployment.|
-|6 CI/CD and Docker|Dec 29 2026 10:49|Pending|Simplify workflows, Docker, dependencies and commands. Separate PR tests, validated data pipeline and approved delivery. Preserve permission boundaries, avoid triggering publication.|
+|6 CI/CD and Docker|Dec 29 2026 10:49|Validated on offline CI and Docker contracts|Simplify workflows, Docker, dependencies and commands. Separate PR tests, validated data pipeline and approved delivery. Preserve permission boundaries, avoid triggering publication.|
 |7 Full validation|Dec 29 2026 12:49|Pending|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
 
 ## Phase 1 checkpoint — 2026-12-29
@@ -70,6 +70,17 @@ Started from fec8cc4 in an isolated branch checkout. Research and operations now
 Python 3.12 targeted baseline and repeat each passed 68 tests and 45 subtests. The expanded run passed 89 tests and 45 subtests including DVC 3.67.1 DAG and dry run, operational evidence, selection, review controls, cache contracts, notebook integration and both candidate prediction paths. The initial DVC-only environment lacked NumPy. The combined test environment supplied the scientific dependencies. The expanded run used XGBoost CPU 3.5.0. Repeated prediction, frozen configuration and comparison tests with the pinned XGBoost CPU 3.4.1 version (23 tests and 10 subtests passed). One pytest plugin deprecation warning per run. Git diff checks passed.
 
 Synthetic test fixtures only for prediction and monitoring. Verified rejection before deserialization, sector alignment, ties, stale selections, pending and mature labels, zero positives and separate drift and recall decisions. Real-data parity, operational evidence from real inputs and review of any actual release remain unverified. No live inference, historical MLflow access, reserved evaluation or model promotion.
+
+## Phase 6 checkpoint — 2026-12-29
+
+Started from 747fd67 in an isolated branch checkout. The required PR check retains its name, read-only permissions and isolated network-free test container. Real-data EDA push checks are limited to main. Manual scope selection remains available. With HYDROSIGHT_DVC_ENABLED enabled, matching main pushes now run a read-only preview. Preview previously inherited repository write permissions. Preview and publication share the same checkout, image, reproduction, change detection and cleanup steps via YAML anchors. Preview has no upload or PR step.
+
+DVC publication and development image delivery now require explicit manual dispatch on main. DVC revalidates in the same job, requires changed metadata and an approved image, scopes R2 write credentials to upload and proposes a review PR without merging. Image delivery validates the exact candidate before publishing a digest for separate review. No production deployment is defined here.
+
+Run `bash scripts/run_docker_tests.sh` on a clean commit for offline tests. The separate `--real-data` mode requires read-only credentials. DVC and EDA share Compose setup, dependency checks and image verification before and after use. Compose inherits four defaults from the pinned image. The approved build recipe and dependency pins remain unchanged to preserve the reviewed digest. Keep the training and MLflow clients separate from the constrained test image. Workflow, Compose and shell sources together decreased by 46 lines. No Python runtime helpers were added.
+
+Targeted Python 3.12 tests for Docker, DVC automation, EDA and operational DVC passed (59 before and 63 after, one pytest plugin deprecation warning). Replaced a preview text assertion with a check of the actual upload command. The new disposable Git test exposed a false change signal outside a checkout. The gate now verifies HEAD and distinguishes Git errors from a changed lock. Checked all four workflow YAML files, shell syntax of 20 run steps and ten scripts, git diff whitespace and local approved digest resolution. No Docker engine or actionlint available. Hosted Actions, container execution and live permission enforcement remain unverified. No remote workflow dispatch, image or data publication, model change or deployment.
+
 
 ## Acceptance
 
