@@ -37,7 +37,7 @@ class CacheMiss(FileNotFoundError):
 
 
 def _cache_key(estimator, x, y):
-    # Preserve the exact signature used by the original Colab notebooks.
+    # Keep the original version list for compatibility with existing caches.
     versions = {}
     for package in ("scikit-learn", "numpy", "pandas", "scipy", "joblib",
                     "xgboost", "lightgbm"):
@@ -45,6 +45,16 @@ def _cache_key(estimator, x, y):
             versions[package] = metadata.version(package)
         except metadata.PackageNotFoundError:
             continue
+
+    # Only the estimator's own optional dependency should affect its key.
+    module = type(estimator).__module__.split(".")[0]
+    package = {
+        "catboost": "catboost",
+        "interpret": "interpret-core",
+        "imblearn": "imbalanced-learn",
+    }.get(module)
+    if package:
+        versions[package] = metadata.version(package)
 
     signature = joblib.hash((
         config.CACHE_VERSION, platform.python_version(), platform.machine(),

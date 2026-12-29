@@ -57,8 +57,10 @@ def _validate_dataset(df_feature, version=None, *, extra_features=(), months, ex
     windows = config.HISTORICAL_WINDOWS[version]
     expected = {f"breaks_last_{m}m" for m in windows}
     expected.update(config.WEATHER_GROUP)
-    if version == "V3":
+    if version in ("V3", "V4"):
         expected.update(config.SPATIAL_FEATURES)
+    if version == "V4":
+        expected.update(config.V4_BLOCKS)
 
     if extras.intersection(expected) or extras.intersection(config.EXCLUDED_COLUMNS):
         raise ValueError("Experimental predictors must be new columns.")
@@ -68,6 +70,12 @@ def _validate_dataset(df_feature, version=None, *, extra_features=(), months, ex
             f"{version} predictor mismatch. Missing: {sorted(expected - predictors)}. "
             f"Unexpected: {sorted(predictors - expected)}."
         )
+
+    if version == "V4":
+        for name in config.V4_BLOCKS:
+            values = df_feature[name]
+            if not pd.api.types.is_integer_dtype(values) or values.isna().any() or values.lt(0).any():
+                raise ValueError(f"Invalid historical counts in {name}.")
 
     keys = list(config.ROW_KEY)
     if df_feature[keys].isna().any().any() or df_feature.duplicated(keys).any():
@@ -343,3 +351,13 @@ def holdout_months():
     if pd.Timestamp(config.DEVELOPMENT_END) + horizon > start or stop > pd.Timestamp(config.RESERVE_START):
         raise ValueError("Forecast windows overlap development or reserve.")
     return pd.date_range(start, stop - horizon, freq="MS")
+
+
+def v4_predictors(panel, model_name):
+    """Select the approved Notebook 14 inputs in their original order."""
+    validate_dataset(panel, version="V4")
+    horizon = config.V4_HISTORY[model_name]
+    excluded = set(config.EXCLUDED_COLUMNS)
+    if horizon == 120:
+        excluded.add("breaks_121_192m")
+    return [column for column in panel if column not in excluded]

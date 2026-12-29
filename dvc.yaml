@@ -114,3 +114,14 @@ stages:
     outs:
       - data/pipeline/operational_training:
           push: false
+
+  feature_engineering_v4:
+    cmd: PYTHONPATH=src python -m hydrosight.features.feature_engineering_v4
+    deps:
+      - src/hydrosight/features/feature_engineering_v4.py
+      - requirements-eda.txt
+      - data/pipeline/feature_engineering/features.parquet
+      - data/pipeline/feature_engineering/validation_report.json
+      - data/pipeline/break_history/breaks_by_sector_month.csv
+    outs:
+      - data/pipeline/feature_engineering_v4

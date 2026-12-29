@@ -78,7 +78,7 @@ sys.path.insert(0, str(root / "src"))
 from hydrosight import historical
 from hydrosight.modeling import config, prepare_temporal_folds
 assert historical.VERSION == (root / "dvc.lock").read_text() == {version!r}
-assert config.N_FEATURES == {{"V1": 16, "V2": 19, "V3": 21}}
+assert config.N_FEATURES == {{"V1": 16, "V2": 19, "V3": 21, "V4": 23}}
 assert callable(prepare_temporal_folds)
 from hydrosight import modeling as model
 assert callable(model.calculate_average_precision)

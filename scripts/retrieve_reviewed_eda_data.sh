@@ -13,7 +13,7 @@ defer_audit() {
   echo "$1 The audit has not run. Review and merge the generated DVC lock update, then validate." >> "$GITHUB_STEP_SUMMARY"
   echo "ready=false" >> "$GITHUB_OUTPUT"
 }
-if [[ "$GITHUB_EVENT_NAME" == "push" ]] && python -c 'import sys,yaml; sys.exit(0 if "feature_engineering" not in yaml.safe_load(open("dvc.lock"))["stages"] else 1)'; then
+if [[ "$GITHUB_EVENT_NAME" == "push" ]] && python -c 'import sys,yaml; sys.exit(0 if "feature_engineering_v4" not in yaml.safe_load(open("dvc.lock"))["stages"] else 1)'; then
   defer_audit "The feature stage has no reviewed DVC lock entry yet."
   exit 0
 fi

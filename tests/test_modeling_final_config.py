@@ -24,7 +24,7 @@ NEIGHBORS = ("neighbor_breaks_last_12m", "neighbor_breaks_last_60m")
 def test_frozen_feature_order():
     assert config.final_candidate_features("XGB E16") == (*BASE, DIAMETER)
     assert config.final_candidate_features("RF E13") == (*BASE, *NEIGHBORS)
-    assert config.N_FEATURES == {"V1": 16, "V2": 19, "V3": 21}
+    assert config.N_FEATURES == {"V1": 16, "V2": 19, "V3": 21, "V4": 23}
     assert final_validation.PRIMARY == "XGB E16"
     assert final_validation.REFERENCE == "RF E13"
     with pytest.raises(ValueError, match="Unknown final candidate"):
