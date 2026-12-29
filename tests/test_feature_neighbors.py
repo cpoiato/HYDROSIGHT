@@ -90,3 +90,19 @@ def test_merge_rejects_missing_or_duplicate_keys():
         append_neighbor_features(base, neighbors.assign(cell_id=["A", "C"]))
     with pytest.raises(pd.errors.MergeError):
         append_neighbor_features(base, neighbors.assign(cell_id=["A", "A"]))
+
+
+def test_neighbor_lag_excludes_pre_2000_events():
+    grid = pd.DataFrame({"cell_id": ["CELL_500_500", "CELL_1000_500"]})
+    history = pd.DataFrame({
+        "cell_id": ["CELL_1000_500"] * 2,
+        "month": pd.to_datetime(["1999-12-01", "2000-01-01"]),
+        "break_count": [100, 2],
+    })
+    targets = pd.DataFrame({
+        "cell_id": ["CELL_500_500"],
+        "reference_date": pd.to_datetime(["2000-02-01"]),
+        "target_6m": [0],
+    })
+    actual = build_neighbor_features(history, targets, grid)
+    assert actual[list(NEIGHBOR_COLUMNS)].iloc[0].tolist() == [2, 2]

@@ -160,9 +160,6 @@ def run_notebook(path: Path, approved, commit: str) -> dict:
         raise AssertionError(f"{path.name}: expected exactly one new export, found {len(new)}")
     actual = pd.read_json(new.pop(), lines=True)
     canonical = pd.read_json(ROOT / "data/pipeline" / canonical_path, lines=True)
-    if dataset == "water_breaks":
-        # The immutable snapshot can include older events. Check every eligible row.
-        canonical = canonical.loc[pd.to_datetime(canonical.break_date).ge("2000-01-01")].reset_index(drop=True)
     # Both files are serialized JSONL; compare contents, not export timestamps.
     pd.testing.assert_frame_equal(actual, canonical, check_dtype=False, rtol=1e-9, atol=1e-7)
     result = {"notebook": path.name, "executed_cells": executed,

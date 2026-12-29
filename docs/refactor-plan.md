@@ -145,7 +145,7 @@ Full notebook replay for 07–13 and the locked feature panel, validation report
 ## Acceptance
 
 - Keep the scientific sequence and visible model choices. Remove redundant machinery across notebooks and libraries together. Compare before/after setup steps, code size and duplicate responsibilities. Avoid new wrappers that merely hide the same branches.
-- No changes to historical V1–V4 data, feature definitions, spatial units, R2 objects, recorded experiments, approved baselines or configured operational candidates. No synthetic data outside tests. Exclude breaks before 2000 even for lag history. Do not apply that filter to pipe installation dates.
+- No changes to historical V1–V4 data, feature definitions, spatial units, R2 objects, recorded experiments, approved baselines or configured operational candidates. No synthetic data outside tests. Preserve pre-2000 rupture records in raw and cleaned historical datasets and descriptive EDA. Exclude them from all modeling inputs, training, validation, evaluation, baselines and lag history. Do not apply that filter to pipe installation dates.
 - Split whole months with the existing five-month gap and six-month horizon. Keep Aug 2020–Jul 2021, Aug 2021–Jul 2022 and Aug 2022–Jul 2023 validation windows. Rank citywide monthly, 252 of 2516 sectors, ascending sector ID for ties, equal fold weighting. Keep 2024–25 retrospective evaluation and notebook 15 out of scope. Preserve per-estimator predictors. Verify equivalence before replacing custom scoring or sampling.
 - Preserve notebook pins for reproduction. Verify the branch code actually runs in validation instead of silently fetching historical code. Keep old outputs in backup, separately execute changed copies, distinguish missing evidence from parity. Drive titles differ for 08, 10 and 14. Identify by content before reconciling. Never overwrite originals or use notebook 15 as notebook 14.
 - Test affected contracts at each step and run the full isolated suite in phase 7. Confirm data hashes and real-data parity separately. Never claim a successful MLflow import from a mock. Require explicit review for model promotion. No phase 8.
@@ -691,3 +691,63 @@ cell passed. The full 480-test regression was run at the preceding
 checkpoint, not repeated for this single transitive adjustment. Actual
 Colab pip check must be rerun before proceeding; no notebook, Drive file,
 Docker historical environment, model, or data was modified.
+
+### Historical EDA and modeling cutoff correction (2026-12-29)
+
+- Clarified the scientific policy: the full historical rupture record remains
+  in raw/cleaned datasets and descriptive EDA. Only modeling excludes events
+  dated before 2000-01-01, including lag and neighborhood counts; pipe
+  installation years are unaffected. Existing, stricter modeling/baseline
+  windows are unchanged. No historical data or model artifact was rewritten.
+- Verified the Git backup at `30f80fabfd38475e364f81ece109a877be3754b1`
+  (original blobs for 01, 02 and 06) and the distinct Drive backup folder
+  listing before editing. Restored the full historical load and analysis in
+  01, 02 and 06, including the archived 1982–1986 chart, historical date
+  precision interpretation and separate 2000–2025 exploratory views in 01.
+  Removed the corresponding cutoff from the EDA parity audit. The production
+  cleaning and monthly aggregation functions already retain all years;
+  neither needed a code change. Apply the floor at the temporal, neighborhood,
+  target and modeling baseline boundaries instead. Existing V4 and Notebook
+  14 history guards remain in place. Numbered branch copies contain no saved
+  execution outputs.
+- Real snapshot `342a67f485ed892ccedc032af83fdeab627ebb88` carried 37,555 raw
+  events (30,062 before 2000), 17 incomplete records and 18 probable duplicate
+  excess records; 37,520 clean events (30,048 before 2000 and 7,472 from
+  January 2000 onward), earliest date 1956-01-01. The corrected Notebook 01
+  export matches the local cleaned DVC file, whose MD5
+  `75565449c2f953925588bd270b572153` matches the frozen lock. Notebook 06
+  aggregated all 37,520 assigned events and matched the frozen monthly
+  history file (MD5 `3cf05c85df65e1f48fc8df08fbe0d2e0`).
+- Replayed the analytical cells in 01 (10 code cells), 02 (32), and 06
+  (10) using the verified local source copies and the existing EDA parity
+  runner; all exported tables matched their local comparison inputs.
+  Browser downloads, remote input pulls and external basemap tiles were
+  omitted; this is not a fresh end-to-end Colab run. Notebook 02 (60,706
+  pipes) and 06 (3,615 sectors) matched the reconstructed local tables, not
+  the historical locked bytes: pipe MD5 `ee04516cb71dff33fb99cfed07fcdfe3`
+  differs from `0c079136a773c32730d1983a663f95ec` and sector summary MD5
+  `e50b99c1ed21a92f6fb26be708e34986` differs from
+  `53e8453beab933031fb08778f038e1f2`. These existing phase 7 discrepancies
+  remain open.
+- On 228,956 reconstructed development sector-months through July 2023,
+  temporal and neighborhood feature values were exactly equal for full
+  history versus explicitly cutoff-filtered history. V4's two disjoint
+  block values likewise matched both input scopes and the reconstructed
+  development blocks exactly. No model fitting or reserved evaluation.
+- CPython 3.13.18, unchanged candidate lock SHA-256
+  `a17312de8f6bcf0b61fca3b584f5ea3006690e1412b349aa43a8e5413c22033a`:
+  regression suite excluding the reserved evaluation passed 483 tests and
+  72 subtests (one existing pandas future warning). Added boundary tests
+  for the direct lag and neighborhood lag and strengthened EDA load/cleaning
+  regression to retain a real-shaped pre-2000 test record. DVC lock unchanged.
+- Uploaded output-free corrected copies of 01, 02 and 06 to a new subfolder
+  of the refactored Drive copies:
+  https://drive.google.com/drive/folders/1MIyqjwde-0Uo6tAgibn9eFAXyybMCqb6.
+  Verified all three names and byte sizes by folder readback. The previously
+  executed Notebook 01 and other existing copies were left intact; rerun
+  the corrected notebooks on Colab rather than transferring prior outputs.
+- Phase 7 is still open: missing historical locked diameter, feature and
+  report artifacts, DVC differences and EBM deviations remain. No original
+  Drive, R2, historical MLflow, primary or backup branch, production, merge,
+  deployment, notebook 15, reserved evaluation, phase 8, or Jira/Confluence
+  changes.

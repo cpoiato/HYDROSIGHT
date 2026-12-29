@@ -239,3 +239,19 @@ class TemporalFeatureTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_pre_2000_events_cannot_contribute_to_lag_features():
+    history = pd.DataFrame({
+        "cell_id": ["CELL_A"] * 3,
+        "month": pd.to_datetime(["1999-12-01", "2000-01-01", "2000-02-01"]),
+        "break_count": [100, 2, 3],
+    })
+    target = pd.DataFrame({
+        "cell_id": ["CELL_A"],
+        "reference_date": pd.to_datetime(["2000-02-01"]),
+        "target_6m": [0],
+    })
+    actual = build_temporal_features(history, target)
+    assert actual[WINDOW_COLUMNS].iloc[0].tolist() == [2] * len(WINDOW_COLUMNS)
+    assert len(history) == 3

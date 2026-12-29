@@ -34,8 +34,10 @@ def context(df, boundary=None, **extra):
             "pd": pd, "np": np, "gpd": gpd, "json": json, "display": lambda *args: None, **extra}
 
 
-def test_break_cleaning_cells_match_module_with_optional_fields():
+def test_break_cleaning_cells_match_module_with_optional_fields(tmp_path):
     rows = [
+        {"break_date": "1982-01-01", "break_type": "A", "status": "ACTIVE",
+         "point": {"coordinates": [-114.1, 51.0]}, "optional": None},
         {"break_date": "2022-01-01", "break_type": "A", "status": "ACTIVE",
          "point": {"coordinates": [-114.1, 51.0]}, "optional": None},
         {"break_date": "2022-01-01", "break_type": "A", "status": "ACTIVE",
@@ -44,11 +46,16 @@ def test_break_cleaning_cells_match_module_with_optional_fields():
          "point": {"coordinates": [-114.1, 51.0]}, "optional": "available"},
     ]
     df = pd.DataFrame(rows)
+    from types import SimpleNamespace
+    source = tmp_path / "breaks.jsonl"
+    df.to_json(source, orient="records", lines=True)
     ns = run_cells("01_eda_water_breaks.ipynb",
-                   ['point_coordinates = df["point"].map(', "DUPLICATE_COLUMNS = ["],
-                   context(df, snapshot_date=pd.Timestamp("2026-10-24")))
+                   ["source_file = approved", 'point_coordinates = df["point"].map(', "DUPLICATE_COLUMNS = ["],
+                   context(df, approved={"water_breaks": SimpleNamespace(
+                       path=source, snapshot_utc="20261024T153107Z")}))
     expected, summary = water_breaks.clean_water_breaks(df)
     pd.testing.assert_frame_equal(ns["df_clean"], expected)
+    assert ns["df_clean"].break_date.min() == pd.Timestamp("1982-01-01")
     assert ns["missing_removed"] == summary["incomplete_removed"]
     assert ns["duplicate_excess"] == summary["probable_duplicates_removed"]
 
