@@ -300,3 +300,32 @@ stages:
       md5: 6d5986864397714480f75438efa75e3c.dir
       size: 1423041
       nfiles: 7
+  feature_engineering_v4:
+    cmd: PYTHONPATH=src python -m hydrosight.features.feature_engineering_v4
+    deps:
+    - path: data/pipeline/break_history/breaks_by_sector_month.csv
+      hash: md5
+      md5: 3cf05c85df65e1f48fc8df08fbe0d2e0
+      size: 1007583
+    - path: data/pipeline/feature_engineering/features.parquet
+      hash: md5
+      md5: 5b4a45923e9255f0da076dd48f6fef4e
+      size: 457338
+    - path: data/pipeline/feature_engineering/validation_report.json
+      hash: md5
+      md5: dce232309787713e20bb120b960d4dee
+      size: 1450
+    - path: requirements-eda.txt
+      hash: md5
+      md5: 8cb7a05a66b179f6cc33d9fae300465e
+      size: 172
+    - path: src/hydrosight/features/feature_engineering_v4.py
+      hash: md5
+      md5: 41c7507d322ee999d653781e728ea5ab
+      size: 3612
+    outs:
+    - path: data/pipeline/feature_engineering_v4
+      hash: md5
+      md5: fa1584ca0f1ac6cdcc6d044fe472887b.dir
+      size: 464293
+      nfiles: 2
