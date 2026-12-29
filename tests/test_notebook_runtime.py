@@ -26,6 +26,7 @@ EXPLORATORY_NOTEBOOKS = {
     "11_model_development_v2.ipynb",
     "12_advanced_feature_engineering.ipynb",
     "13_model_development_v3.ipynb",
+    "14_model_development_v3_other_algoritms.ipynb",
 }
 
 
@@ -119,6 +120,16 @@ def test_notebook_snapshot_assignments():
     for path in NOTEBOOK_DIRECTORY.glob("*.ipynb"):
         notebook_id = int(path.name.split("_", 1)[0])
         cells = json.loads(path.read_text(encoding="utf-8"))["cells"]
+        if notebook_id == 14:
+            # Notebook 14 pins a separate corrected development checkout in Colab.
+            code = "\n".join("".join(c["source"]) for c in cells if c["cell_type"] == "code")
+            assert code.count('revision = "cc2b794ec49b633cd46a77f39e291c8072fac882"') == 1
+            assert 'Repo(root).git.checkout("--detach", revision)' in code
+            assert 'assert Repo(root).head.commit.hexsha == revision' in code
+            assert code.count("retrieve_data(root, revision, [") == 1
+            assert 'history.month.between("2000-01-01", config.OUTCOMES_END)' in code
+            assert 'assert df_features.reference_date.max() == pd.Timestamp("2023-07-01")' in code
+            continue
         starts = [
             "".join(c["source"]) for c in cells
             if c["cell_type"] == "code"
@@ -401,6 +412,7 @@ def test_notebook13_searches_every_panel_independently():
     diameter = "infra_diameter_weighted_mean"
     columns = keys + ["target_6m"] + base + spatial + [diameter]
     panel = pd.DataFrame([[1] * len(columns)], columns=columns)
+    panel["reference_date"] = pd.Timestamp("2023-07-01")
     calls = {}
 
     def prepare(frame, version, extra_features):
