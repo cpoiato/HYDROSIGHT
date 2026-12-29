@@ -2,8 +2,10 @@
 
 The data pipeline runs feature_engineering_v4 after feature_engineering.
 Run `dvc repro feature_engineering_v4` with the reviewed inputs available.
-The existing publication workflow pushes the new output to R2 and proposes the
-generated lock for review. After that review, retrieve it with
+The first published V4 snapshot contains 306,952 sector-months, including
+228,956 development rows. Its DVC directory identifier is
+`fa1584ca0f1ac6cdcc6d044fe472887b.dir`. The reviewed `dvc.lock` records the
+source hashes. Retrieve the version associated with your checkout using
 `dvc pull data/pipeline/feature_engineering_v4`.
 
 V4 preserves sector-month keys, labels, weather, local counts and neighboring
