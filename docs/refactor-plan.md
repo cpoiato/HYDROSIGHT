@@ -1,0 +1,314 @@
+# HYDROSIGHT refactoring plan and checkpoints
+
+Base and immutable recovery point for this work: `30f80fabfd38475e364f81ece109a877be3754b1` on `backup/pre-refactor-20261228`. Work only on `refactor/course-simplification`. No merge, live deployment or data publication. Preserve the original Drive files. Use the independent Drive backup named HYDROSIGHT_backup_2026-12-28_pre-refactor. All 15 numbered notebooks, Notebook_init.ipynb and notebook_init.py were copied and checked by distinct ID, name and byte count. No bytewise Drive comparison was performed.
+
+## Progress
+
+Times are Toronto local. Update this table after each verified change. Check remote HEAD and the other scheduled run before writing. Use small commits and never force push. Resume the earliest released incomplete phase. Record validation and outstanding dependencies before advancing.
+
+|Phase|Earliest start|State|Scope|
+|---|---|---|---|
+|0 Inventory and baseline|Dec 28 2026|Complete, static baseline|Inventory functions, dependencies, results, tests and course practices.|
+|1 ML libraries|Dec 29 2026 00:49|Pending|Simplify configuration, training, temporal evaluation and caching. Reduce shared_search orchestration without breaking existing callers. Prefer native estimators. Preserve monthly ranking and safe resumption.|
+|2 Notebooks 01–14|Dec 29 2026 02:49|Pending|Standardize 01–14 with objective, setup, load, preparation, analysis/training, evaluation/plots, conclusion as applicable. Show model choices. Keep Git and Drive originals in backups. Change only branch copies, reconcile distinct Drive conclusions, never attach old outputs to unverified code.|
+|3 DVC|Dec 29 2026 04:49|Pending|Simplify redundant scripts with targeted native DVC commands. Keep six stages, lock, dependencies, historical snapshots, real data checks and reviewed publication. Keep operational training separate.|
+|4 MLflow|Dec 29 2026 06:49|Pending|Prefer native MLflow APIs. Keep local Docker/PostgreSQL and one offline Colab exchange path with idempotent import. Preserve historical importers until verified, registry and review controls.|
+|5 Operations and MLOps|Dec 29 2026 08:49|Pending|Unify research and operations. Simplify training, approved prediction, monitoring and retraining criteria. Distinguish drift from six-month delayed performance. No model changes or live deployment.|
+|6 CI/CD and Docker|Dec 29 2026 10:49|Pending|Simplify workflows, Docker, dependencies and commands. Separate PR tests, validated data pipeline and approved delivery. Preserve permission boundaries, avoid triggering publication.|
+|7 Full validation|Dec 29 2026 12:49|Pending|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
+
+## Acceptance
+
+- Keep the scientific sequence and visible model choices. Remove redundant machinery across notebooks and libraries together. Compare before/after setup steps, code size and duplicate responsibilities. Avoid new wrappers that merely hide the same branches.
+- No changes to historical V1–V4 data, feature definitions, spatial units, R2 objects, recorded experiments, approved baselines or configured operational candidates. No synthetic data outside tests. Exclude breaks before 2000 even for lag history. Do not apply that filter to pipe installation dates.
+- Split whole months with the existing five-month gap and six-month horizon. Keep Aug 2020–Jul 2021, Aug 2021–Jul 2022 and Aug 2022–Jul 2023 validation windows. Rank citywide monthly, 252 of 2516 sectors, ascending sector ID for ties, equal fold weighting. Keep 2024–25 retrospective evaluation and notebook 15 out of scope. Preserve per-estimator predictors. Verify equivalence before replacing custom scoring or sampling.
+- Preserve notebook pins for reproduction. Verify the branch code actually runs in validation instead of silently fetching historical code. Keep old outputs in backup, separately execute changed copies, distinguish missing evidence from parity. Drive titles differ for 08, 10 and 14. Identify by content before reconciling. Never overwrite originals or use notebook 15 as notebook 14.
+- Test affected contracts at each step and run the full isolated suite in phase 7. Confirm data hashes and real-data parity separately. Never claim a successful MLflow import from a mock. Require explicit review for model promotion. No phase 8.
+
+## Practical course references
+
+|A61 workbook|Observed practice|Application|
+|---|---|---|
+|cahier04__ci.docx|Checkout and Python setup in Actions|Make test commands clear. Keep protected publication separate.|
+|cahier03_ML_docker_kuberntes.docx|Build a small Flask image and inspect it locally|Keep Docker build and smoke tests reproducible.|
+|cahier05_ML_dvc.docx|Track one dataset and pull it by target|Use native targeted pulls with existing R2. Keep operational output local.|
+|cahier01_mlflow.docx|Set experiment and URI, start runs and log parameters|Use native logging locally. Retain offline import and deduplication for Colab.|
+
+A62 session 4 connects input cleaning, baseline, model and evaluation. Use those visible steps, adapting validation to panel months.
+
+## Git notebook baseline
+
+Git blob identifiers recover the exact cells and outputs. Counts describe stored output objects, not successful re-execution.
+
+|File|Blob|Cells|Code|Outputs|
+|---|---|---:|---:|---:|
+|01_eda_water_breaks.ipynb|1daf6cbd516b52df55569dd7bb65e98ed8fb6ce5|25|12|26|
+|02_eda_pipes.ipynb|4859fa73eca356969848961ac67ccff2085a1c91|43|34|44|
+|03_eda_weather.ipynb|271e2c256c2ac022436cbf85d2f77e4dbfe562ed|43|40|72|
+|04_eda_hospitals.ipynb|9b3c3075d137ebcdce0a476513c2fea3f5c19544|19|18|20|
+|5_eda_schools.ipynb|c260586a760f73290475d491a49434414de151e8|20|19|22|
+|06_eda_spatial_relationships.ipynb|5f0c5870765492c029fb976563505c96203386a1|18|12|10|
+|07_eda_historical_infrastructure_feasibility.ipynb|aedc5085389b5053eb3761e3d252dce67c2555e0|29|12|32|
+|08_eda_feature_engineering.ipynb|e39155d1a7c895e5a9b5a0d83de146403fbcd9d1|62|39|6|
+|09_model_development.ipynb|cb720e4f75e31c204fd61f5c0e5ed94d37a76ff5|32|17|31|
+|10_historical_feature_enrichment.ipynb|490bb9b073fd280cacfaac0d18274c8ac6026538|22|13|0|
+|11_model_development_v2.ipynb|e5b981b550598ef5578dceb17616852c038ec108|55|47|45|
+|12_advanced_feature_engineering.ipynb|1bd2462ca7e8f4ae4cf4702f5122a4fc638088d5|52|34|62|
+|13_model_development_v3.ipynb|1663e39e3807b9fc5c45d290784516f70dfb5509|27|17|0|
+|14_model_development_v3_other_algoritms.ipynb|615af7c5a1618b531f6b66722f9ed2e0f8ae5144|65|33|16|
+
+The 64 rows of docs/notebook-14-results.csv (blob 88241f6e27fec9cbb5e53d6f23d1db00ef8b30ac) all match the arithmetic mean of three folds within 0.000002 percentage points. Reference values include CAT H192 43.975975%, LR H120 43.310719%, EBM H192 43.120455% and B05 39.907529%. Compare every row and subgroup, not only these examples.
+
+## DVC outputs from the lock file
+
+- data/pipeline/preprocessed — 7c4a5e094d53042de62996973a435a4c.dir
+- data/pipeline/break_history — 0d0c8cec40a1fdf4423e17f6cebd44c7.dir
+- data/pipeline/spatial_relationships — 368f0b56487ad0fd6c96cbdc3bdd8a19.dir
+- data/pipeline/feature_engineering — e05c22487e37d196b3e8d9d6536c627d.dir
+- data/pipeline/operational_training — 6d5986864397714480f75438efa75e3c.dir
+- data/pipeline/feature_engineering_v4 — fa1584ca0f1ac6cdcc6d044fe472887b.dir
+
+Treat these as locked references, not evidence of a fresh R2 retrieval. V4 depends on the original features and history. Keep operational_training separate from data-only reproduction.
+
+## Static inventory
+
+Python 3.12 parsed and compiled 89 retrieved Python files in memory, including 51 test modules. No code was executed by compilation. The full suite, historical notebook reruns, Docker, live tracking and real data checks are pending. The following map covers 333 definitions including nested functions and methods. Line numbers refer to the base commit. Proposed actions are subject to caller review and regression tests. Test matches are lexical hints, not coverage.
+
+Workflows: .github/workflows/ci.yaml, .github/workflows/docker-image.yaml, .github/workflows/dvc-pipeline.yaml, .github/workflows/eda-real-data.yaml.
+
+Shell entry points: scripts/run_dvc_ci.sh, scripts/run_eda_ci.sh, scripts/run_docker_dev.sh, scripts/workspace_image.sh, scripts/dvc_data_targets.sh, scripts/validate_docker_dvc.sh, scripts/verify_dvc_pipeline.sh, scripts/release_docker_image.sh, scripts/retrieve_reviewed_eda_data.sh, scripts/run_docker_tests.sh.
+
+Test modules: test_pipes, test_weather, test_schools, test_hospitals, test_water_breaks, test_spatial_grid, test_shared_search, test_break_history, test_cache_versions, test_feature_target, test_temporal_shift, test_feature_weather, test_feature_spatial, test_notebook_runtime, test_feature_temporal, test_feature_diameter, test_final_validation, test_source_snapshots, test_feature_neighbors, test_modeling_tracking, test_notebook_modeling, test_reviewed_evidence, test_feature_dataframe, test_feature_validation, test_modeling_notebook09, test_feature_persistence, test_docker_dev_contract, test_modeling_integration, test_main_dvc_entrypoints, test_dvc_input_versioning, test_infrastructure_study, test_modeling_diagnostics, test_research_notebook_pin, test_modeling_final_config, test_eda_validation_runner, test_feature_engineering_v4, test_research_model_catalog, test_dvc_automation_contract, test_eda_preprocessing_parity, test_dvc_artifact_diagnostics, test_modeling_operational_run, test_modeling_operational_dvc, test_docker_registry_contract, test_feature_target_observation, test_modeling_import_experiments, test_modeling_import_final_models, test_modeling_candidate_selection, test_modeling_operational_calendar, test_modeling_training_operational, test_modeling_operational_baselines, test_modeling_operational_comparison.
+
+### src/hydrosight/main.py
+
+Local from-imports: hydrosight.features.feature_engineering, hydrosight.modeling, hydrosight.preprocessing, hydrosight.preprocessing.break_history, hydrosight.preprocessing.hospitals, hydrosight.preprocessing.pipes, hydrosight.preprocessing.schools, hydrosight.preprocessing.spatial_grid, hydrosight.preprocessing.spatial_relationships, hydrosight.preprocessing.water_breaks, hydrosight.preprocessing.weather, hydrosight.source_snapshots. Notebook references: 1, 2, 3, 4, 5, 6, 7, 8. Test hints (test_ prefix omitted): pipes, weather, schools, hospitals, water_breaks, spatial_grid, break_history, feature_target, feature_spatial, notebook_runtime, feature_temporal, source_snapshots, modeling_tracking, notebook_modeling, modeling_integration, main_dvc_entrypoints, dvc_input_versioning, research_notebook_pin, eda_validation_runner, dvc_automation_contract, eda_preprocessing_parity, modeling_operational_dvc, docker_registry_contract, feature_target_observation, modeling_import_experiments, modeling_import_final_models, modeling_operational_calendar, modeling_training_operational, modeling_operational_baselines, modeling_operational_comparison.
+
+- Reduce dispatch duplication. Keep existing DVC entry points. `run_grid@38`, `run_preprocessing@129`, `run_break_history@239`, `run_spatial_relationships@254`, `run_feature_engineering@269`, `run_operational_training@276`, `run_inspection@286`, `main@343`, `process_all@167`, `output_options@170`
+
+### src/hydrosight/modeling/config.py
+
+Local from-imports: none detected. Notebook references: 9, 10, 11, 12, 13, 14. Test hints (test_ prefix omitted): notebook_runtime, final_validation, notebook_modeling, reviewed_evidence, modeling_notebook09, docker_dev_contract, modeling_integration, modeling_final_config, feature_engineering_v4, research_model_catalog, dvc_automation_contract, modeling_operational_run, modeling_operational_dvc, feature_target_observation, modeling_import_experiments, modeling_candidate_selection, modeling_operational_calendar, modeling_training_operational, modeling_operational_baselines, modeling_operational_comparison.
+
+- Keep shared rules. Remove notebook-specific runtime switches after migration. `final_candidate_features@100`, `search_jobs@154`, `xgb_params@226`, `final_candidate_parameters@232`, `rf_param_dist@251`
+
+### src/hydrosight/modeling/tracking.py
+
+Local from-imports: none detected. Notebook references: 14. Test hints (test_ prefix omitted): modeling_tracking, reviewed_evidence, modeling_operational_run, modeling_operational_dvc, modeling_import_experiments, modeling_import_final_models.
+
+- Prefer native MLflow calls. Preserve run identity and review. `__init__@23`, `get_or_create_experiment@41`, `run@85`, `log_parameters@118`, `log_metrics@130`, `log_tags@153`, `log_artifact@165`, `log_artifacts@178`
+- Keep deduplication or registry safeguards. `find_import@64`, `register_model@191`
+
+### src/hydrosight/modeling/__init__.py
+
+Local from-imports: relative package, baselines, data_preparation, diagnostics, evaluation, training, visualization. Notebook references: none detected. Test hints (test_ prefix omitted): notebook_modeling, modeling_import_final_models, modeling_training_operational.
+
+
+
+### src/hydrosight/modeling/training.py
+
+Local from-imports: relative package, data_preparation, evaluation. Notebook references: 9, 10, 11, 12, 14. Test hints (test_ prefix omitted): shared_search, cache_versions, notebook_runtime, modeling_notebook09, modeling_integration, modeling_final_config, research_model_catalog, modeling_operational_run, modeling_operational_dvc, modeling_import_experiments, modeling_import_final_models, modeling_training_operational, modeling_operational_comparison.
+
+- Consolidate cache keys and storage. Test cross-version isolation. `_cache_key@39`, `_load@67`, `_save@82`, `fit_or_load@159`
+- Use explicit estimators and common fit logic. Preserve seeds and per-fold isolation. `fit_estimator@93`, `build_final_estimator@101`, `compare_operational_candidates@111`, `train_model@180`, `run_randomized_search@209`, `display_search_results@253`, `evaluate_top_configurations@263`, `get_top_score_sources@288`, `run_ablation_study@297`
+
+### src/hydrosight/modeling/baselines.py
+
+Local from-imports: relative package, data_preparation. Notebook references: 9, 10, 11, 12, 13, 14. Test hints (test_ prefix omitted): feature_spatial, notebook_runtime, notebook_modeling, modeling_integration, modeling_operational_run, modeling_candidate_selection, modeling_operational_baselines, modeling_operational_comparison.
+
+- Keep existing behavior and verify parity before deduplicating. `_baseline_score@10`, `build_baseline_scores@68`, `build_operational_baseline_scores@79`, `_build_baseline_scores@84`, `historical_baseline@126`
+
+### src/hydrosight/preprocessing/pipes.py
+
+Local from-imports: hydrosight.preprocessing.spatial_grid. Notebook references: 2, 6, 7, 12, 13, 14. Test hints (test_ prefix omitted): pipes, feature_spatial, notebook_runtime, source_snapshots, main_dvc_entrypoints, dvc_input_versioning, eda_preprocessing_parity.
+
+- Keep existing behavior and verify parity before deduplicating. `clean_pipes@26`, `process_pipes@85`, `main@129`
+
+### src/hydrosight/modeling/evaluation.py
+
+Local from-imports: relative package, baselines, data_preparation. Notebook references: 3, 9, 10, 11, 12, 13, 14. Test hints (test_ prefix omitted): notebook_runtime, notebook_modeling, modeling_notebook09, modeling_integration, modeling_diagnostics, eda_validation_runner, modeling_operational_run, modeling_candidate_selection, modeling_operational_baselines, modeling_operational_comparison.
+
+- Share ranking primitives only after tie and aggregation parity. `_fold_vectors@22`, `_average_precision@33`, `calculate_average_precision@38`, `prepare_prediction_results@48`, `select_top_sectors@58`, `rank_predictions@67`, `calculate_ranking_metrics@84`, `calculate_monthly_metrics@90`, `_selection_counts@95`, `_selection_metric@112`, `calculate_recall_top10@128`, `mean_recall_top10@133`, `calculate_precision_top10@143`, `calculate_f1_top10@148`, `calculate_cumulative_gains@153`, `_gains@163`, `build_evaluation_inputs@185`, `_percent@206`, `_classification_rates@210`, `add_ranking_metrics@219`, `_validate_population@226`, `_validate_population_for_dates@240`, `_rank@250`, `_rank_rows@267`, `_cutoff_counts@307`, `tie_diagnostics@319`, `_monthly_results@330`, `_aggregate@355`, `_fold_results@360`, `evaluate_candidates@398`, `build_performance_summary@418`, `_fold_recalls@446`, `development_comparison@460`, `interval@514`
+- Keep distinct aggregation and uncertainty semantics. `calculate_annual_capture@176`, `_semester_events@282`, `_annual_counts@373`, `_annual_results@386`, `_sector_bootstrap@475`, `evaluate_operational_baselines@555`, `evaluate_operational_candidates@569`, `_evaluate_operational@587`, `select_operational_candidate@616`
+
+### src/hydrosight/eda/notebook_runtime.py
+
+Local from-imports: hydrosight.source_snapshots. Notebook references: 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13. Test hints (test_ prefix omitted): notebook_runtime, final_validation, modeling_notebook09, eda_validation_runner.
+
+- Keep checkout checks in setup only. `assert_checkout@31`, `prepare_notebook@40`
+
+### src/hydrosight/modeling/diagnostics.py
+
+Local from-imports: relative package, evaluation. Notebook references: 4, 5, 7, 9, 10, 11, 12, 13. Test hints (test_ prefix omitted): hospitals, feature_spatial, notebook_runtime, notebook_modeling, modeling_notebook09, modeling_diagnostics, dvc_automation_contract, eda_preprocessing_parity.
+
+- Keep reusable diagnostics separate from presentation. `calculate_classification_metrics@12`, `summarize_model_metrics@23`, `probability_diagnostics@38`, `history_diagnostics@51`, `calculate_selection_overlap@66`, `calculate_permutation_importance@81`, `keys@70`
+
+### src/hydrosight/modeling/operational.py
+
+Local from-imports: relative package, tracking. Notebook references: 2, 3, 6. Test hints (test_ prefix omitted): weather, modeling_tracking, reviewed_evidence, feature_persistence, eda_validation_runner, modeling_operational_run, modeling_operational_dvc, modeling_import_final_models, modeling_candidate_selection, modeling_operational_calendar, modeling_operational_baselines, modeling_operational_comparison.
+
+- Reuse research functions. Keep evidence and approval checks. `_dvc_source_metadata@49`, `_json_bytes@57`, `_write_json@61`, `_read_json@65`, `_hash@69`, `_lock@75`, `_git@82`, `_source_metadata@86`, `_input_hashes@96`, `_environment@101`, `_records@112`, `prepare_operational_run@117`, `verify_bundle@208`, `_tracking@232`, `_metrics@241`, `publish_operational_run@251`, `main@320`, `input_hashes@141`
+
+### src/hydrosight/eda/notebook_checkout.py
+
+Local from-imports: none detected. Notebook references: 1, 2, 3, 4, 5, 6, 7, 8. Test hints (test_ prefix omitted): notebook_runtime, notebook_modeling, research_notebook_pin, research_model_catalog, modeling_operational_dvc.
+
+- Separate bootstrap from science. Preserve historical revisions. `modeling_revision@28`, `_enable_modeling@81`, `select_notebook_revision@94`, `__init__@47`, `find_spec@52`, `git@102`
+
+### src/hydrosight/modeling/metric_audit.py
+
+Local from-imports: relative package. Notebook references: none detected. Test hints (test_ prefix omitted): reviewed_evidence.
+
+- Share validated metrics. Keep independent evidence checks. `_summary@13`, `notebook_results@22`, `historical_results@42`, `operational_results@70`, `audit@119`
+
+### src/hydrosight/preprocessing/weather.py
+
+Local from-imports: none detected. Notebook references: 3, 8. Test hints (test_ prefix omitted): weather, feature_weather, feature_spatial, source_snapshots, feature_dataframe, feature_validation, main_dvc_entrypoints, dvc_input_versioning, eda_validation_runner, feature_target_observation.
+
+- Keep existing behavior and verify parity before deduplicating. `clean_weather@18`, `process_weather@147`, `main@170`
+
+### src/hydrosight/preprocessing/schools.py
+
+Local from-imports: hydrosight.preprocessing.spatial_grid. Notebook references: 5. Test hints (test_ prefix omitted): schools, feature_spatial, source_snapshots, main_dvc_entrypoints, dvc_input_versioning, eda_preprocessing_parity, feature_target_observation.
+
+- Keep existing behavior and verify parity before deduplicating. `clean_schools@26`, `process_schools@88`, `main@137`
+
+### src/hydrosight/modeling/visualization.py
+
+Local from-imports: relative package, diagnostics, evaluation. Notebook references: 9, 10, 11, 12, 13. Test hints (test_ prefix omitted): notebook_runtime, modeling_integration, modeling_diagnostics.
+
+- Retain reused plots and leave narrative decisions visible. `_select@18`, `_bars@29`, `plot_annual_capture@66`, `plot_baseline_comparison@72`, `plot_gain_vs_baseline@80`, `plot_annual_metrics@88`, `plot_fold_metrics@97`, `plot_tie_selection@105`, `_curve_panels@111`, `plot_precision_recall@133`, `plot_cumulative_gains@151`, `plot_confusion_matrices@167`, `plot_classification_matrices@177`, `_confusion_panels@184`
+
+### src/hydrosight/modeling/shared_search.py
+
+Local from-imports: relative package. Notebook references: 13. Test hints (test_ prefix omitted): shared_search, notebook_runtime, final_validation, reviewed_evidence, modeling_final_config, research_model_catalog, modeling_import_experiments.
+
+- Remove scheduling once callers migrate. Retain result identity and safe resume. `get_families@25`, `get_jobs@36`, `get_modes@40`, `shared_folder@64`, `_publish@80`, `share_panel@92`, `_spec@109`, `_device@116`, `search_settings@121`, `_cache_group@158`, `_file@172`, `run_search@184`
+- Preserve prediction alignment and provenance during migration. `protocol@138`, `_row_id@166`, `read_result@240`, `collect@264`
+
+### src/hydrosight/preprocessing/hospitals.py
+
+Local from-imports: hydrosight.preprocessing.spatial_grid. Notebook references: 4. Test hints (test_ prefix omitted): hospitals, feature_spatial, source_snapshots, main_dvc_entrypoints, dvc_input_versioning, eda_preprocessing_parity, feature_target_observation.
+
+- Keep existing behavior and verify parity before deduplicating. `clean_hospitals@26`, `process_hospitals@70`, `main@103`
+
+### src/hydrosight/modeling/data_preparation.py
+
+Local from-imports: relative package. Notebook references: 9, 10, 11, 12, 13, 14. Test hints (test_ prefix omitted): notebook_runtime, final_validation, notebook_modeling, reviewed_evidence, modeling_integration, modeling_diagnostics, modeling_final_config, feature_engineering_v4, modeling_operational_run, modeling_import_experiments, modeling_candidate_selection, modeling_operational_calendar, modeling_operational_baselines, modeling_operational_comparison.
+
+- Keep temporal checks. Replace positional fold access with named fields. `load_development_data@16`, `validate_dataset@27`, `_validate_dataset@40`, `prepare_temporal_folds@107`, `_prepare_temporal_folds@119`, `_report_month@188`, `build_operational_calendar@201`, `_validate_operational_panel@293`, `load_operational_data@301`, `prepare_operational_folds@310`, `validate_break_history@318`, `load_break_history@331`, `load_source_dates@337`, `holdout_months@346`, `v4_predictors@356`, `split_xy@125`, `months@175`, `cv_params@179`, `selection_budget@184`
+
+### src/hydrosight/modeling/final_validation.py
+
+Local from-imports: relative package. Notebook references: none detected. Test hints (test_ prefix omitted): final_validation, modeling_final_config.
+
+- Consolidate only equivalent checks. Protect retrospective data. `refit@11`, `load_test@30`, `coverage@45`
+
+### src/hydrosight/modeling/publish_reviewed.py
+
+Local from-imports: relative package. Notebook references: none detected. Test hints (test_ prefix omitted): reviewed_evidence.
+
+- Preserve review gate before native publication. `publish_and_check@13`
+
+### src/hydrosight/preprocessing/water_breaks.py
+
+Local from-imports: none detected. Notebook references: 1, 2, 6, 10, 12, 13. Test hints (test_ prefix omitted): water_breaks, break_history, notebook_runtime, final_validation, source_snapshots, main_dvc_entrypoints, eda_preprocessing_parity.
+
+- Keep existing behavior and verify parity before deduplicating. `clean_water_breaks@21`, `process_water_breaks@73`, `main@90`
+
+### src/hydrosight/preprocessing/spatial_grid.py
+
+Local from-imports: none detected. Notebook references: 2, 4, 5, 6, 7, 12, 13, 14. Test hints (test_ prefix omitted): spatial_grid, break_history, feature_spatial, notebook_runtime, source_snapshots, main_dvc_entrypoints, dvc_input_versioning, eda_preprocessing_parity, modeling_operational_dvc, feature_target_observation.
+
+- Keep existing behavior and verify parity before deduplicating. `validate_boundary@34`, `load_official_boundary@44`, `load_saved_boundary@51`, `boundary_geometry@59`, `boundaries_equal@64`, `boundary_fingerprint@71`, `grid_version@76`, `generate_grid@82`, `grids_equal@106`, `load_manifest@119`, `_save_geojson@125`, `_save_manifest@135`, `activate_grid@152`, `show_grid@187`
+
+### src/hydrosight/preprocessing/break_history.py
+
+Local from-imports: none detected. Notebook references: 6, 8, 10, 12, 13, 14. Test hints (test_ prefix omitted): break_history, notebook_runtime, feature_temporal, final_validation, main_dvc_entrypoints, modeling_diagnostics, modeling_operational_dvc.
+
+- Keep existing behavior and verify parity before deduplicating. `assign_breaks_to_grid@23`, `aggregate_break_history@79`, `build_and_save_break_history@98`, `main@155`
+
+### src/hydrosight/modeling/import_experiments.py
+
+Local from-imports: hydrosight.modeling, tracking. Notebook references: none detected. Test hints (test_ prefix omitted): modeling_import_experiments, modeling_import_final_models.
+
+- Unify offline exchange after verifying historical imports. `sha256_file@23`, `digest@28`, `require_close@33`, `verify_search@38`, `prepare@59`, `verify_manifest@123`, `publish@144`, `main@192`
+
+### src/hydrosight/modeling/import_final_models.py
+
+Local from-imports: relative package, tracking. Notebook references: 1, 2, 4, 5, 6, 7, 10, 12, 13, 14. Test hints (test_ prefix omitted): feature_weather, eda_preprocessing_parity, modeling_operational_run, modeling_operational_dvc, modeling_import_final_models.
+
+- Retain model provenance until migration is verified. `read_json@54`, `verify_hash@58`, `verify_sources@64`, `scientific_environment@111`, `tree_hashes@131`, `read_holdout_metrics@146`, `package_estimator@179`, `prepare@234`, `verify_bundle@279`, `development_run@316`, `registered_version@325`, `verify_remote_artifacts@358`, `publish@375`, `main@429`
+
+### src/hydrosight/features/feature_engineering.py
+
+Local from-imports: hydrosight.preprocessing.spatial_relationships, hydrosight.source_snapshots. Notebook references: 7, 8, 9, 10, 11, 12, 13, 14. Test hints (test_ prefix omitted): break_history, feature_target, feature_weather, feature_spatial, notebook_runtime, feature_temporal, feature_diameter, feature_neighbors, feature_dataframe, feature_validation, feature_persistence, main_dvc_entrypoints, eda_validation_runner, feature_engineering_v4, modeling_operational_dvc, feature_target_observation.
+
+- Keep existing behavior and verify parity before deduplicating. `load_processed_data@37`, `load_spatial_grid@47`, `select_pipe_sectors@54`, `load_sector_summary@74`, `extract_geometry@82`, `_assign_services_to_grid@90`, `assign_hospitals_to_grid@119`, `assign_schools_to_grid@125`, `aggregate_weather_features@131`, `print_weather_summary@219`, `aggregate_geographic_features@233`, `build_temporal_features@273`, `build_neighbor_features@305`, `build_target_variable@363`, `calculate_last_available_month@517`, `build_feature_dataframe@570`, `append_neighbor_features@613`, `load_sector_diameter@632`, `append_diameter_feature@640`, `validate_feature_dataframe@677`, `save_feature_dataframe@1024`, `print_historical_baseline@1094`, `main@1136`
+
+### src/hydrosight/modeling/infrastructure_study.py
+
+Local from-imports: relative package, hydrosight.preprocessing.spatial_relationships. Notebook references: 6, 12, 14. Test hints (test_ prefix omitted): shared_search, break_history, cache_versions, feature_weather, feature_spatial, notebook_runtime, final_validation, modeling_notebook09, modeling_integration, infrastructure_study, modeling_final_config, eda_validation_runner, research_model_catalog, modeling_import_final_models, modeling_candidate_selection, modeling_training_operational, modeling_operational_comparison.
+
+- Preserve historical study and compare shared computations. `versions@33`, `pipe_features@39`, `inventory@70`, `eligible_history@99`, `remote_history@104`, `inputs@127`, `estimator@155`, `_worker@172`, `_fit@177`, `screen@196`, `evaluate@239`, `cohorts@280`, `paired@287`, `history_panels@310`, `extended_screen@315`, `align@121`, `aggregate@300`
+
+### src/hydrosight/features/feature_engineering_v4.py
+
+Local from-imports: none detected. Notebook references: none detected. Test hints (test_ prefix omitted): feature_engineering_v4, modeling_operational_dvc.
+
+- Keep existing behavior and verify parity before deduplicating. `build_v4@13`, `main@46`
+
+### src/hydrosight/preprocessing/spatial_relationships.py
+
+Local from-imports: none detected. Notebook references: 6, 7, 12, 13, 14. Test hints (test_ prefix omitted): feature_spatial, notebook_runtime, main_dvc_entrypoints, modeling_operational_dvc.
+
+- Keep existing behavior and verify parity before deduplicating. `assign_pipes_to_grid@18`, `aggregate_pipe_features@46`, `export_sector_summary@90`, `main@139`
+
+### src/hydrosight/source_snapshots.py
+
+Local from-imports: none detected. Notebook references: 7. Test hints (test_ prefix omitted): feature_target, notebook_runtime, source_snapshots, main_dvc_entrypoints, eda_validation_runner, feature_target_observation.
+
+- Keep existing behavior and verify parity before deduplicating. `_read_yaml@38`, `_locked_dependencies@42`, `approved_sources@47`, `locked_water_break_snapshot@122`
+
+### scripts/docker_image.py
+
+Local from-imports: none detected. Notebook references: none detected. Test hints (test_ prefix omitted): docker_registry_contract.
+
+- Keep existing behavior and verify parity before deduplicating. `recipe_digest@24`, `approved_reference@33`, `main@53`
+
+### scripts/diagnose_r2_read.py
+
+Local from-imports: none detected. Notebook references: none detected. Test hints (test_ prefix omitted): dvc_automation_contract.
+
+- Keep existing behavior and verify parity before deduplicating. `check@37`
+
+### scripts/verify_eda_parity.py
+
+Local from-imports: hydrosight.eda.notebook_runtime, hydrosight.features, hydrosight.features.feature_engineering, hydrosight.preprocessing.spatial_relationships, hydrosight.source_snapshots. Notebook references: none detected. Test hints (test_ prefix omitted): weather, notebook_runtime, docker_dev_contract, eda_validation_runner.
+
+- Consolidate repeated comparisons while retaining real-data validation. `publication_pending@33`, `select_scope@56`, `resolve_scope@72`, `adapt_cell@98`, `run_notebook@124`, `compare_baseline@171`, `verify_weather_features@195`, `verify_temporal_integrity@244`, `verify_features@291`, `render_summary@414`, `main@537`, `feature_only@58`, `check@551`, `reviewed_data_status@560`, `validate_inputs@567`, `visit_ImportFrom@102`, `visit_Expr@109`, `validate_final_status@589`
+
+### scripts/validate_docker_dev.py
+
+Local from-imports: none detected. Notebook references: none detected. Test hints (test_ prefix omitted): docker_dev_contract.
+
+- Keep existing behavior and verify parity before deduplicating. `main@18`
+
+### scripts/compare_dvc_artifacts.py
+
+Local from-imports: none detected. Notebook references: none detected. Test hints (test_ prefix omitted): dvc_artifact_diagnostics.
+
+- Keep existing behavior and verify parity before deduplicating. `output_paths@25`, `snapshot@37`, `sha256@53`, `rows@58`, `is_number@77`, `finite_decimal@81`, `record@88`, `compare_values@99`, `compare_file@129`, `artifact_files@165`, `compare@176`, `main@214`
+
+### scripts/diagnose_temporal_shift.py
+
+Local from-imports: hydrosight.modeling. Notebook references: none detected. Test hints (test_ prefix omitted): temporal_shift.
+
+- Keep existing behavior and verify parity before deduplicating. `initialize@25`, `evaluate@32`, `windows@53`, `inner_dates@57`, `year_end@62`, `controls@66`, `run@87`
+
+### scripts/summarize_temporal_shift.py
+
+Local from-imports: none detected. Notebook references: none detected. Test hints (test_ prefix omitted): temporal_shift, research_model_catalog.
+
+- Keep existing behavior and verify parity before deduplicating. `segment@12`, `profile@16`, `distribution@22`, `load_ranked@35`, `decompose@52`, `paired_counts@62`, `intervals@68`, `drift_counts@80`, `study@96`
+
