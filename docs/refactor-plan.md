@@ -114,7 +114,33 @@ Rebuilt 228,956 development rows only, using post-1999 break history and January
 
 The Notebook 14 evidence export from the archived CSV was byte-identical to the earlier bundle (SHA-256 2c3085131340b514723e20eeface50f854e5d3b32bdd1c81273fb92de0f44d9c). A disposable local MLflow 3.8.1 server with PostgreSQL 16.2 created 64 runs, then reused all 64 on repeat. Downloaded and checked every candidate evidence artifact. This tests archived evidence exchange independently of the fresh fits.
 
-Notebook 14 development fits in progress. Full notebook replay for 07–13 and the locked feature panel, validation report and diameter comparison remain outstanding. No full feature, V4 or operational training stage was run. Six operational source dependencies differ from the frozen lock (baselines, config, data_preparation, evaluation, operational and training). Keep the lock unchanged. No live operational test, registry promotion, reserved evaluation or historical tracking writes. Phase 7 stays open. Confluence and Jira review deferred.
+### Notebook 14 development comparison
+
+Compared the stored Git and Drive backup outputs separately. The output objects matched for 01–06 and differed for 07–14. Both archived copies of 14 displayed 26 table rows representing 23 distinct configurations. Their fold and mean recalls matched docs/notebook-14-results.csv at the displayed precision.
+
+Used the development reconstruction, pre-2016 pipe inventory and the branch notebook cells without the historical checkout or publication steps. Ran the eight estimator families in isolated research caches and the six rules on the same folds. Compared all 64 rows across the three fold recalls, equal-weight mean, and hits, recall and selected counts in each of five subgroups. Counts must match exactly. The tolerance for percentages is 0.000001 percentage points.
+
+The local Python 3.12 research environment used NumPy 2.5.5, pandas 3.1.2, scikit-learn 1.8.0, XGBoost CPU 3.5.0, CatBoost 1.2.10, LightGBM 4.7.0, interpret-core 0.7.8 and imbalanced-learn 0.14.2. This was not a run of the approved Docker image.
+
+59 of 64 rows matched, including all six baselines and every inventory-free configuration. The five differences were EBM configurations with diameter. The combined replay ran through the evaluation and plotting cells. A cache-only attempt correctly stopped on a logistic regression miss after reloading the study panel. Refit 12 missing logistic fold models locally and then required cache hits. The replay reproduced all 64 reconstructed rows and subgroup results within 1e-10. These results describe the local reconstruction only.
+
+|Candidate|Archived mean (%)|Rebuilt mean (%)|Fold differences (pp)|Subgroup hit/slot differences|
+|---|---:|---:|---|---|
+|EBM BOTH|41.718847|41.117328|0.000000, -1.182796, -0.621762|-10/-10, +0/+2, -10/-8, -7/+8, +0/+1|
+|EBM BOTH192|42.357170|42.356321|+0.542888, -0.752688, +0.207254|-5/-16, +8/+18, +3/+2, -3/-2, -2/-2|
+|EBM C22|40.567643|40.640278|-0.108577, +0.430108, -0.103627|+0/+3, -4/-12, -4/-9, +6/+9, +0/+3|
+|EBM LONG|41.699709|42.096776|+0.868621, +0.322581, 0.000000|+4/+37, +11/-6, +15/+31, -4/-31, +0/+0|
+|EBM PIPE|40.124642|40.118041|-0.434310, 0.000000, +0.414508|-2/-14, +0/-4, -2/-18, +2/+18, -2/-12|
+
+Differences are rebuilt minus archived. The subgroup order is zero, one, at most one and at least two breaks over five years, then zero over ten years. Groups overlap.
+
+Repeating the spatial stage with the locked pipes file produced the same two rebuilt hashes as the first run. A second environment (pandas 2.2.3 and PyArrow 22.0.0 versus pandas 3.1.2 and PyArrow 26.0.1) produced identical diameter values but different Parquet bytes. Neither file matched the locked digest. The missing reference values prevent attributing the model differences to the diameter data. The EBM constructor and explicit settings match the archived notebook. No model or historical result was adjusted.
+
+### Closeout status
+
+Validation remains incomplete. Resume with read-only, hash-verified copies of sector_diameter.parquet, features.parquet and validation_report.json from the locked stages and the original execution environment. Compare sector-level values and rerun the discrepant development cases before assessing parity. Do not replace archived outputs with reconstructed values.
+
+Full notebook replay for 07–13 and the locked feature panel, validation report and diameter comparison remain outstanding. No full feature, V4 or operational training stage was run. Six operational source dependencies differ from the frozen lock (baselines, config, data_preparation, evaluation, operational and training). Keep the lock unchanged. No live operational test, registry promotion, reserved evaluation or historical tracking writes. Phase 7 stays open. Confluence and Jira review deferred.
 
 ## Acceptance
 
