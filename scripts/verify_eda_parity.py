@@ -307,11 +307,20 @@ def verify_features() -> dict:
                 ("features", "features.parquet"),
                 ("geographic_context", "geographic_context.parquet"),
             ):
-                pd.testing.assert_frame_equal(
-                    pd.read_parquet(folder / filename),
-                    run[key].reset_index(drop=True),
-                    check_exact=True,
-                )
+                actual = pd.read_parquet(folder / filename)
+                expected = run[key].reset_index(drop=True)
+                pd.testing.assert_index_equal(actual.columns, expected.columns)
+                if key == "features" and folder != temporary:
+                    # Different reduction orders can change the final bits of a
+                    # mean or sum. Keep counts, labels and fresh round trips exact.
+                    aggregates = ["temp_mean_last_30d", "precip_mm_last_30d", "snow_cm_last_30d"]
+                    pd.testing.assert_frame_equal(
+                        actual[aggregates], expected[aggregates], check_exact=False,
+                        rtol=0, atol=1e-12,
+                    )
+                    actual = actual.drop(columns=aggregates)
+                    expected = expected.drop(columns=aggregates)
+                pd.testing.assert_frame_equal(actual, expected, check_exact=True)
             actual_report = json.loads(
                 (folder / "validation_report.json").read_text(encoding="utf-8")
             )
