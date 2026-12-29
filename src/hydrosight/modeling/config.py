@@ -48,7 +48,7 @@ EVALUATION_MONTHS = tuple(range(1, 13, FORECAST_HORIZON))
 # Feature groups for validation and ablation. Preserve the input column order.
 V1_WINDOWS = (1, 3, 6, 12)
 V2_WINDOWS = V1_WINDOWS + (24, 36, 60)
-HISTORICAL_WINDOWS = {"V1": V1_WINDOWS, "V2": V2_WINDOWS, "V3": V2_WINDOWS}
+HISTORICAL_WINDOWS = {"V1": V1_WINDOWS, "V2": V2_WINDOWS, "V3": V2_WINDOWS, "V4": V2_WINDOWS}
 NEIGHBOR_WINDOWS = (12, 60)
 SPATIAL_FEATURES = tuple(f"neighbor_breaks_last_{m}m" for m in NEIGHBOR_WINDOWS)
 WEATHER_DAYS = 30
@@ -71,6 +71,10 @@ N_FEATURES = {
     version: len(windows) + len(WEATHER_GROUP) + (len(SPATIAL_FEATURES) if version == "V3" else 0)
     for version, windows in HISTORICAL_WINDOWS.items()
 }
+
+V4_BLOCKS = ("breaks_61_120m", "breaks_121_192m")
+N_FEATURES["V4"] = N_FEATURES["V3"] + len(V4_BLOCKS)
+V4_HISTORY = {"Logistic Regression": 120, "CatBoost": 192, "Explainable Boosting Machine": 192}
 
 # Notebook 13 ablation panels. Keep lists and keys unchanged: they are
 # part of the historical shared-search protocol signature.
@@ -135,6 +139,7 @@ CACHE_DIRS = {
     "V1": CACHE_ROOT / "model_cache",
     "V2": CACHE_ROOT / "model_cache_v2",
     "V3": CACHE_ROOT / "model_cache_v3",
+    "V4": CACHE_ROOT / "model_cache_v4",
 }
 CACHE_VERSION = "1"
 NOTEBOOK13_FOLDER = "nb13_parallel"
@@ -239,7 +244,7 @@ def final_candidate_parameters(name, device="cpu", *, n_jobs=None):
 
 # Sample configurations in the original order. Score on monthly priority lists.
 N_ITER = 50
-N_ITER_BY_VERSION = {"V1": 20, "V2": N_ITER, "V3": N_ITER}
+N_ITER_BY_VERSION = {"V1": 20, "V2": N_ITER, "V3": N_ITER, "V4": N_ITER}
 TOP_CONFIGURATIONS = 3
 
 

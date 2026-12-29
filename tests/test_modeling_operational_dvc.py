@@ -43,9 +43,9 @@ def test_data_automation_excludes_operational_stage():
     result = subprocess.check_output(
         ["bash", "-c", 'source scripts/dvc_data_targets.sh; printf "%s\\n" "$DATA_TERMINAL_STAGE" "${DATA_TARGETS[@]}"'],
         cwd=ROOT, text=True).splitlines()
-    assert result[0] == "feature_engineering"
+    assert result[0] == "feature_engineering_v4"
     assert set(result[1:]) == {
-        "preprocess", "break_history", "spatial_relationships", "feature_engineering",
+        "preprocess", "break_history", "spatial_relationships", "feature_engineering", "feature_engineering_v4",
         "data/raw.dvc", "data/processed/calgary_boundary.geojson.dvc",
         "data/processed/spatial_grid.geojson.dvc", "data/processed/spatial_grid_versions.dvc",
     }

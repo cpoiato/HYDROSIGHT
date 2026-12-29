@@ -36,7 +36,7 @@ def publication_pending(status: dict) -> bool:
     Missing or changed outputs and unknown status categories must not be
     mistaken for a reviewed publication in progress.
     """
-    stages = {"preprocess", "break_history", "spatial_relationships", "feature_engineering"}
+    stages = {"preprocess", "break_history", "spatial_relationships", "feature_engineering", "feature_engineering_v4"}
     return bool(status) and all(
         name in stages and isinstance(changes, list) and bool(changes)
         and all(
