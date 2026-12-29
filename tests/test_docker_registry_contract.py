@@ -36,6 +36,10 @@ def test_approved_digest_matches_recipe_and_never_accepts_tags(tmp_path):
 def test_all_consumers_share_one_image_policy():
     for name in ("run_docker_tests.sh", "run_docker_dev.sh", "run_dvc_ci.sh", "run_eda_ci.sh"):
         source = (ROOT / "scripts" / name).read_text()
+        if name in ("run_dvc_ci.sh", "run_eda_ci.sh"):
+            assert 'source ' in source and '/ci_workspace.sh"' in source
+            assert "build_workspace" in source.split()
+            source += (ROOT / "scripts/ci_workspace.sh").read_text()
         assert "workspace_image.sh" in source and "prepare_workspace_image" in source
         assert "--pull never" in source
         subprocess.run(["bash", "-n", str(ROOT / "scripts" / name)], check=True)
@@ -50,10 +54,7 @@ def test_release_requires_strict_validation_before_registry_write():
     source = (ROOT / ".github/workflows/docker-image.yaml").read_text()
     workflow = yaml.safe_load(source)
     triggers = workflow.get("on", workflow.get(True))
-    assert triggers["push"]["branches"] == ["main"]
-    assert "pull_request" not in triggers
-    assert policy.LOCK not in triggers["push"]["paths"]
-    assert set(policy.RECIPE_FILES) <= set(triggers["push"]["paths"])
+    assert set(triggers) == {"workflow_dispatch"}
     job = workflow["jobs"]["release"]
     assert job["if"] == "github.ref == 'refs/heads/main'"
     assert job["permissions"] == {"contents": "read", "packages": "write"}

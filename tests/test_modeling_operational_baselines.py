@@ -71,6 +71,17 @@ class TestOperationalBaselines(unittest.TestCase):
             {1: rows.assign(**{TARGET: 1})}, history, self.calendar)
         pd.testing.assert_series_equal(scores.score, flipped.score, check_exact=True)
 
+    def test_linear_decay_preserves_cutoff_tie(self):
+        reference = pd.Timestamp("2021-01-01")
+        events = [(sector, reference - pd.DateOffset(months=lag), 1)
+                  for sector, lag in [(0, 5), (1, 60), (1, 45), (1, 22)]]
+        history = pd.DataFrame(events, columns=[SECTOR, "month", "break_count"])
+        rows = pd.DataFrame({SECTOR: range(11), DATE: reference, TARGET: 0})
+        scores = baselines.build_operational_baseline_scores({1: rows}, history, self.calendar)
+        linear = scores.loc[scores.baseline.eq("B05")].set_index(SECTOR).score
+        self.assertEqual(linear[0], 56 / 60)
+        self.assertEqual(linear[1], linear[0])
+
     def test_historical_four_rules_preserve_values(self):
         with patch.object(config, "EXPECTED_SECTORS", 11):
             historical = baselines.build_baseline_scores(self.validation, self.history)

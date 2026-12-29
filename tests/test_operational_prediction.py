@@ -85,3 +85,15 @@ def test_reject_stale_selection(batch):
     labels = ranked[list(config.ROW_KEY)].assign(target_6m=1)
     with pytest.raises(ValueError, match="selection"):
         operational.review_performance(ranked, labels, confirmed_through="2026-06-30")
+
+
+def test_spatial_grid_identifiers(batch):
+    def grid_id(i):
+        return f"CELL_{i:06d}_5669500"
+
+    batch["panel"]["cell_id"] = batch["panel"].cell_id.map(grid_id)
+    scores = batch["reference_scores"]
+    scores.index = scores.index.map(grid_id)
+    ranked, _ = operational.predict_approved(**batch)
+    assert ranked.loc[ranked.selected, "cell_id"].tolist() == [grid_id(i) for i in range(252)]
+    assert ranked.model_sha256.eq(batch["approval"]["model_sha256"]).all()

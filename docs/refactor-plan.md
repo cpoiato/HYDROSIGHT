@@ -15,7 +15,7 @@ Times are Toronto local. Update this table after each verified change. Check rem
 |4 MLflow|Dec 29 2026 06:49|Validated on isolated MLflow and PostgreSQL|Prefer native MLflow APIs. Keep local Docker/PostgreSQL and one offline Colab exchange path with idempotent import. Preserve historical importers until verified, registry and review controls.|
 |5 Operations and MLOps|Dec 29 2026 08:49|Validated on offline operational contracts|Unify research and operations. Simplify training, approved prediction, monitoring and retraining criteria. Distinguish drift from six-month delayed performance. No model changes or live deployment.|
 |6 CI/CD and Docker|Dec 29 2026 10:49|Validated on offline CI and Docker contracts|Simplify workflows, Docker, dependencies and commands. Separate PR tests, validated data pipeline and approved delivery. Preserve permission boundaries, avoid triggering publication.|
-|7 Full validation|Dec 29 2026 12:49|Pending|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
+|7 Full validation|Dec 29 2026 12:49|Validation incomplete|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
 
 ## Phase 1 checkpoint — 2026-12-29
 
@@ -81,6 +81,40 @@ Run `bash scripts/run_docker_tests.sh` on a clean commit for offline tests. The 
 
 Targeted Python 3.12 tests for Docker, DVC automation, EDA and operational DVC passed (59 before and 63 after, one pytest plugin deprecation warning). Replaced a preview text assertion with a check of the actual upload command. The new disposable Git test exposed a false change signal outside a checkout. The gate now verifies HEAD and distinguishes Git errors from a changed lock. Checked all four workflow YAML files, shell syntax of 20 run steps and ten scripts, git diff whitespace and local approved digest resolution. No Docker engine or actionlint available. Hosted Actions, container execution and live permission enforcement remain unverified. No remote workflow dispatch, image or data publication, model change or deployment.
 
+
+## Phase 7 checkpoint — 2026-12-29
+
+Started after 12:49 Toronto from 8674275. Used an isolated, blob-checked subset of the branch, including 53 test modules. No image publication or deployment. The reserved evaluation module was excluded throughout.
+
+### Regression and corrections
+
+The first run had 463 passes, six skips and two failures. Updated the registry tests to follow the shared CI image helper and require manual dispatch only. The main-branch guard, validation before publishing, digest and permission checks remain in place. Real spatial IDs are strings. Approved prediction now accepts integer or string populations and still checks the exact reference IDs before deserialization. Tested both configured estimators with test-only artifacts, including ties, digest checks, score drift and delayed labels. No approval was issued.
+
+The first research-enabled repeat passed 473 tests. Real development data then exposed a B05 regression across environments. With pandas 3.1.2, summing fractional weights changed two monthly selections relative to pandas 2.2.3 (September 2020 and January 2021). One hit was lost in fold 1. Using the last cumulative sum per sector preserves historical accumulation without rounding scores or changing weights. Added a cutoff tie test. All 543,456 B01–B06 scores matched across the old 2.2.3 and corrected 3.1.2 runs. All six rows including the five subgroup breakdowns matched the archived table within 0.000001 percentage points.
+
+Final Python 3.12 run with research packages installed and HYDROSIGHT_REQUIRE_RESEARCH_MODELS=1 used `python -m pytest -q --ignore=tests/test_final_validation.py --tb=short -rs`. 474 passed, 72 subtests passed, two warnings (pytest plugin and pandas), no skips. The operational prediction and baseline modules also passed on pandas 3.1.2 (19 tests, three subtests and 2,006 warnings).
+
+### Real inputs and locked outputs
+
+Verified all six approved source snapshots in a disposable workspace from a read-only Drive DVC copy. All six output references in dvc.lock match the inventory below. Fresh directory MD5 comparisons used sorted DVC file manifests.
+
+|Stage|Rebuilt digest|Finding|
+|---|---|---|
+|preprocess|880602fd7107def6cf75b48686cc8ab5.dir|Water breaks, hospitals and weather match. Pipes and schools differ.|
+|break_history|0d0c8cec40a1fdf4423e17f6cebd44c7.dir|Both files and directory match.|
+|spatial_relationships|44e012ac7654efff66cc44203fe2574b.dir|Summary and diameter parquet differ.|
+
+Compared decoded JSON lines in order against lock-verified copies. Differences were confined to 17,026 pipe lengths and corresponding length differences (maximum absolute difference below 3.21e-9 m), four school coordinate values (below 7.11e-15 degrees) and 2,211 sector pipe lengths (below 3.37e-8 m). This does not establish byte parity. The locked diameter parquet was unavailable for value comparison.
+
+Rechecked all 14 original Git blob IDs and stored cell and output counts. All 14 branch copies passed nbformat validation with cleared execution state. Ran the branch EDA verifier on 01–06 without historical bootstrap. Eligible exports matched the rebuilt pipeline (7,472 breaks, 60,706 pipes, 3,980 weather rows, five hospitals, 504 schools and 3,615 sectors). These comparisons use reconstructed outputs, not proof of identical DVC objects.
+
+Rebuilt 228,956 development rows only, using post-1999 break history and January 2024 solely as the provisional coverage boundary. Outcomes end in December 2023. V1–V4 predictor projections (16, 19, 21 and 23 columns) validated with 921, 930 and 965 positives in the three folds. These are projections of the reconstruction, not retrieved historical panels.
+
+### Offline exchange and pending checks
+
+The Notebook 14 evidence export from the archived CSV was byte-identical to the earlier bundle (SHA-256 2c3085131340b514723e20eeface50f854e5d3b32bdd1c81273fb92de0f44d9c). A disposable local MLflow 3.8.1 server with PostgreSQL 16.2 created 64 runs, then reused all 64 on repeat. Downloaded and checked every candidate evidence artifact. This tests archived evidence exchange independently of the fresh fits.
+
+Notebook 14 development fits in progress. Full notebook replay for 07–13 and the locked feature panel, validation report and diameter comparison remain outstanding. No full feature, V4 or operational training stage was run. Six operational source dependencies differ from the frozen lock (baselines, config, data_preparation, evaluation, operational and training). Keep the lock unchanged. No live operational test, registry promotion, reserved evaluation or historical tracking writes. Phase 7 stays open. Confluence and Jira review deferred.
 
 ## Acceptance
 

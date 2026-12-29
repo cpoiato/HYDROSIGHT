@@ -246,7 +246,7 @@ def predict_approved(panel, model_path, *, approval, reference_scores, drift_lim
     dates = panel[config.REFERENCE_DATE]
     if (not panel.columns.is_unique or config.TARGET in panel
             or len(panel) != config.EXPECTED_SECTORS or ids.isna().any()
-            or not ids.is_unique or not pd.api.types.is_integer_dtype(ids)
+            or not ids.is_unique or pd.api.types.infer_dtype(ids) not in {"integer", "string"}
             or not pd.Index(ids).sort_values().equals(reference_scores.index.sort_values())
             or not reference_scores.between(0, 1).fillna(False).all()
             or not 0 < drift_limit <= 1):
