@@ -206,3 +206,49 @@ def test_publication_runner_rejects_non_main_before_docker():
     )
     assert result.returncode != 0
     assert "Publication is restricted to main" in result.stderr
+
+
+def test_native_dvc_data_reproduction_and_status(tmp_path):
+    """Use a disposable local DVC project, without credentials or a remote."""
+    import os
+    import subprocess
+    import sys
+
+    import pytest
+
+    pytest.importorskip("dvc")
+    env = dict(os.environ, DVC_NO_ANALYTICS="1", HOME=str(tmp_path),
+               DVC_SITE_CACHE_DIR=str(tmp_path / "site-cache"))
+
+    def dvc(*args, expected=0):
+        result = subprocess.run([sys.executable, "-m", "dvc", *args], cwd=tmp_path,
+                                env=env, capture_output=True, text=True)
+        assert result.returncode == expected, result.stdout + result.stderr
+        return result.stdout
+
+    dvc("init", "--no-scm")
+    sample = tmp_path / "input.txt"
+    sample.write_text("original")
+    dvc("add", sample.name)
+    dvc("status", "--quiet", "input.txt.dvc")
+    sample.write_text("changed content")
+    dvc("status", "--quiet", "input.txt.dvc", expected=1)
+    (tmp_path / "dvc.yaml").write_bytes((ROOT / "dvc.yaml").read_bytes())
+    terminal = subprocess.check_output(
+        ["bash", "-c", 'source scripts/dvc_data_targets.sh; echo "$DATA_TERMINAL_STAGE"'],
+        cwd=ROOT, text=True).strip()
+    plan = dvc("repro", "--dry", "--force", "--no-run-cache", terminal)
+    assert re.findall(r"Running stage '([^']+)'", plan) == [
+        "preprocess", "break_history", "spatial_relationships",
+        "feature_engineering", "feature_engineering_v4",
+    ]
+    assert "operational-training" not in plan
+    assert not (tmp_path / "dvc.lock").exists()
+
+
+def test_native_status_blocks_dirty_data_before_upload():
+    helper = (ROOT / "scripts/run_dvc_ci.sh").read_text()
+    gate = 'dvc status --quiet "${DATA_TARGETS[@]}"'
+    assert helper.index("bash -euo pipefail -c") < helper.index(gate) < helper.index("dvc push -r r2")
+    assert _script().index(gate) < _script().index("\ndvc repro")
+    assert _script().count(gate) == 2

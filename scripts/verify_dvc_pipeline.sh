@@ -1,69 +1,69 @@
 #!/usr/bin/env bash
 # Validate the committed real-data pipeline. Never download synthetic production data.
 set -euo pipefail
-source scripts/dvc_data_targets.sh
-
 if [[ ! -f dvc.yaml || ! -f .dvc/config ]]; then
   echo "Run this script from the HYDROSIGHT repository root." >&2
   exit 1
 fi
 
-# CI uses bucket-scoped S3 credentials; local execution uses the operator's
-# DVC local configuration or AWS credentials. Do not print or persist secrets.
-mode="${1:-validate}"
-force_reproduction="${2:-}"
-if [[ "$#" -gt 2 || ( "$mode" != "validate" && "$mode" != "publish" ) || ( -n "$force_reproduction" && ( "$mode" != "validate" || "$force_reproduction" != "--force-reproduce" ) ) ]]; then
-  echo "Usage: bash scripts/verify_dvc_pipeline.sh [validate|publish] [--force-reproduce (validate only)]" >&2
-  exit 2
+source scripts/dvc_data_targets.sh
+
+# Both entry points are read-only. Only run_dvc_ci.sh can publish.
+strict=false
+case "$#:${1:-}:${2:-}" in
+  0::|1:validate:|1:publish:) ;;
+  2:validate:--force-reproduce) strict=true ;;
+  *) echo "Usage: verify_dvc_pipeline.sh [validate [--force-reproduce] | publish]" >&2; exit 2 ;;
+esac
+
+if [[ "${GITHUB_ACTIONS:-}" == true && ( -z "${AWS_ACCESS_KEY_ID:-}" || -z "${AWS_SECRET_ACCESS_KEY:-}" ) ]]; then
+  echo "Missing GitHub secrets HYDROSIGHT_R2_READ_ACCESS_KEY_ID or HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY" >&2
+  exit 1
 fi
 
-if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
-  if [[ -z "${AWS_ACCESS_KEY_ID:-}" || -z "${AWS_SECRET_ACCESS_KEY:-}" ]]; then
-    echo "Missing GitHub secrets HYDROSIGHT_R2_READ_ACCESS_KEY_ID or HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY" >&2
-    exit 1
-  fi
-fi
-
-# A new pipeline stage may have no published output yet; fetch existing snapshots
-# but let DVC regenerate only genuinely missing/changed derived stages.
 repro_args=()
-if [[ "$force_reproduction" == "--force-reproduce" ]]; then
-  # This acceptance mode is strict: the reviewed baseline must be complete
-  # before recomputing, and the command must never use cached stage runs.
-  if ! git diff --quiet HEAD --; then
-    echo "Forced reproduction requires a clean, disposable checkout." >&2
-    exit 1
-  fi
+if "$strict"; then
+  git diff --quiet HEAD -- || { echo "Forced reproduction requires a clean checkout." >&2; exit 1; }
   dvc pull -r r2 "${DATA_TARGETS[@]}"
-  dvc status --json "${DATA_TARGETS[@]}" | python -c 'import json,sys; status=json.load(sys.stdin); sys.exit(f"Reviewed baseline is not current: {status}" if status else 0)'
+  dvc status --quiet "${DATA_TARGETS[@]}" || { echo "Reviewed baseline is not current." >&2; exit 1; }
   repro_args=(--force --no-run-cache)
 else
   dvc pull --allow-missing "${DATA_TARGETS[@]}"
 fi
 # Missing derived outputs may be rebuilt; missing approved source files may not.
 PYTHONPATH=src python -c 'from hydrosight.source_snapshots import approved_sources; approved_sources(verify_files=True)'
-if [[ "$force_reproduction" == "--force-reproduce" ]]; then
+if "$strict"; then
   # Preserve independent copies of reviewed outputs before DVC replaces them.
   baseline_dir="$(mktemp -d "${TMPDIR:-/tmp}/hydrosight-dvc-baseline.XXXXXXXX")"
   trap 'rm -rf -- "$baseline_dir"' EXIT
   PYTHONPATH=src:. python scripts/compare_dvc_artifacts.py snapshot "$baseline_dir"
 fi
 dvc repro "${repro_args[@]}" "$DATA_TERMINAL_STAGE"
-if [[ "$force_reproduction" == "--force-reproduce" ]]; then
-  # A new lock hash is a failure of strict equivalence, not approval to publish.
-  if ! git diff --quiet HEAD --; then
-    echo "Forced reproduction differs from the reviewed revision. No publication is permitted." >&2
-    git diff -- dvc.lock dvc.yaml
-    git diff --stat HEAD --
-    PYTHONPATH=src:. python scripts/compare_dvc_artifacts.py compare "$baseline_dir" || echo "Artifact diagnostic failed; inspect the error above." >&2
-    exit 1
-  fi
-  echo "PASS: forced execution of reviewed DVC stages; tracked metadata unchanged"
+if "$strict" && ! git diff --quiet HEAD --; then
+  echo "Forced reproduction differs from the reviewed revision. No publication is permitted." >&2
+  git diff -- dvc.lock dvc.yaml
+  git diff --stat HEAD --
+  PYTHONPATH=src:. python scripts/compare_dvc_artifacts.py compare "$baseline_dir" || echo "Artifact diagnostic failed." >&2
+  exit 1
 fi
 PYTHONPATH=src python -m pytest -q
 
+# The full audit already verifies the local DVC state before and after execution.
+if "$strict"; then
+  PYTHONPATH=src:. python scripts/verify_eda_parity.py --scope all
+  git diff --exit-code HEAD --
+  dvc status -c -r r2 "${DATA_TARGETS[@]}"
+else
+  PYTHONPATH=src:. python -c 'from scripts.verify_eda_parity import verify_features; verify_features()'
+  dvc status --quiet "${DATA_TARGETS[@]}" || {
+    dvc status "${DATA_TARGETS[@]}" >&2
+    exit 1
+  }
+fi
+
 python - <<'PY'
 import json
+import os
 from pathlib import Path
 
 manifest = json.loads(Path("data/processed/spatial_grid_manifest.json").read_text(encoding="utf-8"))
@@ -79,39 +79,20 @@ if quality["source_records"] != quality["assigned_records"] + quality["unassigne
 if not Path("data/pipeline/break_history/breaks_by_sector_month.csv").is_file():
     raise SystemExit("Observed break history CSV was not produced")
 print("PASS: real-data DVC history and spatial-grid consistency")
+
+if os.getenv("GITHUB_STEP_SUMMARY"):
+    features = json.loads(Path("data/pipeline/feature_engineering/validation_report.json").read_text())["features"]
+    with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as report:
+        for title, values, keys in (
+            ("Real-data pipeline validation", quality,
+             "grid_version grid_cells source_records assigned_records unassigned_records border_ties_resolved sector_month_records"),
+            ("Validated feature artifacts", features,
+             "status rows columns predictor_columns unique_sectors reference_dates target_positive target_negative"),
+        ):
+            print(f"### {title}\n\n| Metric | Value |\n|---|---:|", file=report)
+            for key in keys.split():
+                print(f"| {key} | {values[key]} |", file=report)
+            print(file=report)
+        print("Source: approved Calgary snapshots from DVC. No new extraction.", file=report)
 PY
-
-# Verify persisted outputs against a fresh canonical calculation in temporary
-# storage. Never overwrite the just-produced DVC-managed artifacts.
-if [[ "$force_reproduction" == "--force-reproduce" ]]; then
-  # Reuse the full read-only scientific audit (includes feature validation).
-  PYTHONPATH=src:. python scripts/verify_eda_parity.py --scope all
-else
-  PYTHONPATH=src:. python -c 'from scripts.verify_eda_parity import verify_features; verify_features()'
-fi
-dvc status "${DATA_TARGETS[@]}"
-dvc status --json "${DATA_TARGETS[@]}" | python -c 'import json,sys; status=json.load(sys.stdin); sys.exit(f"Pipeline remains dirty: {status}" if status else 0)'
-if [[ "$force_reproduction" == "--force-reproduce" ]]; then
-  git diff --exit-code HEAD --
-  dvc status -c -r r2 "${DATA_TARGETS[@]}"
-  echo "PASS: strict real-data DVC reproduction and full EDA parity"
-fi
-
-if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-  python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
-import json
-from pathlib import Path
-
-quality = json.loads(Path("data/pipeline/break_history/break_history_quality.json").read_text(encoding="utf-8"))
-print("### Real-data pipeline validation")
-print("\n| Metric | Value |\n|---|---:|")
-for key in ("grid_version", "grid_cells", "source_records", "assigned_records", "unassigned_records", "border_ties_resolved", "sector_month_records"):
-    print(f"| {key} | {quality[key]} |")
-features = json.loads(Path("data/pipeline/feature_engineering/validation_report.json").read_text(encoding="utf-8"))["features"]
-print("\\n### Validated feature artifacts")
-print("\\n| Metric | Value |\\n|---|---:|")
-for key in ("status", "rows", "columns", "predictor_columns", "unique_sectors", "reference_dates", "target_positive", "target_negative"):
-    print(f"| {key} | {features[key]} |")
-print("\\nDataset: official Calgary source snapshots already committed in DVC metadata. No new source extraction was performed.")
-PY
-fi
+if "$strict"; then echo "PASS: strict real-data DVC reproduction and full EDA parity"; fi

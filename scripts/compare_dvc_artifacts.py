@@ -25,7 +25,10 @@ MISSING = object()
 def output_paths(lock: Path) -> list[Path]:
     stages = yaml.safe_load(lock.read_text(encoding="utf-8"))["stages"]
     paths = []
-    for stage in stages.values():
+    # The reviewed lock also records local training, outside the data DAG.
+    for name, stage in stages.items():
+        if name == "operational_training":
+            continue
         for output in stage.get("outs", []):
             path = Path(output["path"])
             if path.is_absolute() or ".." in path.parts:

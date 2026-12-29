@@ -1,6 +1,7 @@
 """Diagnostic comparison tests use synthetic fixtures only."""
 import json
 from decimal import Decimal
+from pathlib import Path
 
 import pandas as pd
 import yaml
@@ -64,3 +65,24 @@ def test_identical_files_need_no_semantic_comparison(tmp_path):
     a.write_text(json.dumps({"status": "PASS"}))
     b.write_bytes(a.read_bytes())
     assert compare_file(a, b)["bytes_equal"] is True
+
+
+def test_data_snapshot_never_reads_operational_training(tmp_path):
+    root, baseline = tmp_path / "repo", tmp_path / "baseline"
+    root.mkdir()
+    baseline.mkdir()
+    lock = Path(__file__).resolve().parents[1] / "dvc.lock"
+    (root / "dvc.lock").write_bytes(lock.read_bytes())
+    stages = yaml.safe_load(lock.read_text())["stages"]
+    expected = set()
+    for name, stage in stages.items():
+        if name != "operational_training":
+            for output in stage["outs"]:
+                path = Path(output["path"])
+                expected.add(path)
+                (root / path).mkdir(parents=True)
+    assert len(expected) == 5
+    snapshot(root, baseline)
+    assert set(output_paths(baseline / "dvc.lock")) == expected
+    assert all((baseline / path).is_dir() for path in expected)
+    assert not (baseline / "data/pipeline/operational_training").exists()

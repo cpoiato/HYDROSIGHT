@@ -112,7 +112,13 @@ case "$action" in
         # DVC itself verifies the local pipeline state before writing. The
         # same built image is used, without rebuilding or pulling a new tag.
         run_built workspace \
-            bash -euo pipefail -c 'test "$(uname -m)" = x86_64; source scripts/dvc_data_targets.sh; dvc status --json "${DATA_TARGETS[@]}" | python -c "import json,sys; sys.exit(1 if json.load(sys.stdin) else 0)"; dvc push -r r2 "${DATA_TARGETS[@]}"; dvc status -c -r r2 "${DATA_TARGETS[@]}"'
+            bash -euo pipefail -c '
+                test "$(uname -m)" = x86_64
+                source scripts/dvc_data_targets.sh
+                dvc status --quiet "${DATA_TARGETS[@]}"
+                dvc push -r r2 "${DATA_TARGETS[@]}"
+                dvc status -c -r r2 "${DATA_TARGETS[@]}"
+            '
         ;;
     cleanup)
         compose down --remove-orphans --volumes
