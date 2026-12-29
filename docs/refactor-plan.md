@@ -437,3 +437,105 @@ Local from-imports: none detected. Notebook references: none detected. Test hint
 
 - Keep existing behavior and verify parity before deduplicating. `segment@12`, `profile@16`, `distribution@22`, `load_ranked@35`, `decompose@52`, `paired_counts@62`, `intervals@68`, `drift_counts@80`, `study@96`
 
+
+## Phase 7.1 checkpoint — 2026-12-29
+
+The dependency audit was approved after confirming the local Mac uses
+macOS 27.3.1 ARM64 and Python 3.13.3. The Colab snapshot used Python 3.13.18
+with NumPy 2.4.6, pandas 2.2.3, scikit-learn 1.6.1, XGBoost 3.4.1,
+CatBoost 1.2.10, LightGBM 4.7.0, interpret-core 0.7.8 and MLflow 3.19.0.
+The Docker historical dependency constraints and image are different.
+The approved image and its recipe, original requirements, notebook setup
+pins, DVC lock, scientific source, and archived results remain byte-identical.
+No original Drive files, historical tracking store, R2 or production accessed.
+
+### Candidate implementation
+
+Base remote commit: `5d75b4e96b19e89779abb3b95d4632de1a13e40b`. The ordinary
+automation was finished and recovery paused before the isolated checkout.
+The new candidate uses Python 3.13.18, uv 0.13.15, one pyproject.toml and
+one universal uv.lock with 224 possible distributions, 202 installed on
+Linux x86_64 without the optional torch GPU-detection extra. All resolved
+names have one version. There is one unavoidable prerelease indirect dependency,
+opentelemetry-semantic-conventions 0.67b2. Stable direct dependencies include:
+
+|Package|Candidate|
+|---|---|
+|numpy|2.6.0|
+|pandas|3.1.2|
+|scipy|1.18.1|
+|scikit-learn|1.10.0|
+|pyarrow|26.0.1|
+|geopandas|1.2.1|
+|shapely|2.2.0|
+|pyproj|3.8.0|
+|pyogrio|0.13.0|
+|rasterio|1.5.2|
+|xgboost|3.5.0|
+|catboost|1.2.10|
+|lightgbm|4.7.0|
+|interpret-core|0.7.8|
+|imbalanced-learn|0.14.2|
+|joblib|1.6.0|
+|matplotlib|3.11.2|
+|seaborn|0.13.2|
+|mlflow / mlflow-skinny|3.19.0|
+|dvc / dvc-s3|3.68.0 / 3.3.0|
+|SQLAlchemy / psycopg2-binary|2.1.10 / 2.9.13|
+
+PyArrow is constrained by MLflow; botocore 1.44.23 by aiobotocore;
+cryptography 48.0.1 and pyOpenSSL 26.2.0 preserve the audited Intel macOS
+wheel-compatible solution. The optional torch 2.16.0 profile is resolved,
+not GPU-tested; it excludes Intel macOS. The base candidate uses one lock
+across all four audited platform markers. See [candidate environment guide](candidate-environment.md)
+for the isolated PyCharm interpreter, Colab kernel installation and verification,
+updated Docker candidate and isolated MLflow Compose review. The old Docker
+recipe still resolves to its approved image; no publication or new approval.
+The new optional CI check builds locally on PR/manual execution, with no
+publication, credentials, or reserved evaluation. No workflow dispatch.
+
+### Validation and remaining gaps
+
+- Downloaded CPython 3.13.18 into a private temporary interpreter directory
+  and installed the locked candidate into an independent venv. `uv lock
+  --check` and `uv pip check` passed; the strict verifier confirmed all 202
+  selected distributions and the exact Python patch. GEOS 3.14.1,
+  PROJ 9.8.1, pyogrio GDAL 3.12.4, rasterio GDAL 3.12.2.
+- Linux x86_64 CPython 3.13.18:
+  `PYTHONPATH=src HYDROSIGHT_REQUIRE_RESEARCH_MODELS=1 python -m pytest -q --ignore=tests/test_final_validation.py --tb=short -rs`.
+  477 passed, 72 subtests passed, no skips. This includes three new candidate
+  lock, rejection and offline Docker contract tests.
+- Verified all six source snapshots from the existing read-only phase 7
+  local copy, then reproduced the first three stages in a disposable output
+  directory. Hashes were identical to the previous phase 7 rebuild, not
+  necessarily to the historical lock. Preprocess
+  `880602fd7107def6cf75b48686cc8ab5.dir` (locked differs);
+  break history `0d0c8cec40a1fdf4423e17f6cebd44c7.dir` (locked matches);
+  spatial relationships `44e012ac7654efff66cc44203fe2574b.dir`
+  (locked differs). No remote pulls, pushes or full feature/operational stage.
+- Reconstructed 228,956 development rows through July 2023 using only
+  ruptures from January 2000 onward and observation coverage through December
+  2023. Fold positive counts 921/930/965. Replayed Notebook 14's six baseline
+  rules and five subgroups using native branch cells, with 252 selections per
+  month. All corresponding archived metrics matched within 0.000001
+  percentage points (maximum absolute difference 4.981e-7). No new model
+  training or reserved evaluation.
+- Started MLflow 3.19.0 with a disposable local PostgreSQL 16.2 instance.
+  Imported the reviewed archived development JSON (SHA-256
+  `2c3085131340b514723e20eeface50f854e5d3b32bdd1c81273fb92de0f44d9c`).
+  First import created 64 runs; second reused all 64; verified all 64 downloaded
+  evidence artifacts. Stopped the services. No historical store access,
+  model promotion, or new evidence labeled as historical.
+- Actual Docker engine, candidate base image digest, hosted CI, Apple
+  Silicon native installation, Colab kernel and optional CUDA profile
+  remain unverified. The numbered notebook cells retain the historical
+  bootstrap; full candidate notebook bootstrap/replay and the missing locked
+  diameter, features and validation report require further evidence. The
+  5 EBM row divergences from phase 7 and full V1–V4, six-stage DVC and real
+  operational parity are not resolved by dependency standardization.
+
+Phase 7 remains open. This commit is a candidate environment checkpoint,
+not an approved replacement of the historical runtime or model. Wait for
+further scientific validation and user approval before repointing the
+approved image, advancing, or using Confluence/Jira. No phase 8, notebook 15,
+reserved evaluation, merge, deployment, or publication.

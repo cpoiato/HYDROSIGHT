@@ -1,0 +1,14 @@
+# Always combine with compose.mlflow.yaml under the distinct candidate project.
+# No historical store or approved image is mounted.
+name: hydrosight-mlflow-candidate
+services:
+  mlflow:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.candidate
+    entrypoint: ["mlflow", "server"]
+volumes:
+  postgres_data:
+    name: hydrosight-candidate-postgres
+  mlflow_artifacts:
+    name: hydrosight-candidate-mlflow-artifacts

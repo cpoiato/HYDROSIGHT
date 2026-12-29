@@ -1,0 +1,31 @@
+[project]
+name = "hydrosight"
+version = "0.0.0"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "dvc[s3]", "PyYAML", "numpy", "pandas", "geopandas", "shapely", "matplotlib",
+  "scikit-learn", "contextily", "ipython", "pyarrow", "scipy", "pyproj", "pyogrio",
+  "rasterio", "seaborn", "joblib", "threadpoolctl", "tqdm", "gitpython", "botocore",
+  "requests", "packaging", "xgboost", "catboost", "lightgbm", "interpret-core", "imbalanced-learn",
+  "pytest", "nbformat", "pyOpenSSL", "mlflow>=3.19", "mlflow-skinny>=3.19", "psycopg2-binary", "SQLAlchemy",
+]
+[tool.uv]
+package = false
+fork-strategy = "fewest"
+prerelease = "if-necessary"
+constraint-dependencies = ["cryptography<=48.0.1"]
+environments = [
+  "sys_platform == 'linux' and platform_machine == 'x86_64'",
+  "sys_platform == 'linux' and platform_machine == 'aarch64'",
+  "sys_platform == 'darwin' and platform_machine == 'arm64'",
+  "sys_platform == 'darwin' and platform_machine == 'x86_64'",
+]
+required-environments = [
+  "sys_platform == 'linux' and platform_machine == 'x86_64'",
+  "sys_platform == 'linux' and platform_machine == 'aarch64'",
+  "sys_platform == 'darwin' and platform_machine == 'arm64'",
+  "sys_platform == 'darwin' and platform_machine == 'x86_64'",
+]
+
+[project.optional-dependencies]
+gpu-detection = ["torch==2.16.0; sys_platform == 'linux' or (sys_platform == 'darwin' and platform_machine == 'arm64')"]

@@ -1,0 +1,33 @@
+name: Candidate Python environment
+
+on:
+  pull_request:
+    paths:
+      - pyproject.toml
+      - uv.lock
+      - .python-version
+      - docker/Dockerfile.candidate*
+      - scripts/verify_environment.py
+      - .github/workflows/candidate-environment.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build candidate environment (no publication)
+        run: docker build -f docker/Dockerfile.candidate -t hydrosight-candidate:ci .
+      - name: Verify locked versions and run offline regression
+        run: |
+          docker run --rm --network none --read-only --tmpfs /tmp:mode=1777 \
+            --cap-drop ALL --security-opt no-new-privileges \
+            -e HYDROSIGHT_REQUIRE_RESEARCH_MODELS=1 \
+            -v "$PWD:/workspace:ro" hydrosight-candidate:ci \
+            bash -ec 'python scripts/verify_environment.py && python -m pytest -q -p no:cacheprovider --ignore=tests/test_final_validation.py'
