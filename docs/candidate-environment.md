@@ -80,6 +80,18 @@ Docker socket, or historical MLflow database.
 Stop the workspace with `docker compose --env-file /dev/null -f compose.candidate.yaml down`.
 The separate candidate volume is retained for safe resumption.
 
+If an existing candidate image reports `Permission denied` for
+`/tmp/.cache/uv`, update the refactor checkout and rebuild it. The Dockerfile
+now places the uv cache directly under the writable `/tmp` directory and
+removes the build-time cache before switching to the non-root user.
+For a one-off check on the old image, use:
+
+```sh
+docker compose --env-file /dev/null -f compose.candidate.yaml exec \
+  -e UV_CACHE_DIR=/tmp/hydrosight-uv-cache \
+  workspace python scripts/verify_environment.py
+```
+
 ## Google Colab
 
 Use a disposable runtime, a separate checkout of this branch, and the actual

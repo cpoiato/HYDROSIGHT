@@ -619,3 +619,21 @@ and EBM divergences remain from the previous checkpoint. No historic
 MLflow, original Drive, R2 access, main, backup branch, production, merge,
 deployment, reserved evaluation, or phase 8. Do not replace the approved
 image or advance until the remaining validation gates pass.
+
+### Candidate Docker cache permission follow-up
+
+- The user reported a successful local Docker Compose build and workspace
+  container start on macOS. The subsequent version check failed because uv
+  could not create `/tmp/.cache/uv` as the non-root runtime user.
+- The candidate Dockerfile now sets `UV_CACHE_DIR=/tmp/hydrosight-uv-cache`
+  and removes that build cache before switching to the runtime user. This
+  avoids the potentially root-owned `/tmp/.cache` parent. The guide includes
+  a one-off workaround for already-built images.
+- Non-root Linux validation with a fresh writable cache directory and uv
+  0.13.15: Python 3.13.18, all 239 selected locked distributions verified,
+  offline lock check and installed dependency compatibility passed;
+  candidate contract tests: 6 passed. Docker engine unavailable here;
+  the rebuilt image and the original verification command still need
+  confirmation on the user's Mac.
+- No dependency, notebook, model, data, or historical asset changed. This
+  runtime fix does not close the remaining phase 7 scientific gates.

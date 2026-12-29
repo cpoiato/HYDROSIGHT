@@ -38,6 +38,8 @@ def test_candidate_docker_is_separate_and_offline():
     docker = (ROOT / "docker/Dockerfile.candidate").read_text()
     assert "python:3.13.18-slim-bookworm" in docker
     assert "uv sync --locked" in docker
+    assert "UV_CACHE_DIR=/tmp/hydrosight-uv-cache" in docker
+    assert 'rm -rf "$UV_CACHE_DIR"' in docker
     assert "COPY pyproject.toml uv.lock .python-version" in docker
     workflow = (ROOT / ".github/workflows/candidate-environment.yaml").read_text()
     assert "--network none --read-only" in workflow
