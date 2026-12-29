@@ -52,3 +52,36 @@ def test_exchange_rejects_mixed_runs_and_preserves_results(tmp_path, monkeypatch
         shared.read_result(tmp_path, "RF E00", validation, shared.protocol(digest, 49))
     with pytest.raises(ValueError, match="rows differ"):
         shared.read_result(tmp_path, "RF E00", {1: rows.iloc[::-1]}, sig)
+
+
+def test_failed_publication_preserves_last_checkpoint(tmp_path):
+    path = tmp_path / "result.npz"
+    path.write_bytes(b"complete")
+    with pytest.raises(RuntimeError):
+        with shared.training.atomic_output(path) as temp:
+            temp.write_bytes(b"partial")
+            raise RuntimeError("interrupted")
+    assert path.read_bytes() == b"complete"
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_search_recall_matches_verified_selection_with_ties():
+    from hydrosight.modeling import evaluation
+
+    results = {}
+    for fold in range(1, 4):
+        rows = pd.MultiIndex.from_product(
+            [pd.date_range(f"{2019 + fold}-08-01", periods=12, freq="MS"), range(2516)],
+            names=["reference_date", "cell_id"],
+        ).to_frame(index=False)
+        rows["target_6m"] = rows.cell_id.isin([0, 251, 252, 2516 - fold]).astype(int)
+        rows["predicted_probability"] = 0.5
+        results[fold] = rows.iloc[::-1]
+    selected = evaluation.select_top_sectors(results)
+    for frame in selected.values():
+        assert frame.cell_id.tolist() == list(range(252)) * 12
+    verified = evaluation.calculate_recall_top10(results, selected, verbose=False)
+    assert evaluation.calculate_recall_top10(results, verbose=False) == verified == dict.fromkeys(results, 0.5)
+    selected[1].iloc[0, selected[1].columns.get_loc("cell_id")] = 252
+    with pytest.raises(ValueError, match="selection"):
+        evaluation.calculate_recall_top10(results, selected, verbose=False)

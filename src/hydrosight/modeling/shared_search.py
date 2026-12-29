@@ -1,13 +1,10 @@
 """Exchange research development data and predictions, never fitted models."""
-from contextlib import contextmanager
 from copy import deepcopy
 from hashlib import sha256
 from importlib import import_module, metadata
 import json
-import os
 from pathlib import Path
 import platform
-from tempfile import NamedTemporaryFile
 
 import numpy as np
 import pandas as pd
@@ -34,15 +31,14 @@ def get_families(notebook_id=13):
 
 
 def get_jobs(notebook_id=13):
-    return tuple(f"{family} {study}" for study in PANELS for family in get_families(notebook_id))
+    families = get_families(notebook_id)
+    return tuple(f"{family} {study}" for study in PANELS for family in families)
 
 
 def get_modes(notebook_id=13):
     jobs = get_jobs(notebook_id)
-    modes = {
-        family: tuple(job for job in jobs if job.split()[0] == family)
-        for family in get_families(notebook_id)
-    }
+    modes = {family: tuple(f"{family} {study}" for study in PANELS)
+             for family in get_families(notebook_id)}
     if notebook_id == 13:
         # Preserve the original Mac/Colab worker allocation and mode order.
         return {
@@ -76,24 +72,11 @@ def shared_folder(local, override=None, *, notebook_id=13):
     return folders[0]
 
 
-@contextmanager
-def _publish(path):
-    """A partial write must never appear under a completed filename."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(dir=path.parent, suffix=".part", delete=False) as handle:
-        temp = Path(handle.name)
-    try:
-        yield temp
-        os.replace(temp, path)
-    finally:
-        temp.unlink(missing_ok=True)
-
-
 def share_panel(folder, panel=None):
     """Colab publishes once. The local worker reads exactly the same ordered rows."""
     path = folder / "development.parquet"
     if panel is not None and not path.exists():
-        with _publish(path) as temp:
+        with training.atomic_output(path) as temp:
             panel.to_parquet(temp, index=False)
     if not path.is_file():
         raise FileNotFoundError(f"Wait for the Colab export to sync: {path}")
@@ -193,22 +176,21 @@ def run_search(folder, name, folds, signature, n_iter, device, allow_fit, *, not
         print("Completed:", name)
         return
     family, study = name.split()
-    width = folds[2].shape[1]
+    predictors = list(folds[2].columns)
+    width = len(predictors)
     if width != config.N_FEATURES["V2"] + len(PANELS[study]):
         raise ValueError(f"Unexpected predictors for {name}")
-    if notebook_id != 13:
-        expected = [*config.NOTEBOOK13_BASE_FEATURES, *PANELS[study]]
-        if list(folds[2].columns) != expected:
-            raise ValueError(f"Unexpected predictor order for {name}")
+    if notebook_id != 13 and predictors != [*config.NOTEBOOK13_BASE_FEATURES, *PANELS[study]]:
+        raise ValueError(f"Unexpected predictor order for {name}")
     estimator, grid = search_settings(family, width, device)
-    cache = {} if notebook_id == 13 else {"cache_group": _cache_group(notebook_id, signature, family)}
+    group = None if notebook_id == 13 else _cache_group(notebook_id, signature, family)
     search = training.run_randomized_search(
-        estimator, grid, name, folds, version="V3", n_iter=n_iter, allow_fit=allow_fit, **cache
+        estimator, grid, name, folds, version="V3", n_iter=n_iter, allow_fit=allow_fit, cache_group=group
     )
     training.display_search_results(search, limit=3)
     winner = clone(estimator).set_params(**search.best_params_)
     _, labels, scores = training.train_model(
-        winner, folds, name, version="V3", allow_fit=False, **cache,
+        winner, folds, name, version="V3", allow_fit=False, cache_group=group,
     )
     info = dict(name=name, signature=signature, params=search.best_params_,
                 recall=search.best_score_, search=search.cv_results_,
@@ -231,7 +213,7 @@ def run_search(folder, name, folds, signature, n_iter, device, allow_fit, *, not
         values = labels[fold]
         arrays[f"labels_{fold}"] = values if notebook_id == 13 else np.asarray(values).reshape(-1)
         arrays[f"scores_{fold}"] = scores[fold]
-    with _publish(path) as temp:
+    with training.atomic_output(path) as temp:
         with temp.open("wb") as output:
             np.savez_compressed(output, info=json.dumps(info, default=lambda x: x.item()), **arrays)
     print("Saved:", path.name)

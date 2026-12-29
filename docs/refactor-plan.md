@@ -9,13 +9,19 @@ Times are Toronto local. Update this table after each verified change. Check rem
 |Phase|Earliest start|State|Scope|
 |---|---|---|---|
 |0 Inventory and baseline|Dec 28 2026|Complete, static baseline|Inventory functions, dependencies, results, tests and course practices.|
-|1 ML libraries|Dec 29 2026 00:49|Pending|Simplify configuration, training, temporal evaluation and caching. Reduce shared_search orchestration without breaking existing callers. Prefer native estimators. Preserve monthly ranking and safe resumption.|
+|1 ML libraries|Dec 29 2026 00:49|Validated on targeted tests|Simplify configuration, training, temporal evaluation and caching. Reduce shared_search orchestration without breaking existing callers. Prefer native estimators. Preserve monthly ranking and safe resumption.|
 |2 Notebooks 01–14|Dec 29 2026 02:49|Pending|Standardize 01–14 with objective, setup, load, preparation, analysis/training, evaluation/plots, conclusion as applicable. Show model choices. Keep Git and Drive originals in backups. Change only branch copies, reconcile distinct Drive conclusions, never attach old outputs to unverified code.|
 |3 DVC|Dec 29 2026 04:49|Pending|Simplify redundant scripts with targeted native DVC commands. Keep six stages, lock, dependencies, historical snapshots, real data checks and reviewed publication. Keep operational training separate.|
 |4 MLflow|Dec 29 2026 06:49|Pending|Prefer native MLflow APIs. Keep local Docker/PostgreSQL and one offline Colab exchange path with idempotent import. Preserve historical importers until verified, registry and review controls.|
 |5 Operations and MLOps|Dec 29 2026 08:49|Pending|Unify research and operations. Simplify training, approved prediction, monitoring and retraining criteria. Distinguish drift from six-month delayed performance. No model changes or live deployment.|
 |6 CI/CD and Docker|Dec 29 2026 10:49|Pending|Simplify workflows, Docker, dependencies and commands. Separate PR tests, validated data pipeline and approved delivery. Preserve permission boundaries, avoid triggering publication.|
 |7 Full validation|Dec 29 2026 12:49|Pending|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
+
+## Phase 1 checkpoint — 2026-12-29
+
+Started from 01da505 in an isolated, blob-verified partial checkout. Search now ranks once per sample and checks membership when callers supply selections. Retained native estimators, ParameterSampler, historical signatures and job ownership. Named monthly folds still unpack as tuples. One atomic writer replaces two, and top configuration reloads retain their cache group. Simplified feature counts and worker selection. Five library files went from 2,021 to 2,016 lines (shared_search reduced by 18). Notebook setup unchanged.
+
+Python 3.12 pytest on test_modeling_{integration,diagnostics,training_operational,operational_calendar,operational_baselines,operational_comparison,final_config}, test_shared_search, test_research_model_catalog and test_cache_versions: 67 passed before, 69 after, 45 subtests passed both times. Six optional dependency cases skipped both times (CAT, LGBM, EBM and optional cache libraries). One pytest plugin deprecation warning. New tests verify interrupted publication and tied monthly selection (252 of 2,516) against explicit selection including stale membership rejection. No real-data or historical output parity claimed. Recheck optional libraries and full regression in phase 7.
 
 ## Acceptance
 

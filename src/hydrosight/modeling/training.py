@@ -8,7 +8,8 @@ By default, a missing fit raises CacheMiss instead of starting training.
 
 import hashlib
 import platform
-import tempfile
+from contextlib import contextmanager
+from tempfile import NamedTemporaryFile
 from importlib import metadata
 from pathlib import Path
 from types import SimpleNamespace
@@ -22,9 +23,7 @@ from sklearn.metrics import classification_report
 from sklearn.model_selection import ParameterSampler, RandomizedSearchCV
 
 from . import config
-from .evaluation import (
-    calculate_recall_top10, mean_recall_top10, prepare_prediction_results, select_top_sectors,
-)
+from .evaluation import calculate_recall_top10, mean_recall_top10, prepare_prediction_results
 
 try:
     from tqdm.auto import tqdm
@@ -79,15 +78,22 @@ def _load(key, folder, name, *, isolated=False):
     raise CacheMiss(f"{name}: no matching cache entry ({key}).")
 
 
-def _save(result, key, folder):
-    folder.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=folder, suffix=".tmp", delete=False) as f:
-        temporary = Path(f.name)
+@contextmanager
+def atomic_output(path):
+    """Publish a completed cache or search file in one same-directory rename."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=path.parent, suffix=".part", delete=False) as handle:
+        temp = Path(handle.name)
     try:
-        joblib.dump({"signature": key, "estimator": result}, temporary, compress=3)
-        temporary.replace(folder / f"{key}.joblib")
+        yield temp
+        temp.replace(path)
     finally:
-        temporary.unlink(missing_ok=True)
+        temp.unlink(missing_ok=True)
+
+
+def _save(result, key, folder):
+    with atomic_output(folder / f"{key}.joblib") as temp:
+        joblib.dump({"signature": key, "estimator": result}, temp, compress=3)
 
 
 def fit_estimator(estimator, x, y, experiment_name="estimator"):
@@ -120,8 +126,8 @@ def compare_operational_candidates(panel, history, calendar, *, device="cpu",
     from .evaluation import evaluate_operational_candidates
 
     folds = prepare_operational_folds(panel, calendar)
-    df_val = folds[5]
-    x_train, y_train, x_val, _ = folds[6:10]
+    df_val = folds.validation
+    x_train, y_train, x_val = folds.x_train, folds.y_train, folds.x_val
     for fold, target in y_train.items():
         if set(target.unique()) != {0, 1}:
             raise ValueError(f"Fold {fold}: training requires both binary classes.")
@@ -184,16 +190,16 @@ def train_model(estimator, folds, experiment_name, *, version, features=None,
     x_train, y_train, x_val, y_val = folds[6:10]
     models, predictions, probabilities = {}, {}, {}
 
+    columns = list(features) if features is not None else None
     for fold, train in x_train.items():
         validation = x_val[fold]
-        if features is not None:
-            columns = list(features)
+        if columns is not None:
             train, validation = train[columns], validation[columns]
 
         model = fit_or_load(
             estimator, train, y_train[fold], f"{experiment_name}_fold_{fold}",
             version=version, allow_fit=allow_fit, force_fit=force_fit,
-            **({"cache_group": cache_group} if cache_group is not None else {}),
+            cache_group=cache_group,
         )
         models[fold] = model
         predictions[fold] = model.predict(validation)
@@ -226,11 +232,11 @@ def run_randomized_search(estimator, param_dist, experiment_name, folds, *,
         _, _, proba = train_model(
             candidate, folds, f"{experiment_name}_{index}",
             version=version, allow_fit=allow_fit, force_fit=force_fit,
-            **({"cache_group": cache_group} if cache_group is not None else {}),
+            cache_group=cache_group,
         )
         scores[index] = proba
         results = prepare_prediction_results(folds[5], proba)
-        recall = calculate_recall_top10(results, select_top_sectors(results), verbose=False)
+        recall = calculate_recall_top10(results, verbose=False)
         rows.append({
             "params": params,
             "mean_test_score": mean_recall_top10(recall),
@@ -242,12 +248,11 @@ def run_randomized_search(estimator, param_dist, experiment_name, folds, *,
     mean = table["mean_test_score"]
     table["rank_test_score"] = mean.rank(ascending=False, method="min").astype(int)
     best = mean.idxmax()
-    result = SimpleNamespace(
+    return SimpleNamespace(
         cv_results_=table.to_dict("list"), best_index_=best,
         best_params_=rows[best]["params"], best_score_=mean[best],
-        probabilities_=scores, estimator=estimator,
+        probabilities_=scores, estimator=estimator, cache_group=cache_group,
     )
-    return result
 
 
 def display_search_results(search, limit=10):
@@ -280,7 +285,7 @@ def evaluate_top_configurations(search, estimator, folds, experiment_name, *,
         candidate = clone(estimator).set_params(**table.at[index, "params"])
         models[index], _, probabilities[index] = train_model(
             candidate, folds, f"{experiment_name}_{index}", version=version,
-            force_fit=False,
+            force_fit=False, cache_group=getattr(search, "cache_group", None),
         )
     return models, probabilities
 

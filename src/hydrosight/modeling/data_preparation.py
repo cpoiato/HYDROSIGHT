@@ -1,6 +1,7 @@
 """Validate HYDROSIGHT panels and build historical or operational monthly folds."""
 
 import json
+from collections import namedtuple
 from dataclasses import dataclass
 from datetime import datetime
 from math import ceil
@@ -104,6 +105,13 @@ def _validate_dataset(df_feature, version=None, *, extra_features=(), months, ex
     return calendar.to_frame()
 
 
+# Preserve tuple unpacking and indices used by historical notebooks.
+TemporalFolds = namedtuple("TemporalFolds", (
+    "months development x_development y_development train validation "
+    "x_train y_train x_val y_val cv_folds validation_months"
+))
+
+
 def prepare_temporal_folds(df_feature, version=None, *, extra_features=()):
     """Return the twelve notebook outputs in their original order.
 
@@ -150,7 +158,7 @@ def _prepare_temporal_folds(df_feature, df_development, *, cv_params, horizon_mo
         x_train[fold], y_train[fold] = split_xy(df_train[fold])
         x_val[fold], y_val[fold] = split_xy(df_val[fold])
 
-    return (
+    return TemporalFolds(
         df_development, df_development_data, x_development, y_development,
         df_train, df_val, x_train, y_train, x_val, y_val,
         cv_folds, validation_months,

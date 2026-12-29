@@ -1,4 +1,4 @@
-"""Shared HYDROSIGHT experiment settings for notebooks 08–13.
+"""Shared HYDROSIGHT experiment settings for notebooks 08–14.
 
 Importing this module does not mount Drive, load data, or train models.
 Use the column order from the versioned dataset when building X.
@@ -67,12 +67,10 @@ MISSING_INDICATORS = tuple(
     for prefix in WEATHER_MEASURES.values()
 )
 WEATHER_GROUP = WEATHER_FEATURES + MISSING_INDICATORS
-N_FEATURES = {
-    version: len(windows) + len(WEATHER_GROUP) + (len(SPATIAL_FEATURES) if version == "V3" else 0)
-    for version, windows in HISTORICAL_WINDOWS.items()
-}
-
 V4_BLOCKS = ("breaks_61_120m", "breaks_121_192m")
+N_FEATURES = {version: len(windows) + len(WEATHER_GROUP)
+              for version, windows in HISTORICAL_WINDOWS.items()}
+N_FEATURES["V3"] += len(SPATIAL_FEATURES)
 N_FEATURES["V4"] = N_FEATURES["V3"] + len(V4_BLOCKS)
 V4_HISTORY = {"Logistic Regression": 120, "CatBoost": 192, "Explainable Boosting Machine": 192}
 
@@ -244,7 +242,8 @@ def final_candidate_parameters(name, device="cpu", *, n_jobs=None):
 
 # Sample configurations in the original order. Score on monthly priority lists.
 N_ITER = 50
-N_ITER_BY_VERSION = {"V1": 20, "V2": N_ITER, "V3": N_ITER, "V4": N_ITER}
+N_ITER_BY_VERSION = dict.fromkeys(N_FEATURES, N_ITER)
+N_ITER_BY_VERSION["V1"] = 20
 TOP_CONFIGURATIONS = 3
 
 
