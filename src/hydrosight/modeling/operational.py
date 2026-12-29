@@ -138,10 +138,8 @@ def prepare_operational_run(repo_root, output_dir, *, device="cpu", n_bootstrap=
         if output.exists():
             raise FileExistsError(output)
         source_metadata = _dvc_source_metadata if dvc_managed else _source_metadata
-        def input_hashes():
-            return _input_hashes(root, dvc_managed=True) if dvc_managed else _input_hashes(root)
-
-        inputs, source = input_hashes(), source_metadata(root)
+        inputs = _input_hashes(root, dvc_managed=dvc_managed)
+        source = source_metadata(root)
         environment = _environment()
         panel, calendar = data_preparation.load_operational_data(
             root / INPUTS[0], root / INPUTS[1])
@@ -165,20 +163,19 @@ def prepare_operational_run(repo_root, output_dir, *, device="cpu", n_bootstrap=
             "evaluation_scope": "operational_cross_validation",
         }
         options = {"device": device, "n_bootstrap": n_bootstrap, "seed": seed}
-        if dvc_managed:
-            provenance["thread_limit"] = 1
-            environment.setdefault("packages", {})["threadpoolctl"] = metadata.version("threadpoolctl")
-            options["n_jobs"] = 1
         limits = nullcontext()
         if dvc_managed:
             from threadpoolctl import threadpool_limits
 
+            provenance["thread_limit"] = 1
+            environment.setdefault("packages", {})["threadpoolctl"] = metadata.version("threadpoolctl")
+            options["n_jobs"] = 1
             limits = threadpool_limits(limits=1)
         with limits:
             ranked, monthly, folds, comparison = training.compare_operational_candidates(
                 panel, history, calendar, **options)
         selection = evaluation.select_operational_candidate(comparison, folds, calendar)
-        if inputs != input_hashes() or source != source_metadata(root):
+        if inputs != _input_hashes(root, dvc_managed=dvc_managed) or source != source_metadata(root):
             raise RuntimeError("Inputs or source changed during the operational comparison.")
 
         # Publish the directory only after every artifact is complete and verified.
@@ -192,17 +189,18 @@ def prepare_operational_run(repo_root, output_dir, *, device="cpu", n_bootstrap=
                 ("selection.json", selection), ("provenance.json", provenance),
             ):
                 _write_json(staging / filename, data)
-            hashes = {name: _hash(staging / name) for name in ARTIFACTS}
-            _write_json(staging / "manifest.json", {
-                "schema_version": 1,
-                "execution_id": sha256(_json_bytes(hashes)).hexdigest(),
-                "artifacts": hashes,
-            })
+            _write_json(staging / "manifest.json", _manifest(staging))
             manifest = verify_bundle(staging)
             if output.exists():
                 raise FileExistsError(output)
             staging.rename(output)
     return manifest
+
+
+def _manifest(bundle):
+    hashes = {name: _hash(bundle / name) for name in ARTIFACTS}
+    return {"schema_version": 1, "execution_id": sha256(_json_bytes(hashes)).hexdigest(),
+            "artifacts": hashes}
 
 
 def verify_bundle(bundle):
@@ -217,16 +215,103 @@ def verify_bundle(bundle):
            for name in expected):
         raise ValueError("Evidence must contain regular files.")
     manifest = _read_json(bundle / "manifest.json")
-    hashes = {name: _hash(bundle / name) for name in ARTIFACTS}
-    if manifest != {
-        "schema_version": 1, "execution_id": sha256(_json_bytes(hashes)).hexdigest(),
-        "artifacts": hashes,
-    }:
+    if manifest != _manifest(bundle):
         raise ValueError("Evidence integrity verification failed.")
     selection = _read_json(bundle / "selection.json")
     if selection.get("production_approved") is not False:
         raise ValueError("Operational comparison cannot approve production.")
     return manifest
+
+
+def predict_approved(panel, model_path, *, approval, reference_scores, drift_limit):
+    """Score a single unlabeled month against an independently approved local release.
+
+    The trusted reviewer supplies the artifact digest and reference distribution
+    indexed by eligible sector. A CV selection is never a release decision.
+    """
+    from io import BytesIO
+
+    import joblib
+    import numpy as np
+    import pandas as pd
+    from scipy.stats import wasserstein_distance
+
+    from . import config, evaluation, training
+
+    if approval.get("production_approved") is not True:
+        raise ValueError("Independent model approval required.")
+    name = approval["candidate"]
+    features = list(config.final_candidate_features(name))
+    ids = panel[config.SECTOR_ID]
+    dates = panel[config.REFERENCE_DATE]
+    if (not panel.columns.is_unique or config.TARGET in panel
+            or len(panel) != config.EXPECTED_SECTORS or ids.isna().any()
+            or not ids.is_unique or not pd.api.types.is_integer_dtype(ids)
+            or not pd.Index(ids).sort_values().equals(reference_scores.index.sort_values())
+            or not reference_scores.between(0, 1).fillna(False).all()
+            or not 0 < drift_limit <= 1):
+        raise ValueError("Expected the approved population, reference scores and drift limit.")
+    if (not pd.api.types.is_datetime64_dtype(dates) or dates.isna().any()
+            or dates.nunique() != 1 or not dates.dt.is_month_start.all()
+            or not dates.eq(dates.dt.normalize()).all()):
+        raise ValueError("Expected a single reference month start.")
+
+    # Deserialize only the exact bytes pinned by the trusted release decision.
+    raw = Path(model_path).read_bytes()
+    digest = sha256(raw).hexdigest()
+    if digest != approval["model_sha256"]:
+        raise ValueError("Model differs from the approved artifact.")
+    model = joblib.load(BytesIO(raw))
+    if isinstance(model, dict):
+        model = model["estimator"]
+    expected = config.final_candidate_parameters(name)
+    params = model.get_params()
+    if (type(model) is not type(training.build_final_estimator(name))
+            or list(model.feature_names_in_) != features
+            or any(params.get(key) != value for key, value in expected.items()
+                   if key not in {"device", "n_jobs"})):
+        raise ValueError("Unexpected candidate, parameters or predictor order.")
+    scores = training.positive_probability(model, panel[features])
+    rows = panel[list(config.ROW_KEY)].assign(predicted_probability=scores,
+                                             candidate=name, model_sha256=digest)
+    ranked = evaluation._rank_rows(rows, [config.REFERENCE_DATE], config.SELECTION_BUDGET,
+                                   "predicted_probability")
+    distance = float(wasserstein_distance(reference_scores, scores))
+    return ranked, {"score_distance": distance, "drift_review": distance >= drift_limit}
+
+
+def review_performance(predictions, outcomes, *, confirmed_through):
+    """Review a saved forecast only after six complete months of confirmed coverage."""
+    import pandas as pd
+
+    from . import config, evaluation
+
+    dates = predictions[config.REFERENCE_DATE]
+    if (len(predictions) != config.EXPECTED_SECTORS or dates.isna().any()
+            or not predictions.predicted_probability.between(0, 1).fillna(False).all()
+            or not predictions.model_sha256.str.fullmatch("[a-f0-9]{64}", na=False).all()
+            or not predictions.candidate.isin([config.FINAL_PRIMARY, config.FINAL_REFERENCE]).all()
+            or dates.nunique() != 1 or not dates.dt.is_month_start.all()
+            or predictions["model_sha256"].nunique(dropna=False) != 1
+            or predictions["candidate"].nunique(dropna=False) != 1):
+        raise ValueError("Expected one complete monthly prediction batch.")
+    end = dates.iloc[0] + pd.DateOffset(months=config.FORECAST_HORIZON) - pd.Timedelta(days=1)
+    pending = {"recall_pct": None, "retraining_review": False}
+    if pd.isna(confirmed_through) or pd.Timestamp(confirmed_through) < end:
+        return {"status": "pending_coverage", **pending}
+
+    keys = list(config.ROW_KEY)
+    joined = predictions.merge(outcomes[keys + [config.TARGET]], on=keys,
+                               how="outer", validate="one_to_one")
+    if len(joined) != len(predictions):
+        raise ValueError("Outcome population differs from predictions.")
+    # Reuse the research calculation, including its check of the saved selection.
+    selected = joined.loc[joined.selected.eq(True)]
+    recall = evaluation.calculate_recall_top10({1: joined}, {1: selected}, verbose=False)[1]
+    if pd.isna(recall):
+        return {"status": "no_positives", **pending}
+    return {"status": "measured", "recall_pct": float(100 * recall),
+            "retraining_review": bool(recall < config.RECALL_TOP10_TARGET)}
 
 
 def _tracking():

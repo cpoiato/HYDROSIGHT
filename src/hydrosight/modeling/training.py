@@ -8,6 +8,7 @@ By default, a missing fit raises CacheMiss instead of starting training.
 
 import hashlib
 import platform
+from functools import partial
 from contextlib import contextmanager
 from tempfile import NamedTemporaryFile
 from importlib import metadata
@@ -114,6 +115,30 @@ def build_final_estimator(name, *, device="cpu", n_jobs=None):
     return XGBClassifier(**params)
 
 
+def positive_probability(model, rows):
+    """Resolve the positive class by label for both research and operations."""
+    classes = list(model.classes_)
+    if len(classes) != 2 or set(classes) != {0, 1}:
+        raise ValueError("Expected binary model classes.")
+    scores = np.asarray(model.predict_proba(rows))
+    if (scores.shape != (len(rows), 2) or not np.isfinite(scores).all()
+            or not ((scores >= 0) & (scores <= 1)).all()):
+        raise ValueError("Received invalid predicted probabilities.")
+    return scores[:, classes.index(1)]
+
+
+def _fit_folds(estimator, folds, name, features, fit):
+    """Keep feature order, fold names and row alignment independent of caching."""
+    x_train, y_train, x_val = folds[6:9]
+    columns = list(features) if features is not None else None
+    for fold, train in x_train.items():
+        validation = x_val[fold]
+        if columns is not None:
+            train, validation = train[columns], validation[columns]
+        model = fit(estimator, train, y_train[fold], f"{name}_fold_{fold}")
+        yield fold, model, validation
+
+
 def compare_operational_candidates(panel, history, calendar, *, device="cpu",
                                    n_bootstrap=2000, seed=config.RANDOM_STATE, n_jobs=None):
     """Fit six fresh fold estimators and evaluate eight candidates jointly.
@@ -126,39 +151,24 @@ def compare_operational_candidates(panel, history, calendar, *, device="cpu",
     from .evaluation import evaluate_operational_candidates
 
     folds = prepare_operational_folds(panel, calendar)
-    df_val = folds.validation
-    x_train, y_train, x_val = folds.x_train, folds.y_train, folds.x_val
-    for fold, target in y_train.items():
+    for fold, target in folds.y_train.items():
         if set(target.unique()) != {0, 1}:
             raise ValueError(f"Fold {fold}: training requires both binary classes.")
+        if not folds.x_val[fold].index.equals(folds.validation[fold].index):
+            raise ValueError(f"Fold {fold}: validation row order differs.")
 
-    # Construct both candidates before fitting, so a missing dependency fails
-    # without partially training one candidate.
-    names = (config.FINAL_PRIMARY, config.FINAL_REFERENCE)
-    estimators = {name: build_final_estimator(name, device=device, n_jobs=n_jobs) for name in names}
+    # Resolve both dependencies before starting the six uncached fits.
+    estimators = {name: build_final_estimator(name, device=device, n_jobs=n_jobs)
+                  for name in (config.FINAL_PRIMARY, config.FINAL_REFERENCE)}
     probabilities = {}
     for name, estimator in estimators.items():
-        columns = list(config.final_candidate_features(name))
-        probabilities[name] = {}
-        for fold, train in x_train.items():
-            model = fit_estimator(
-                estimator, train[columns], y_train[fold], f"{name}_fold_{fold}",
-            )
-            classes = list(model.classes_)
-            if len(classes) != 2 or set(classes) != {0, 1}:
-                raise ValueError(f"{name}, fold {fold}: expected binary model classes.")
-            validation = x_val[fold][columns]
-            if not validation.index.equals(df_val[fold].index):
-                raise ValueError(f"{name}, fold {fold}: validation row order differs.")
-            scores = np.asarray(model.predict_proba(validation))
-            if (scores.shape != (len(validation), 2)
-                    or not np.isfinite(scores).all()
-                    or not ((scores >= 0) & (scores <= 1)).all()):
-                raise ValueError(f"{name}, fold {fold}: invalid predicted probabilities.")
-            probabilities[name][fold] = scores[:, classes.index(1)]
-
+        features = config.final_candidate_features(name)
+        probabilities[name] = {
+            fold: positive_probability(model, rows)
+            for fold, model, rows in _fit_folds(estimator, folds, name, features, fit_estimator)
+        }
     return evaluate_operational_candidates(
-        df_val, history, calendar, probabilities, n_bootstrap=n_bootstrap, seed=seed,
+        folds.validation, history, calendar, probabilities, n_bootstrap=n_bootstrap, seed=seed,
     )
 
 
@@ -187,26 +197,16 @@ def train_model(estimator, folds, experiment_name, *, version, features=None,
                 allow_fit=False, force_fit=config.FORCE_FIT, show_report=False,
                 zero_division="warn", cache_group=None):
     """Return fitted models, class predictions and positive probabilities by fold."""
-    x_train, y_train, x_val, y_val = folds[6:10]
     models, predictions, probabilities = {}, {}, {}
-
-    columns = list(features) if features is not None else None
-    for fold, train in x_train.items():
-        validation = x_val[fold]
-        if columns is not None:
-            train, validation = train[columns], validation[columns]
-
-        model = fit_or_load(
-            estimator, train, y_train[fold], f"{experiment_name}_fold_{fold}",
-            version=version, allow_fit=allow_fit, force_fit=force_fit,
-            cache_group=cache_group,
-        )
+    fit = partial(fit_or_load, version=version, allow_fit=allow_fit,
+                  force_fit=force_fit, cache_group=cache_group)
+    for fold, model, rows in _fit_folds(estimator, folds, experiment_name, features, fit):
         models[fold] = model
-        predictions[fold] = model.predict(validation)
-        probabilities[fold] = model.predict_proba(validation)[:, list(model.classes_).index(1)]
+        predictions[fold] = model.predict(rows)
+        probabilities[fold] = positive_probability(model, rows)
         if show_report:
             print(f"Fold {fold}:")
-            print(classification_report(y_val[fold], predictions[fold],
+            print(classification_report(folds[9][fold], predictions[fold],
                                         zero_division=zero_division))
 
     return models, predictions, probabilities
