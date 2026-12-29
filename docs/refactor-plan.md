@@ -637,3 +637,43 @@ image or advance until the remaining validation gates pass.
   confirmation on the user's Mac.
 - No dependency, notebook, model, data, or historical asset changed. This
   runtime fix does not close the remaining phase 7 scientific gates.
+
+### Colab-native compatibility candidate (phase 7.1 follow-up)
+
+- User evidence: the corrected Docker image started on macOS; Python
+  3.13.18 and 239 locked distributions verified. The equivalent global
+  Colab installation verified the lock but failed `pip check` with 21
+  reported conflicts, including the native notebook transport. An earlier
+  runtime also lost its checkout and uv after restart; the cause is not
+  established. A clean runtime initially reported a missing Jedi dependency.
+- Prefer one common lock compatible with Colab instead of replacing its
+  kernel, patching individual notebooks, or maintaining different scientific
+  versions. The new resolution satisfies all 21 reported requirement
+  constraints. The native pins are pandas 2.2.3, google-auth 2.63.1,
+  ipython 7.34.0, ipykernel 6.17.1, jupyter-server 2.21.1 and tornado 6.6.1;
+  NumPy resolves to 2.4.6. Other transitive constraints cover the reported
+  preinstalled dependents. Cryptography 51.0.1 and pyOpenSSL 26.5.1 replace
+  the older pair; the resolver retained all four platform markers. No
+  separate environment lock or historical dependency file was introduced.
+- Fresh isolated Linux x86_64 CPython 3.13.18: locked sync and dependency
+  check passed; 238 active distributions verified (261 total lock packages
+  including optional/platform dependencies). IPython and ipykernel imports
+  and a simple interactive NumPy/Pandas cell passed. The regression suite
+  excluding the reserved evaluation passed 480 tests and 72 subtests, with
+  one pandas future warning in the Notebook 09 experiment. The additional
+  test checks all 21 reported constraints and Jedi; candidate contracts
+  passed 7 tests. The new preparation helper completed in the already
+  synced environment, with pip check clean and no package reinstall.
+- The guide provides a first-cell pilot for Notebook 01: clone if needed,
+  install only when the lock is not already satisfied, verify the active
+  environment including pip check, and signal a kernel restart if
+  required. No numbered notebook or Drive file changed in this checkpoint;
+  generalize only after the actual Colab pilot passes.
+- Remaining gates: actual clean Colab runtime with the revised lock,
+  GPU profile, Docker rebuild on the user's Mac, real inputs and historical
+  scientific parity. The local resolver/test evidence does not establish
+  that every preinstalled Colab package is compatible. In particular,
+  changing pandas and NumPy can affect numerical behavior; do not reuse
+  candidate caches across revisions or claim parity from dependency checks.
+  No notebook training, reserved evaluation, data write, historical store
+  access, merge, deployment or phase 8.

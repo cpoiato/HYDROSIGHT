@@ -129,3 +129,27 @@ def test_candidate_rejects_local_kernel_and_missing_credentials(tmp_path, monkey
         setup.credentials()
     with pytest.raises(ValueError, match="01–14"):
         setup.initialize(tmp_path, 15)
+
+
+def test_reported_colab_conflicts_are_resolved():
+    from packaging.requirements import Requirement
+    locked = tomllib.loads((ROOT / "uv.lock").read_text())
+    versions = {package["name"]: package["version"] for package in locked["package"]}
+    # Requirements reported by the actual Colab pip check, not a complete
+    # inventory of the hosted runtime. The real runtime must also pass pip check.
+    requirements = [
+        "google-auth==2.63.1", "ipykernel==6.17.1", "ipython==7.34.0",
+        "jupyter-server==2.21.1", "pandas==2.2.3", "tornado==6.6.1",
+        "protobuf>=5.29.1,<7", "cachetools>=4.2.1,<7",
+        "opentelemetry-api>=1.39,<=1.45.2",
+        "opentelemetry-sdk>=1.39,<=1.45.2", "numpy>=1.22,<2.5",
+        "cryptography>=50.0.0", "jupyter-client<8",
+        "opentelemetry-proto==1.46.1", "atpublic>=2.3,<6",
+        "tomlkit>=0.12.0,<0.15.0", "jupyter-client>=5.2.0,<8.0",
+        "atpublic>=5.1,<6", "cryptography>=50.0.2", "rich>=12,<14",
+        "fsspec<=2026.6.0",
+    ]
+    for value in requirements:
+        requirement = Requirement(value)
+        assert requirement.specifier.contains(versions[requirement.name]), value
+    assert "jedi" in versions

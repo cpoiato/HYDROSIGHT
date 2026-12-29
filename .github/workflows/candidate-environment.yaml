@@ -8,6 +8,7 @@ on:
       - .python-version
       - docker/Dockerfile.candidate*
       - scripts/verify_environment.py
+      - scripts/prepare_colab.py
       - compose.candidate.yaml
       - src/hydrosight/eda/candidate_notebook.py
       - src/hydrosight/eda/notebooks/**

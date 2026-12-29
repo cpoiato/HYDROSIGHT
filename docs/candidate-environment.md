@@ -94,11 +94,17 @@ docker compose --env-file /dev/null -f compose.candidate.yaml exec \
 
 ## Google Colab
 
-Use a disposable runtime, a separate checkout of this branch, and the actual
-notebook kernel. Do not run these commands in the original Drive notebooks.
-Run the following setup before importing scientific libraries. Use the
-repository directory containing this lock, not a historical detached snapshot.
-Clone the full branch into `/content/HYDROSIGHT-candidate` using the existing read-only GitHub authorization mechanism. Do not put the token into a cell or URL, and do not use a shallow clone.
+Use a disposable **clean** Colab runtime and a separate checkout. The
+previous candidate lock passed the project version check but caused 21
+reported global dependency conflicts. The common lock now constrains the
+packages required by the observed Colab runtime (including its notebook
+transport and native pandas version) and the other reported constraints.
+Docker uses the same lock. This is a compatibility candidate, not evidence
+of scientific equivalence or of every possible Colab runtime.
+
+For the first Notebook 01 pilot, run this cell before importing any project
+or scientific modules. Keep the existing GitHub secret; do not put it in
+notebook source or a URL.
 
 ```python
 import base64
@@ -108,8 +114,8 @@ import sys
 from pathlib import Path
 from google.colab import userdata
 
-candidate_root = Path("/content/HYDROSIGHT-candidate")
-if not candidate_root.exists():
+root = Path("/content/HYDROSIGHT-candidate")
+if not root.exists():
     token = userdata.get("HYDROSIGHT_GITHUB_TOKEN")
     if not token:
         raise RuntimeError("Missing read-only GitHub token.")
@@ -122,51 +128,34 @@ if not candidate_root.exists():
         subprocess.run(
             ["git", "clone", "--single-branch", "--branch",
              "refactor/course-simplification",
-             "https://github.com/cpoiato/HYDROSIGHT.git", str(candidate_root)],
+             "https://github.com/cpoiato/HYDROSIGHT.git", str(root)],
             env=git_env, check=True,
         )
     finally:
         del token, authorization, git_env
-expected = (candidate_root / ".python-version").read_text().strip()
-if ".".join(map(str, sys.version_info[:3])) != expected:
-    raise RuntimeError(f"Select a Colab runtime with Python {expected} first.")
 
-subprocess.run([sys.executable, "-m", "pip", "install", "uv==0.13.15"], check=True)
-lock_export = "/tmp/hydrosight-candidate-requirements.txt"
-subprocess.run(
-    ["uv", "export", "--locked", "--no-emit-project",
-     "--format", "requirements-txt", "--output-file", lock_export,
-     "--python", sys.executable],
-    cwd=candidate_root, check=True,
-)
-subprocess.run(
-    [sys.executable, "-m", "pip", "install", "--require-hashes", "-r", lock_export],
-    check=True,
-)
+result = subprocess.run([sys.executable, str(root / "scripts/prepare_colab.py")])
+if result.returncode == 10:
+    raise RuntimeError("Dependencies changed. Restart the session, then rerun this cell.")
+result.check_returncode()
 ```
 
-For the optional GPU profile add `--extra gpu-detection` to the export.
-Restart the runtime session (not a factory reset) after installation. Then,
-before any data loading, run:
+The helper installs the pinned uv tool only if required, exports the shared
+lock, installs hashed requirements only when versions differ, and checks the
+complete active environment with `pip check`. It does not uninstall unrelated
+Colab packages to hide conflicts. A return code of 10 means dependencies
+changed: restart the kernel (not the VM), rerun the same cell, and proceed only
+when it exits successfully. If a runtime is replaced, rerun setup in the new
+VM; setup cannot preserve an expired Colab instance. If the candidate checkout
+already exists but does not contain this helper, start a clean disposable
+runtime or explicitly fast-forward a clean checkout on the refactor branch.
+Do not proceed on any remaining conflict. A different Colab runtime version
+may have a different set of native dependencies.
 
-```python
-import subprocess
-import sys
-from pathlib import Path
-
-candidate_root = Path("/content/HYDROSIGHT-candidate")
-subprocess.run(
-    [sys.executable, str(candidate_root / "scripts/verify_environment.py")],
-    check=True,
-)
-subprocess.run([sys.executable, "-m", "pip", "check"], check=True)
-```
-
-Add `--gpu-detection` to the verifier when the extra is installed. A conflict
-with an unrelated Colab preinstalled package is still a failed preflight; do
-not ignore it or proceed with mixed imported versions. Colab controls the
-interpreter patch, CUDA driver and notebook transport packages. No automatic
-runtime downgrade or global environment replacement is performed.
+For the optional GPU profile, add `--gpu-detection` to the helper command;
+verify the GPU profile before opting in to Notebook 11. No GPU is required
+for the initial Notebook 01 smoke check. Stop after setup and report the
+actual Colab output before updating any other notebooks.
 
 The numbered branch notebooks 01–14 now use the shared
 `hydrosight.eda.candidate_notebook` setup. Every notebook verifies the exact
