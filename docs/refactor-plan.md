@@ -1193,3 +1193,33 @@ and a new revision may require fresh fits. No search or reserved evaluation
 was run for this edit.
 Notebook 00 and 15 schema and syntax checks and the static Notebook 15
 contract test passed. The full training regression was not run.
+
+### Phase 7.2 — snapshot and source dependency audit (2026-12-30)
+
+At 66231a1, compared the four pinned notebook locks with the candidate
+lock. Notebook 14 (cc2b794) and the candidate identify the same spatial
+and feature directories and the same three individual MD5 references.
+V1 (342a67f), V2 (32ec38e) and V3 (46bf837) have different feature
+directories and do not list these individual dependencies. Their directory
+hashes alone cannot establish individual file equivalence.
+
+| Reference | Expected MD5 | Local candidates (MD5) |
+|---|---|---|
+| sector_diameter.parquet | 7c39f48d527b771724c47b30475209b5 | 4e6eef18e2b0c1d836a9fd2ca87501f6 (4), fb8edd039bd3f2e1f4a01975c4cfd2f0 (1) |
+| features.parquet | 5b4a45923e9255f0da076dd48f6fef4e | df760c5756fcb8beb97bc4e52ebe546b |
+| validation_report.json | dce232309787713e20bb120b960d4dee | unavailable |
+
+Checked Git blob identities in an isolated partial checkout and computed
+MD5 for all 26 source dependency entries across six stages. Nineteen
+matched. Feature engineering differs in feature_engineering.py. Separate
+operational training differs in baselines.py, config.py, data_preparation.py,
+evaluation.py, operational.py and training.py. These source differences
+do not demonstrate output differences. The other four stages match on
+source dependencies. No lock regeneration or pipeline run.
+
+The Drive filename and DVC suffix search returned no references. The
+course-v1 listing includes b807c52 and earlier runs. Retain the previously
+verified notebook evidence. Historical schema and value comparison still
+requires the three matching objects or a verified archive from cc2b794
+or an equivalent snapshot. Phase 7.2 remains open. No R2 access, reserved
+evaluation, notebook execution or cache migration.
