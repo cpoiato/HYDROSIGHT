@@ -958,3 +958,27 @@ cache versions, model integration and research catalog passed with one
 IPython SQLite warning. Coverage includes isolated forced retries,
 successful cache replacement, disabled controls, two-CPU fallback,
 exact synthetic prediction and score comparisons, and one missing fold.
+
+### Notebook 15 development only (2026-12-30)
+
+The user authorized authoring the notebook separately from the 01–14
+controller. The phase 7 validation status remains open. The new file is
+`src/hydrosight/eda/notebooks/validation/15_retrospective_validation.ipynb`.
+Use the candidate Docker kernel and set NB14_EXPORT_PATH to the reviewed
+Notebook 14 JSON. Run All only reviews development evidence and defines
+the future evaluation procedure. It clears the input approval setting.
+
+Independent checks on the original candidate export (SHA-256
+`4c55aaf30468c3c22fede50dc293110d86ed8b257b463d52a2ab6a3c33c193e6`)
+passed the development validator. The leading configuration in that export
+was CatBoost, 16 years without inventory, 23 inputs, mean development recall
+43.975975%. Its estimator settings matched the proposed configuration.
+This is neither a final choice across all studies nor a test result.
+
+13 tests passed across test_notebook15_review, test_development_exchange,
+test_feature_engineering_v4 and test_modeling_final_config. Notebook 15
+was schema-checked and compiled only. No test data was opened. Its future
+refit and evaluation remain unexecuted. Require independent input and
+predictor review, resolution of the Notebook 13 evidence gaps, candidate
+approval and explicit authorization before evaluation. No change to the
+operational model, course controller or existing caches.
