@@ -1109,3 +1109,23 @@ counts were 921, 930 and 965. Ten targeted tests passed (one IPython
 deprecation warning). No actual Notebook 15 fitting, reserved evaluation
 or publication. The next live Colab execution will confirm the fix on
 the pinned Notebook 14 snapshot.
+
+### Notebook 15 estimator compatibility and end-to-end regression (2026-12-30)
+
+Reproduced the second CatBoost configuration failure on 3521292.
+CatBoost drops Python None from constructor parameters, so sklearn clone
+could not retrieve auto_class_weights. The Notebook 15 copy of the grid
+uses CatBoost's explicit "None" value for unweighted fitting. This keeps
+the same sampling order, seed and three weighting options. The shared
+catalog is unchanged. Logistic regression now uses alpha = 1/C in the
+same order for the locked sklearn 1.10 runtime. All sampled estimators
+are cloned before fitting. The final table checks recomputed monthly
+selection recall against the search score and explicitly displays the plot.
+
+The Git and Drive originals matched blob 26864bdaf55765297457dec03f2bb0bfc23ca8e8
+before editing. The 19 targeted tests passed with one IPython warning.
+All 150 sampled settings passed cloning. A reduced automated fixture ran
+two configurations per family across three folds, including both original
+first CatBoost samples, rendered the summary and replayed without refitting.
+No full search, hosted Colab run, reserved assessment or cache migration.
+The new revision uses its own cache folder.
