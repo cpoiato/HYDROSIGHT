@@ -15,7 +15,7 @@ Times are Toronto local. Update this table after each verified change. Check rem
 |4 MLflow|Dec 29 2026 06:49|Validated on isolated MLflow and PostgreSQL|Prefer native MLflow APIs. Keep local Docker/PostgreSQL and one offline Colab exchange path with idempotent import. Preserve historical importers until verified, registry and review controls.|
 |5 Operations and MLOps|Dec 29 2026 08:49|Validated on offline operational contracts|Unify research and operations. Simplify training, approved prediction, monitoring and retraining criteria. Distinguish drift from six-month delayed performance. No model changes or live deployment.|
 |6 CI/CD and Docker|Dec 29 2026 10:49|Validated on offline CI and Docker contracts|Simplify workflows, Docker, dependencies and commands. Separate PR tests, validated data pipeline and approved delivery. Preserve permission boundaries, avoid triggering publication.|
-|7 Full validation|Dec 29 2026 12:49|7.1–7.3 closed, 7.4–7.6 partial, independent 7.7 checks next|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
+|7 Full validation|Dec 29 2026 12:49|7.1–7.3 closed, 7.4–7.7 partial, independent 7.8 checks next|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
 
 ## Phase 1 checkpoint — 2026-12-29
 
@@ -1614,3 +1614,125 @@ PostgreSQL 17, runtime secret mounting and warm restart with the intended
 candidate volumes. The Linux environment has no Docker engine or macOS
 Keychain. Proceed with independent 7.7 checks next. Preserve earlier
 open items and the deferred drift gate.
+
+### 2026-12-30 — Phase 7.7 independent scientific comparison (partial)
+
+Base c5aa055. Read-only comparison against Git history reachable from the
+course branch, the candidate Drive folder, historical Drive backup and
+course-v1. No notebook execution, model fitting, tuning, reserved data,
+cache mutation or Drive writes. No recalculation of phase 7.2.
+
+**Sources and completion.** All 14 current Git notebooks matched the
+blobs at the corresponding producing commits (87213fe for 01–12,
+b807c52 for 13–14). Verified the contiguous cell streams against all 14
+complete.json SHA-256 values. Counts in notebook order were
+12, 34, 40, 18, 19, 12, 12, 38, 17, 13, 47, 34, 17, 32 (345 total).
+SHA-256 of the concatenated binary digests in that order was
+2041de3b90f992726970d1215a9ab95cf4ef7c506e8efc5fa9f6653a17d4fba7.
+Each first chunk identified its expected revision and the current
+a17312de lock. Observed snapshots were 342a67f (01–10), 32ec38e
+(11–12), 46bf837 (13), and cc2b794 (14).
+
+Ten standalone candidate Drive notebooks matched Git byte for byte.
+01 and 13 also matched by ordered cell type and stripped source. The
+standalone 13 retains an old CalledProcessError. The completed ALL run
+and eight NPZs are separate evidence. Two standalone code differences:
+
+- 02 assigns NOTEBOOK_ID 1 instead of 2. Both currently select the same
+  V1 snapshot. The controller supplies the correct notebook number.
+- 03 checks weather.py under ROOT_DIR instead of candidate_root and
+  retains an AssertionError. The controller used the corrected Git source
+  and the saved temperature and temporal availability check passed.
+
+Preserve those saved outputs separately from any future source sync.
+Completion hashes establish integrity of saved runs, not historical parity.
+
+**01–12.** Output checks included 37,555 source breaks, 60,706 exported
+pipes, 3,980 weather days, five hospitals, 504 schools and 37,520 breaks
+in the full grid study. 06 reported grid, history and summary checks
+passing. 07 reported the 2026 inventory snapshot and 60,706 cleaned pipes.
+The truncated historical 07 output still limits comparison. 08 reported
+zero mismatches on four lags and the target over 228,956 development rows.
+Retrospective inventory variables cannot establish point-in-time inventory
+availability. The selected V4 no-inventory configuration excludes them.
+
+Compared saved tables at displayed precision with cdc000b and the
+pre-refactor Drive backup. 09 initial RF moved from 21.65 to 22.81%,
+selected RF stayed at 25.43%. 10 retained the Drive ranking (Git had no
+saved table). 11 changed three of eleven recalls versus Drive (XGB
+intermediate, RF selected and RF balanced), seven versus Git. 12 changed
+16 of 21 RF and 20 of 21 XGB means versus both historical sources.
+All four common baselines agreed. Only historical Drive 12 included
+the two extra E21 rows. Current 12 reported CUDA versus historical CPU.
+The comparison does not isolate a causal effect of device or library.
+
+**Temporal checks.** Python 3.13.18 with locked scientific dependencies.
+Used the 228,956-row development panel (a875147d...a92ed). V1, V2 and V3
+projections (16, 19 and 21 predictors) validated against their schemas.
+Three 12-month validation folds started in August 2020, 2021 and 2022.
+Last training reference plus six months equalled first validation
+reference in each case. For every fully observable window, sums of
+consecutive one-month counts agreed with 3/6/12/24/36/60-month counts
+(1,034,076 comparisons). All 213,860 checkable binary targets matched a
+positive six-month count at reference plus six months. No mismatch was
+found within those bounds. This does not cover the last six references
+or independently reconstruct all raw predictors. Reviewed the strictly
+earlier event filter in 12 and V4 shifts of 61 and 121 months in 14
+after the January 2000 cutoff. All four H192 exports have 23 predictors
+without inventory. Full raw-history V4 block parity remains unproven.
+
+**13.** Verified row and protocol signatures, seed 42 parameter sampling
+order, all 400 saved trial means, population deviations, ranks and
+winners. Independently sorted by descending probability and ascending
+sector ID for every month. Compared the full ordering and top 252 with
+the project evaluator. All 288 rankings of 2,516 sectors matched
+(724,608 scores and 72,576 selected sector-months). Independently
+counted hits over positives by fold and matched each stored winner.
+
+| Candidate | Mean recall % | Months tied across rank 252/253 |
+|---|---:|---:|
+| RF E00 | 39.857084 | 29 |
+| RF E13 | 40.503961 | 15 |
+| RF E16 | 40.343187 | 14 |
+| RF E21 | 41.332786 | 0 |
+| XGB E00 | 39.927819 | 32 |
+| XGB E13 | 40.467667 | 11 |
+| XGB E16 | 42.080613 | 15 |
+| XGB E21 | 41.651116 | 7 |
+
+For each candidate, hash UTF-8 lines of YYYY-MM and the ordered selected
+IDs, comma-separated with LF, in month order. SHA-256 of concatenated
+hex digests in sorted candidate order:
+cb3f69d8d0516549ef7854b942bee5f60eabbedd44abd5598afc8ea6acc98bf1.
+The five overlapping jobs from 87213fe preserve labels, trial tables
+and full rankings. XGB scores matched exactly. RF E00 maximum absolute
+score difference was 3.33e-16 with no rank change. No rounding applied.
+
+Against the **older Drive backup**, six of eight means match at three
+decimals. RF E00 changed from 39.821 to 39.857% with the same parameters.
+RF E16 changed from 40.364 to 40.343%. Its previous winner (balanced,
+split 20, leaf 20, max features 8) is now third at 40.186016%, behind
+balanced_subsample, split 2, leaf 50, max features 0.5. Both use 200
+trees and depth 5. The backup reported arm64 for RF E16 versus x86_64
+now. These historical differences cannot be dismissed as serialization
+noise or explained by architecture alone.
+
+**14.** b807c52 JSON SHA-256
+7640fc6c74c79a9973b01762313d1dda64b3cd347268d574294d99b73d183723
+matches 87213fe after excluding only code_revision. Compared 64 unique
+rows with Git CSV blob 88241f6 across three folds, means and five
+subgroups (exact hit and selection counts, 0.000001 pp tolerance on
+reported percentages). 57 agree, including all eight EBM rows with
+seed 42 and all six baselines. The earlier five EBM differences concern
+a separate local reconstruction. They did not recur in these exports.
+All seven RF rows differ. Largest absolute mean change was RF BOTH
+(41.526106 to 42.318229%). RF E13 in 14 matches the current 13 result.
+XGB E16 uses the same ordered features and winning search parameters,
+but 14 reports CPU 41.227847% versus CUDA 42.080613% in 13. The CPU
+value matches the archive. Do not interchange the two references.
+
+Keep 7.7 open for unresolved historical ranking and configuration
+differences, standalone source alignment and remaining feature provenance.
+Historical aggregates alone do not prove sector membership parity.
+No change to the frozen choice or protocol. Proceed to independent 7.8
+checks next. Keep earlier gates and deferred drift before 7.9.
