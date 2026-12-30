@@ -1009,3 +1009,40 @@ operational model, course controller or existing caches.
   unavailable here. The earlier Mac check of 239 distributions predates
   the current lock. Confirm the current container runtime and IDE interpreter
   before claiming parity. Next independent work is 7.2 DVC and data checks.
+
+### Phase 7.2 independent data checks and menu update (2026-12-30)
+
+The same six stage names, commands and dependency paths appear in dvc.yaml
+and dvc.lock. Operational training remains separate from V4. These checks
+do not verify every dependency's bytes. The offline cleaned replay retains
+30,048 of 37,520 ruptures before 2000 and 39,601 of 60,706 pipe records
+with a positive installation year before 2000. The modeling floor applies
+to ruptures, including baseline and lag history. DVC, break history, water
+breaks, feature, operational baseline/DVC and EDA preprocessing tests
+passed (205 tests plus nine subtests).
+
+Aligned the saved 87213fe development panel (SHA-256 a875147d24729f32f32561245a8db3877ea4ff63044fe06b2af6e7a2f85a92ed)
+with the offline V4 reconstruction (5348fd25024e57fb2b3e7057f8f712d81767d4b551bd635339625a723a506a6a)
+by unique cell_id and reference_date. All 228,956 keys from January 2016
+through July 2023 and all 22 common non-key columns matched exactly,
+including target and dtypes. The notebook diameter was constant per sector.
+All 2,516 eligible sectors matched the rebuilt spatial diameter with no
+missing keys and 174 zero values. This does not compare the two extra V4
+blocks or certify the historical bytes. No matching historical files were
+located in the available local copies or Drive search by filename and DVC
+object names. The three locked references remain open. No R2 access.
+Phase 7.1 is still partial. Next independent check is 7.3.
+
+The user requested Notebook 15 in controller 00. Verified the Git controller
+blob 48e5bd168155fb2ac35e70dc63272742637a2613 and backed up the existing
+Drive controller (SHA-256 89fb7e3c9a288954aaa0462b061c817510f9c6623f8dfc75ba33784940b64f25)
+before editing. Preserve the Drive CPU inspection cell and GPU/parallel
+preferences. The worker checks the exact Notebook 15 digest and exposes
+only sections 1–3. It uses the verified 87213fe export in private Drive
+instead of silently substituting the newer b807c52 export. A check mark
+means review completed only. No R2 credentials, fitting or evaluation
+are needed for this entry. Existing cache folders remain revision-specific.
+Both controllers passed schema and compilation checks. Controller,
+environment and static Notebook 15 tests passed (20 tests, one IPython
+warning). No live Colab execution, Notebook 13 or 15 execution, reserved
+evaluation, model change or deployment.

@@ -23,7 +23,13 @@ def test_worker_selects_only_course_cells(monkeypatch):
         assert all("prepare_kernel(" not in source for source in code)
         for source in code:
             compile(source, str(number), "exec")
-    for number in (0, 15, 16):
+    review = notebook_cells(15)
+    assert len(review) == 7
+    source = "".join("".join(c["source"]) for c in review)
+    assert "import_development.validate(bundle)" in source
+    assert "configuration.estimator_parameters" in source
+    assert "retrospective_review" not in source and "read_parquet" not in source
+    for number in (0, 16):
         with pytest.raises(ValueError):
             notebook_cells(number)
 
@@ -92,7 +98,7 @@ def test_controller_reuses_checkout_and_leaves_host_untouched(tmp_path, monkeypa
     assert not namespace["replay"](partial)
     assert popen.call_args.kwargs["env"]["HYDROSIGHT_CANDIDATE_CACHE_DIR"] == str(store / "training/02")
     with pytest.raises(ValueError):
-        namespace["run_course"](15)
+        namespace["run_course"](15, force=True)
     assert sum("clone" in args for args in commands) == 1
     assert sum("install" in args for args in commands) == 1
     assert sum("sync" in args and "--locked" in args for args in commands) == 2
@@ -120,6 +126,20 @@ def test_controller_reuses_checkout_and_leaves_host_untouched(tmp_path, monkeypa
         namespace["run_course"](2, force=True)
     assert other.exists() and not marker.exists()
     assert len(list((store / "02").glob("*/previous-cache/old.npz"))) == 1
+
+
+    process.wait.return_value = 0
+    with pytest.raises(FileNotFoundError, match="reviewed Notebook 14"):
+        namespace["run_course"](15)
+    export = store.parents[2] / "nb14_mlflow_evidence.json"
+    export.touch()
+    colab.userdata.get.reset_mock()
+    namespace["run_course"](15)
+    colab.userdata.get.assert_not_called()
+    env = popen.call_args.kwargs["env"]
+    assert env["NB14_EXPORT_PATH"] == str(export)
+    assert "HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY" not in env
+    assert not (store / "training/15").exists()
 
 
 def test_menu_dispatches_one_notebook_per_click(monkeypatch, tmp_path):
@@ -152,13 +172,13 @@ def test_menu_dispatches_one_notebook_per_click(monkeypatch, tmp_path):
     buttons = namespace["buttons"]
     checks = namespace["checks"]
     options = namespace["retrain"]
-    assert len(options) == 14 and not any(o.value for o in options)
+    assert len(options) == 15 and not any(o.value for o in options)
     for number in (2, 3, 13):
         options[number - 1].value = True
     panels = namespace["panels"]
     results = namespace["results"]
-    assert not calls and len(buttons) == 14
-    assert widgets.HBox.call_count == 14
+    assert not calls and len(buttons) == 15
+    assert widgets.HBox.call_count == 15
     for number, button in enumerate(buttons, 1):
         assert button.description == "Executer"
         assert button.tooltip.startswith(f"Run {number:02} ")
@@ -172,12 +192,12 @@ def test_menu_dispatches_one_notebook_per_click(monkeypatch, tmp_path):
         assert ("✓" in checks[number - 1].value) == (expected == "Completed")
         assert "✓" in checks[0].value
 
-    assert len(results.children) == 14
+    assert len(results.children) == 15
     previous = results.children
     namespace["execute"](buttons[0])
     assert results.children == previous
     assert panels[1].clear_output.call_count == 2
-    for number in range(2, 15):
+    for number in range(2, 16):
         panels[number].clear_output.assert_called_once_with(wait=True)
     assert not checks[0].value
     assert "✓" in checks[-1].value
@@ -190,7 +210,7 @@ def test_menu_dispatches_one_notebook_per_click(monkeypatch, tmp_path):
     assert "✓" in namespace["checks"][0].value
     assert not namespace["checks"][1].value
     assert list(namespace["panels"]) == [1, 2]
-    assert len(calls) == 15
+    assert len(calls) == 16
 
 
 def test_controller_styles_tables_without_reformatting_data(monkeypatch):
