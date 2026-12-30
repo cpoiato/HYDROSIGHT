@@ -982,3 +982,30 @@ refit and evaluation remain unexecuted. Require independent input and
 predictor review, resolution of the Notebook 13 evidence gaps, candidate
 approval and explicit authorization before evaluation. No change to the
 operational model, course controller or existing caches.
+
+### Phase 7.1 environment and recovery checkpoint (2026-12-30)
+
+- Notebook 15 is available separately at e656bb9 and in the refactored
+  Drive folder, file 1VdDlIaBiD7E79jGYn6BtWcDaEvAYgq3y. Readback SHA-256
+  ca69d345ea7f919054dd757ab71b007886fcc3de9ce2472193c6ed774d7b8e61
+  matches Git. No notebook execution or test-period evaluation.
+- Verified the b807c52 GPU Notebook 13 attempt 20261230T054048138050Z.
+  SHA-256 over all 17 ordered cell files matched complete.json
+  (bedf4ca4b34f07336bc30d2856d37497e3bbca94567a5f42b649f8043ee1e39c).
+  The ALL run reported the eight RF/XGB results for E00/E13/E16/E21
+  in the combined output, including the previously pending forests.
+  This supersedes the incomplete-run status. It does not establish which
+  disconnects occurred or scientific parity. Preserve this revision's cache.
+- Candidate lock a17312de8f6bcf0b61fca3b584f5ea3006690e1412b349aa43a8e5413c22033a.
+  Colab logged Python 3.13.18 and 259 verified distributions, matching
+  the GPU profile count in the offline lock export. Isolated Linux CPU
+  verification passed on 3.13.18 with uv 0.13.15 and 238 distributions.
+  uv pip check passed. The optional GPU check on the CPU environment
+  reported missing GPU packages as expected. No local CUDA execution.
+- 46 tests passed across candidate_environment, colab_controller,
+  shared_search, notebook_runtime and notebook15_review, with one IPython
+  SQLite deprecation warning. No changes to the training or model.
+- Phase 7.1 remains partial. Docker and the Mac PyCharm interpreter were
+  unavailable here. The earlier Mac check of 239 distributions predates
+  the current lock. Confirm the current container runtime and IDE interpreter
+  before claiming parity. Next independent work is 7.2 DVC and data checks.
