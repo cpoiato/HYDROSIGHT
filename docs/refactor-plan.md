@@ -15,7 +15,7 @@ Times are Toronto local. Update this table after each verified change. Check rem
 |4 MLflow|Dec 29 2026 06:49|Validated on isolated MLflow and PostgreSQL|Prefer native MLflow APIs. Keep local Docker/PostgreSQL and one offline Colab exchange path with idempotent import. Preserve historical importers until verified, registry and review controls.|
 |5 Operations and MLOps|Dec 29 2026 08:49|Validated on offline operational contracts|Unify research and operations. Simplify training, approved prediction, monitoring and retraining criteria. Distinguish drift from six-month delayed performance. No model changes or live deployment.|
 |6 CI/CD and Docker|Dec 29 2026 10:49|Validated on offline CI and Docker contracts|Simplify workflows, Docker, dependencies and commands. Separate PR tests, validated data pipeline and approved delivery. Preserve permission boundaries, avoid triggering publication.|
-|7 Full validation|Dec 29 2026 12:49|7.1–7.3 closed, 7.4 next|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
+|7 Full validation|Dec 29 2026 12:49|7.1–7.3 closed, 7.4 partial, independent 7.5 checks next|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
 
 ## Phase 1 checkpoint — 2026-12-29
 
@@ -1476,3 +1476,50 @@ Preserve the reference population, versions and prediction timestamps
 needed for that comparison. Proceed through independent checks one
 phase per cycle without closing unmet dependencies. No merge, cleanup,
 production change or promotion is authorized by this implementation.
+
+### 2026-12-30 — Phase 7.4 independent checks (partial)
+
+Base 70ca11f. Reviewed course-v1 inventories under b807c52 and earlier
+revisions. Replayed only existing development scores from b807c52
+XGB_E16.npz (SHA-256
+5b12450313dac475cc8526d92228434faf22414a35777d1f8abf93b60647c690)
+with 87213fe development.parquet (SHA-256
+a875147d24729f32f32561245a8db3877ea4ff63044fe06b2af6e7a2f85a92ed).
+Verified the protocol signature and fold row identities before replay.
+No training, search, new inference, model comparison or test-period access.
+Only in the automated test, the archive digest substitutes for a model
+identifier. This cannot establish release provenance or approval.
+
+Reconstructed and round-tripped three development rankings through
+temporary Parquet files, preserving scores exactly by sector and month.
+August 2020 through July 2023 covered 36 months, 90,576 sector-months,
+and 9,072 selections. All 72 unknown or one-day-early coverage checks
+remained pending. At each six-month boundary, recall matched independent
+positive-set intersection with reordered outcomes. Fourteen months
+requested human review and 22 did not. Coverage dates were supplied by
+the test using the development calendar. These are historical replay
+checks, not evidence of live monitoring or a CatBoost performance estimate.
+
+Reproduced a coverage bug: empty text and the string NaT allowed a
+measurement without confirmed coverage. Check missingness after parsing.
+Python 3.13.18 with targeted locked dependencies, 11 passed:
+
+```bash
+HYDROSIGHT_DEVELOPMENT_REPLAY=/path/to/isolated/exports PYTHONPATH=src \
+  python -m pytest -q tests/test_development_monitoring_replay.py
+```
+
+The optional replay skips without both inputs configured via the directory
+variable (a configured incomplete directory fails). Synthetic checks cover
+leap-day maturity, missing dates and 20%, 40%, 60% recall. Only below
+40% requests review. No automatic retraining. Missing training inputs
+prevented bundle creation and the legacy feature resolver rejected
+CatBoost. The operational source already differed from the historical
+DVC lock before this fix. No lock, cache or model was refreshed.
+
+Keep 7.4 open. Real authorized training, independently approved scoring,
+live input quality, an immutable release-linked reference and confirmed
+six-month production outcomes are outstanding. The existing operational
+path supports XGB E16 and RF E13, not the Notebook 16 native CatBoost
+artifact. Keep Notebook 16 in review. Proceed with independent 7.5 checks
+next. Assess drift after 7.8, before 7.9, with actual release evidence.

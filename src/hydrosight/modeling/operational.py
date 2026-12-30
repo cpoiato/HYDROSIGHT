@@ -297,7 +297,9 @@ def review_performance(predictions, outcomes, *, confirmed_through):
         raise ValueError("Expected one complete monthly prediction batch.")
     end = dates.iloc[0] + pd.DateOffset(months=config.FORECAST_HORIZON) - pd.Timedelta(days=1)
     pending = {"recall_pct": None, "retraining_review": False}
-    if pd.isna(confirmed_through) or pd.Timestamp(confirmed_through) < end:
+    # Empty strings and textual NaT become missing only after timestamp parsing.
+    coverage = pd.NaT if pd.isna(confirmed_through) else pd.Timestamp(confirmed_through)
+    if pd.isna(coverage) or coverage < end:
         return {"status": "pending_coverage", **pending}
 
     keys = list(config.ROW_KEY)
