@@ -1432,3 +1432,47 @@ subtests). The initially skipped XGBoost guard passed separately with
 the pinned XGBoost 3.5.0. Verified service shutdown. This check covers
 technical review and enforcement only. Any positive release decision
 requires independent authorization. Phase 7.3 is closed. Resume at 7.4.
+
+### 2026-12-30 — Notebook 16 implementation and phase 7.4 sequencing
+
+Base e15d0ce. Checked the refactored Drive and backup inventories before
+adding a standalone validation notebook. Left controller 00, notebooks
+01–15, historical models and caches unchanged. Verified a single Drive
+copy (1a8k-kXrrDSuJ6CR46SOcKCeczUBwymWg) byte for byte against
+16_final_model_validation.ipynb, SHA-256
+8b77f511569667b8783abc42e76ecbedf5beec970ffbbd1128f8cadae1953ea8.
+
+Rechecked the six ordered Notebook 15 output cells from 66231a1,
+20261230T164142324124Z (concatenated SHA-256
+77bdfe3fb04fb76d962c65985eb176e0adf636fad70040d5f31de2529c79adca).
+Fixed the winning CPU CatBoost at seed 42, 500 iterations, depth 5,
+learning rate 0.01, L2 1, Bayesian temperature 0.5 and unweighted
+classes. Mean development Recall@Top10% was 44.771%. Checked the
+23 ordered predictors against the Notebook 14 export identified in 7.3.
+Its strongest baseline was B05 (60-month linear decay, 39.908%).
+
+Review mode requires no data. A separately authorized run requires
+a clean candidate checkout, verified kernel, pinned local DVC inputs
+and a persistent isolated workspace. See section 3 of the notebook.
+Fit once on Jan 2016–Jul 2023 references, then freeze for 19 monthly
+rankings from Jan 2024 through Jul 2025 (252 of 2,516 sectors).
+Report pooled sector-month recall and precision by month, reference
+year and overall. The 2025 reference year is partial. Notebook 13
+previously examined this interval for other models. Interpret this as
+retrospective evidence. No 2026 outcomes, tuning or release decision.
+
+Python 3.13.18, pytest -q tests/test_notebook16.py: five passed.
+Validated notebook structure and unarmed execution, CatBoost settings,
+missing authorization, mismatched input, duplicate and interrupted run
+guards, and synthetic V4 enrichment, time boundaries, tied scores,
+counts, missing monthly recall and evidence export with a stub estimator.
+No real fit or test evaluation. Generalization remains unmeasured.
+
+Resume 7.4 with independent isolated operational checks. The existing
+XGB E16 / RF E13 path is not evidence of operational CatBoost support.
+Keep approval and performance checks open until evidenced. Defer the
+drift assessment to the final technical check after 7.8 and before 7.9.
+Preserve the reference population, versions and prediction timestamps
+needed for that comparison. Proceed through independent checks one
+phase per cycle without closing unmet dependencies. No merge, cleanup,
+production change or promotion is authorized by this implementation.
