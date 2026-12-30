@@ -80,14 +80,18 @@ def test_menu_dispatches_one_notebook_per_click(monkeypatch):
     from unittest.mock import MagicMock
 
     widgets = MagicMock()
+    widgets.HTML.side_effect = lambda value, **kwargs: Mock(value=value)
     widgets.Button.side_effect = lambda **kwargs: Mock(disabled=False, **kwargs)
     monkeypatch.setitem(sys.modules, "ipywidgets", widgets)
     calls = []
 
     def run(number):
         assert all(b.disabled for b in buttons)
+        assert buttons[number - 1].description == "En execution"
+        assert not checks[number - 1].value
+        namespace["execute"](buttons[0])
         calls.append(number)
-        if number == 2:
+        if number == 2 or calls.count(number) > 1:
             raise RuntimeError("Test failure")
         if number == 3:
             raise KeyboardInterrupt
@@ -95,6 +99,7 @@ def test_menu_dispatches_one_notebook_per_click(monkeypatch):
     namespace = {"run_course": run, "display": Mock()}
     exec("".join(json.loads(CONTROLLER.read_text())["cells"][2]["source"]), namespace)
     buttons = namespace["buttons"]
+    checks = namespace["checks"]
     assert not calls and len(buttons) == 14
     assert widgets.HBox.call_count == 14
     for number, button in enumerate(buttons, 1):
@@ -105,3 +110,11 @@ def test_menu_dispatches_one_notebook_per_click(monkeypatch):
         expected = {2: "Failed", 3: "Interrupted"}.get(number, "Completed")
         assert expected in namespace["status"].value
         assert not any(b.disabled for b in buttons)
+        assert all(b.description == "Executer" for b in buttons)
+        assert ("✓" in checks[number - 1].value) == (expected == "Completed")
+        assert "✓" in checks[0].value
+
+    namespace["execute"](buttons[0])
+    assert not checks[0].value
+    assert "✓" in checks[-1].value
+    assert not any(b.disabled for b in buttons)

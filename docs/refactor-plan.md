@@ -820,3 +820,14 @@ All 39 tests in test_colab_controller.py, test_candidate_environment.py
 and test_notebook_runtime.py passed. Simulated clicks covered every row,
 failure and interruption. Hosted Colab rendering and live execution remain
 unverified. No scientific results or dependencies changed.
+
+### Course menu progress indicators (2026-12-29)
+
+Verified the controller against Git revision `6d18d88` and the current
+Drive revision before editing. The active button now reads **En execution**.
+All buttons stay disabled during the run and reset afterward. Only successful
+runs receive a green check. Marks last until a rerun or menu reload.
+
+Notebook format validation and all 39 tests in the three menu checkpoint
+suites passed. Simulated clicks covered disabled buttons, success, failure,
+interruption and a failed retry. Hosted Colab rendering remains unverified.

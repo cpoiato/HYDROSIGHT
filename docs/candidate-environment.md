@@ -100,7 +100,10 @@ Open `colab/00_HYDROSIGHT.ipynb` in hosted Colab. Give only this controller
 access to your own read-only GitHub and R2 secrets listed below. Select
 **Runtime → Run all** to show the menu. Click **Executer** beside one
 notebook (01–14). Start with 01. Each selection replaces the displayed
-results. Wait for completion before choosing another notebook. The controller
+results. During a run, the selected button reads **En execution** and all
+buttons are disabled. A green ✓ indicates a successful run. Rerunning a
+notebook clears its mark until it succeeds again. Reloading the menu
+clears all marks. The controller
 uses the numbered sources from the refactor branch. It does not read or
 modify the numbered Drive notebooks. In a fresh VM it clones the branch
 once into `/content/hydrosight-course/source` and prints the revision. The
