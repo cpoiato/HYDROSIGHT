@@ -1,5 +1,7 @@
 """Exercise Notebook 16 without real test rows or estimator training."""
 import json
+import os
+from importlib.util import find_spec
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -26,12 +28,17 @@ def test_review(monkeypatch):
     assert study.digest(Path(study.__file__)) in BOOK.read_text()
 
 
-def test_fixed_catboost():
-    params = study.estimator().get_params()
-    assert params["random_seed"] == 42 and params["task_type"] == "CPU"
+def test_frozen_protocol():
     assert study.PARAMETERS == dict(depth=5, iterations=500, learning_rate=.01,
                                     l2_leaf_reg=1, bagging_temperature=.5, auto_class_weights="None")
     assert len(study.calendar()) == 19
+
+
+def test_fixed_catboost():
+    if find_spec("catboost") is None and os.getenv("HYDROSIGHT_REQUIRE_RESEARCH_MODELS") != "1":
+        pytest.skip("CatBoost is optional in the lightweight development image.")
+    params = study.estimator().get_params()
+    assert params["random_seed"] == 42 and params["task_type"] == "CPU"
 
 
 def test_denied_before_io(tmp_path):

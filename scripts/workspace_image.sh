@@ -10,11 +10,12 @@ pull_approved_workspace() {
     local reference="$1" config
     if [[ -n "${HYDROSIGHT_GHCR_TOKEN:-}" ]]; then
         [[ "${GITHUB_ACTIONS:-}" == true ]] || { workspace_image_fail "CI registry token outside Actions."; return 1; }
-        config="$(mktemp -d)"
+        config="$(mktemp -d)" || return 1
         (
             trap 'rm -rf -- "$config"' EXIT
             export DOCKER_CONFIG="$config"
-            printf '%s' "$HYDROSIGHT_GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >&2
+            # This function runs in an OR list, where Bash suppresses errexit.
+            printf '%s' "$HYDROSIGHT_GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >&2 || exit 1
             docker pull --platform linux/amd64 "$reference" >&2
         ) || return 1
     else

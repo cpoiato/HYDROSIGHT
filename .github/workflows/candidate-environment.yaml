@@ -12,6 +12,8 @@ on:
       - compose.candidate.yaml
       - src/hydrosight/eda/candidate_notebook.py
       - src/hydrosight/eda/notebooks/**
+      - src/hydrosight/modeling/catboost_validation.py
+      - tests/test_notebook16.py
       - tests/test_candidate_environment.py
       - tests/test_notebook_runtime.py
       - .github/workflows/candidate-environment.yaml

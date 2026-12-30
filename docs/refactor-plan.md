@@ -15,7 +15,7 @@ Times are Toronto local. Update this table after each verified change. Check rem
 |4 MLflow|Dec 29 2026 06:49|Validated on isolated MLflow and PostgreSQL|Prefer native MLflow APIs. Keep local Docker/PostgreSQL and one offline Colab exchange path with idempotent import. Preserve historical importers until verified, registry and review controls.|
 |5 Operations and MLOps|Dec 29 2026 08:49|Validated on offline operational contracts|Unify research and operations. Simplify training, approved prediction, monitoring and retraining criteria. Distinguish drift from six-month delayed performance. No model changes or live deployment.|
 |6 CI/CD and Docker|Dec 29 2026 10:49|Validated on offline CI and Docker contracts|Simplify workflows, Docker, dependencies and commands. Separate PR tests, validated data pipeline and approved delivery. Preserve permission boundaries, avoid triggering publication.|
-|7 Full validation|Dec 29 2026 12:49|7.1–7.3 closed, 7.4 partial, independent 7.5 checks next|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
+|7 Full validation|Dec 29 2026 12:49|7.1–7.3 closed, 7.4–7.5 partial, independent 7.6 checks next|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
 
 ## Phase 1 checkpoint — 2026-12-29
 
@@ -1523,3 +1523,42 @@ six-month production outcomes are outstanding. The existing operational
 path supports XGB E16 and RF E13, not the Notebook 16 native CatBoost
 artifact. Keep Notebook 16 in review. Proceed with independent 7.5 checks
 next. Assess drift after 7.8, before 7.9, with actual release evidence.
+
+### 2026-12-30 — Phase 7.5 independent checks (partial)
+
+Base 5c69290 on refactor/course-simplification. No matching push, PR or
+manual Actions run was returned for this branch at that SHA. No dispatch.
+The phase 7.1 Mac build remains separate evidence for the candidate workspace.
+
+- Docker Compose v2.39.4 (release checksum verified) rendered development,
+  offline test, DVC, candidate and isolated MLflow candidate configurations.
+  Checked test network and mount isolation, dropped capabilities, absence of
+  the Docker socket, test-only credential markers, distinct candidate volumes
+  and rejection of missing database credentials. The approved development
+  recipe still resolves to the reviewed digest in docker/approved-image.json.
+- actionlint 1.7.12 passed all five workflows. ShellCheck 0.12.0 reported
+  no Bash errors across eleven scripts. Parsed all seven jobs and syntax
+  checked inline shell commands. Both PR workflows are read-only without
+  repository secrets. Checkout persistence is disabled. Only manual main
+  delivery jobs declare writes. R2 write bindings occur only on the
+  changed-metadata upload step. Three local PR-context build attempts
+  rejected image release, DVC publication and DVC preview before Docker.
+- Reproduced an attempted pull after failed login with a test double.
+  Bash suppressed errexit in the conditional helper. Explicitly abort on
+  temporary directory or login failure. Four isolated Bash tests exercised
+  failure, credential directory cleanup, retry and success without a registry.
+- Reproduced a missing CatBoost failure under the lightweight dependency
+  constraints. Keep frozen protocol checks unconditional and require the
+  estimator in strict research CI. Include Notebook 16 runner and test
+  changes in candidate PR paths. Python 3.13.18 targeted tests passed
+  (five passes and one optional skip in the lightweight subset). Strict
+  mode correctly failed without CatBoost and passed with locked research
+  dependencies. No fitting, notebook execution or evaluation.
+
+The local Docker entry point stopped at its missing engine prerequisite.
+Compose rendering, simulated failures and permission declarations do not
+verify container execution, hosted secret enforcement, authenticated
+image consumption or recovery after an actual job failure. Keep 7.5
+open for those checks and reviewed delivery evidence without publication.
+No registry or R2 writes, approval, deployment or workflow dispatch.
+Proceed to independent phase 7.6 work next. Retain 7.4 and deferred drift.
