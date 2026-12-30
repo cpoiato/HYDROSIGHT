@@ -22,6 +22,7 @@ def test_search_notebook():
     assert "data.load_development_data(" in source
     assert "data.prepare_temporal_folds(" in source
     assert "N_ITER == 50" in source
+    assert "Explainable Boosting Machine" not in source and "EBM" not in source
     for forbidden in ("holdout_months(", "TEST_START", "TEST_END", "retrospective_review(", "mlflow.", "read_parquet("):
         assert forbidden not in source
 
@@ -56,7 +57,7 @@ def test_notebook15_history_uses_notebook14_cutoff(tmp_path):
     assert result.breaks_121_192m.iloc[0] == 3
 
 
-def test_three_searches_resume_and_report(tmp_path, monkeypatch):
+def test_two_searches_resume_and_report(tmp_path, monkeypatch):
     """Exercise the actual search and summary cells with reduced test-only workloads."""
     import numpy as np
     import pandas as pd
@@ -68,12 +69,11 @@ def test_three_searches_resume_and_report(tmp_path, monkeypatch):
     from hydrosight.modeling import config, data_preparation as data, evaluation, shared_search, training
 
     pytest.importorskip("catboost")
-    pytest.importorskip("interpret")
     import matplotlib.pyplot as plt
     monkeypatch.setattr(plt, "show", lambda: plt.close("all"))
     monkeypatch.setitem(config.CACHE_DIRS, "V4", tmp_path)
     cells = [c.source for c in nbformat.read(BOOK, 4).cells if c.cell_type == "code"]
-    names = list(config.V4_HISTORY)
+    names = ["CatBoost", "Logistic Regression"]
     features = {name: ["x", "y"] for name in names}
     scope = dict(locals(), display=lambda table: None)
     exec(next(s for s in cells if s.startswith("cat, cat_grid")), scope)
@@ -96,14 +96,12 @@ def test_three_searches_resume_and_report(tmp_path, monkeypatch):
     candidates["CatBoost"] = (scope["cat"].set_params(thread_count=1),
                               [{k: [v] for k, v in params.items()} for params in sampled[:2]])
     candidates["Logistic Regression"] = (scope["logistic"], {"logisticregression__alpha": [2., 1.]})
-    candidates["Explainable Boosting Machine"] = (
-        scope["ebm"].set_params(n_jobs=1, interactions=0), {"max_rounds": [2, 3]})
     ref = {"metrics": {"mean_recall_pct": 50.0}}
     scope.update(folds=folds, N_ITER=2, references=dict.fromkeys(names, ref),
                  shortlist=dict.fromkeys(names, "test"), bundle={"records": [dict(ref, model="Baseline")]})
     search = next(s for s in cells if s.startswith("searches ="))
     exec(search, scope)
     exec(next(s for s in cells if s.startswith("baseline =")), scope)
-    assert len(scope["summary"]) == 3
+    assert set(scope["summary"]["Model"]) == set(names)
     monkeypatch.setattr(training, "fit_estimator", lambda *a: pytest.fail("unexpected refit"))
     exec(search, scope)

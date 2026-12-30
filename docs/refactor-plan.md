@@ -1179,3 +1179,17 @@ were changed. No reserved evaluation, merge, publication, promotion,
 deployment, or phase 8. The next pending gate is 7.2: resume the existing
 independent data checks without repeating them, and recover and compare
 the three missing historical locked references by authorized means.
+
+### Notebook 15 tuning scope — 2026-12-30
+
+The user discontinued EBM tuning because of runtime cost. Notebook 14
+retains its EBM results. Notebook 15 now compares inventory-free CatBoost
+(16 years) and logistic regression (10 years) with the original grids,
+50 configurations each, seed 42, three development folds and monthly
+Recall@Top10%. Partial EBM fits are excluded from this comparison.
+This decision does not establish the performance of a tuned EBM.
+The controller isolates caches by revision. Earlier caches remain intact
+and a new revision may require fresh fits. No search or reserved evaluation
+was run for this edit.
+Notebook 00 and 15 schema and syntax checks and the static Notebook 15
+contract test passed. The full training regression was not run.
