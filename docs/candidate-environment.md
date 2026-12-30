@@ -98,19 +98,37 @@ docker compose --env-file /dev/null -f compose.candidate.yaml exec \
 
 Open `colab/00_HYDROSIGHT.ipynb` in hosted Colab. Give only this controller
 access to your own read-only GitHub and R2 secrets listed below. Select
-**Runtime → Run all** to show the menu. Click **Executer** beside one
-notebook (01–14). Start with 01. Open a notebook heading below the menu to revisit its
-output. Each run replaces only its own panel. Reloading the menu or losing
-the runtime clears these in-memory panels. HTML tables scroll within the
-panel and keep their original values. Plain text stays unchanged.
-During a run, the selected button reads **En execution** and all
-buttons are disabled. A green ✓ indicates a successful run. Rerunning a
-notebook clears its mark until it succeeds again. Reloading the menu
-clears all marks. The controller
-uses the numbered sources from the refactor branch. It does not read or
-modify the numbered Drive notebooks. In a fresh VM it clones the branch
-once into `/content/hydrosight-course/source` and prints the revision. The
-same VM reuses that revision. For a newer revision use a fresh VM.
+**Runtime → Run all** and authorize the private Drive mount. The controller
+uses the numbered sources from the refactor branch. A fresh VM clones that
+branch into `/content/hydrosight-course/course-v1` and prints its revision.
+The same VM reuses that revision. Use a fresh VM to pick up new commits.
+
+Click **Executer** beside a notebook (01–14). Start with 01. All buttons
+are disabled while the selected button reads **En execution**. Expand a
+panel to revisit the latest attempt. HTML tables scroll within the panel.
+
+Keep `My Drive/hydrosight-candidate/course-v1` private and use one runtime
+at a time. Mounting Drive grants the runtime access to your files. Only
+run trusted code. Never share writable access to this folder or populate
+it with external files. Restored HTML and joblib model caches require a
+trusted source. The integrity check detects missing or inconsistent chunks;
+it does not authenticate files. The controller leaves the original project
+and numbered notebooks alone.
+
+Each completed code cell saves its streamed text and rich outputs under
+the checkout revision, lock digest, detection mode, notebook and UTC start
+time. The revision pins the data snapshot mapping. Only a successful worker
+exit writes the completion digest. After a lost VM, select **Run all** to
+restore the latest compatible panels and checks. Check Drive sync and free
+space. A sudden disconnect can lose writes still in flight. Earlier attempts
+remain in separate timestamped directories and consume storage.
+
+An incomplete panel has no green check. Verify the old runtime has stopped
+before retrying. **Executer** rebuilds Python state from the beginning.
+Compatible completed fits and searches can be reused under the existing
+cache and protocol rules. An interrupted fit must restart. This does not
+provide background execution, a live kernel snapshot or permanent storage
+for every local export.
 
 The controller installs uv into a private tools directory. It synchronizes
 a private virtual environment from the common lock, checks dependencies,
@@ -122,7 +140,7 @@ to read both private sources are required. Model searches can be long.
 
 Outputs stream into the controller. It skips browser downloads and
 external basemap tiles, retaining plotted data and local exports. Notebook
-14 writes its review JSON to a timestamped path in the course directory.
+14 writes its offline review JSON in its private attempt directory.
 The runner does not publish results. Individual notebooks retain their
 interactive setup for users who want to edit cells directly.
 
@@ -170,7 +188,7 @@ historical backups for exact original-runtime reproduction.
 
 Candidate data and caches are isolated by the full code commit and lock
 SHA-256. By default the Docker service persists its dedicated volume;
-Colab uses a disposable local candidate directory. For explicitly reviewed
+direct Colab mode uses a disposable local candidate directory. For explicitly reviewed
 parallel/resume work across runtimes, manually mount a separate candidate
 cache directory named `hydrosight-candidate` (never the historical
 `HYDROSIGHT` Drive directory) and set

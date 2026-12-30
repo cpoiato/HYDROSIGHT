@@ -54,6 +54,7 @@ def run(number):
                     if k in ("text/plain", "text/html", "image/png", "image/svg+xml")}
             if data:
                 print("\nHYDROSIGHT_DISPLAY " + json.dumps(data), flush=True)
+        print("\nHYDROSIGHT_CELL_END", flush=True)
     print(f"Notebook {number:02} completed.", flush=True)
 
 

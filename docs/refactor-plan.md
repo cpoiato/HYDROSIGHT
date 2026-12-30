@@ -845,3 +845,26 @@ test_candidate_environment and test_notebook_runtime. Simulated panel
 selection and reruns preserved the other output widgets. A pandas table
 retained its original HTML. Hosted rendering and memory use with long runs
 remain unverified. No numbered notebooks or scientific calculations changed.
+
+### Private Colab recovery and tracking review (2026-12-29)
+
+Verified the current Drive revision and all three controller sources against
+`0ea990f`. The worker signals each completed code cell. The controller
+saves cell output chunks by attempt and checks the complete stream digest
+on restore. Partial attempts never receive a completion mark. The private
+Drive mount also holds the existing candidate training caches and the
+offline Notebook 14 evidence. Retries rebuild state and may reuse completed
+fits or searches in 09, 10, 11, 13 and 14. No mid-fit resume is claimed.
+
+DVC still reads the pinned targets. The numbered 09–13 sources do not
+provide the same offline MLflow export as 14. Review compatible experiment
+metadata and deduplication rules before extending that exchange. No live
+imports, historical writes, protocol changes or numbered notebook edits.
+
+Notebook format validation and 52 tests passed in test_colab_controller,
+test_candidate_environment, test_notebook_runtime, test_cache_versions,
+test_shared_search and test_development_exchange. One IPython SQLite
+deprecation warning. Tests included simulated storage, a missing chunk,
+failed worker, lock change, menu restoration and a synthetic IPython cell
+failure. Hosted Drive sync, actual sleep, recovery across live Colab VMs,
+storage consumption and full training replay remain unverified.

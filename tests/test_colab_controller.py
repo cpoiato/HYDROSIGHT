@@ -34,6 +34,10 @@ def test_controller_reuses_checkout_and_leaves_host_untouched(tmp_path, monkeypa
     source = source.replace("/content/hydrosight-course", str(home))
     colab = ModuleType("google.colab")
     colab.userdata = Mock()
+    colab.drive = Mock()
+    drive = tmp_path / "MyDrive"
+    drive.mkdir()
+    source = source.replace("/content/drive/MyDrive", str(drive))
     colab.userdata.get.side_effect = lambda name: "test-" + name
     monkeypatch.setitem(sys.modules, "google.colab", colab)
     commands = []
@@ -41,8 +45,9 @@ def test_controller_reuses_checkout_and_leaves_host_untouched(tmp_path, monkeypa
     def run(args, **kwargs):
         commands.append(args)
         if args[:2] == ["git", "clone"]:
-            (home / "source").mkdir()
-            (home / "source/.python-version").write_text("3.13.18")
+            (home / "course-v1").mkdir()
+            (home / "course-v1/uv.lock").write_text("lock")
+            (home / "course-v1/.python-version").write_text("3.13.18")
         elif "pip" in args and "install" in args:
             assert "--target" in args
             binary = home / "uv-0.13.15/bin/uv"
@@ -56,7 +61,8 @@ def test_controller_reuses_checkout_and_leaves_host_untouched(tmp_path, monkeypa
         "refactor/course-simplification", "https://github.com/cpoiato/HYDROSIGHT.git",
         "", "test-revision"] * 2))
     process = Mock()
-    process.stdout = []
+    process.stdout = ["first test-HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY\n",
+                      "HYDROSIGHT_CELL_END\n", "second\n", "HYDROSIGHT_CELL_END\n"]
     process.wait.return_value = 0
     popen = Mock()
     popen.return_value.__enter__ = Mock(return_value=process)
@@ -65,8 +71,24 @@ def test_controller_reuses_checkout_and_leaves_host_untouched(tmp_path, monkeypa
     namespace = {}
     exec(source, namespace)
     assert not popen.called
+    _, _, store = namespace["open_store"]()
+    namespace.update(home=home, project=home / "course-v1", store=store)
     namespace["run_course"](1)
-    namespace["run_course"](2)
+    attempt, = (store / "01").iterdir()
+    assert namespace["replay"](attempt)
+    assert "test-HYDROSIGHT" not in (attempt / "cell-00001.json").read_text()
+    (attempt / "cell-00002.json").unlink()
+    assert not namespace["replay"](attempt)
+    (home / "course-v1/uv.lock").write_text("different lock")
+    assert namespace["open_store"]()[2] != store
+    (home / "course-v1/uv.lock").write_text("lock")
+    process.wait.return_value = 1
+    with pytest.raises(RuntimeError, match="stopped"):
+        namespace["run_course"](2)
+    partial, = (store / "02").iterdir()
+    assert (partial / "cell-00002.json").exists()
+    assert not namespace["replay"](partial)
+    assert popen.call_args.kwargs["env"]["HYDROSIGHT_CANDIDATE_CACHE_DIR"] == str(store / "training")
     with pytest.raises(ValueError):
         namespace["run_course"](15)
     assert sum("clone" in args for args in commands) == 1
@@ -76,7 +98,7 @@ def test_controller_reuses_checkout_and_leaves_host_untouched(tmp_path, monkeypa
     assert "test-HYDROSIGHT_GITHUB_TOKEN" not in str(popen.call_args.kwargs["env"])
 
 
-def test_menu_dispatches_one_notebook_per_click(monkeypatch):
+def test_menu_dispatches_one_notebook_per_click(monkeypatch, tmp_path):
     from unittest.mock import MagicMock
 
     widgets = MagicMock()
@@ -99,7 +121,7 @@ def test_menu_dispatches_one_notebook_per_click(monkeypatch):
         if number == 3:
             raise KeyboardInterrupt
 
-    namespace = {"run_course": run, "display": Mock()}
+    namespace = {"run_course": run, "display": Mock(), "open_store": lambda: (None, None, tmp_path)}
     exec("".join(json.loads(CONTROLLER.read_text())["cells"][2]["source"]), namespace)
     buttons = namespace["buttons"]
     checks = namespace["checks"]
@@ -130,6 +152,15 @@ def test_menu_dispatches_one_notebook_per_click(monkeypatch):
     assert "✓" in checks[-1].value
     assert not any(b.disabled for b in buttons)
 
+    for number in ("01", "02"):
+        (tmp_path / number / "20261229Z").mkdir(parents=True)
+    namespace["replay"] = lambda folder: folder.parent.name == "01"
+    exec("".join(json.loads(CONTROLLER.read_text())["cells"][2]["source"]), namespace)
+    assert "✓" in namespace["checks"][0].value
+    assert not namespace["checks"][1].value
+    assert list(namespace["panels"]) == [1, 2]
+    assert len(calls) == 15
+
 
 def test_controller_styles_tables_without_reformatting_data(monkeypatch):
     import pandas as pd
@@ -148,3 +179,17 @@ def test_controller_styles_tables_without_reformatting_data(monkeypatch):
     for data in ({"text/html": "<b>Title</b>"}, {"image/png": "image"}, {"text/plain": "log"}):
         namespace["show_output"](data)
         display.assert_called_with(data, raw=True)
+
+
+def test_worker_marks_only_completed_cells(monkeypatch, capsys):
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    import run_colab
+
+    cells = [{"cell_type": "code", "source": [line]} for line in (
+        'print("ok")', 'raise ValueError("interrupted")')]
+    monkeypatch.setattr(run_colab, "notebook_cells", lambda number: cells)
+    with pytest.raises(ValueError, match="interrupted"):
+        run_colab.run(1)
+    output = capsys.readouterr().out
+    assert output.count("HYDROSIGHT_CELL_END") == 1
+    assert "Notebook 01 completed." not in output
