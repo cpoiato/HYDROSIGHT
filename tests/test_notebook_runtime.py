@@ -375,7 +375,7 @@ def test_notebooks_reuse_modeling_and_keep_experiments(number):
 
 
 def test_notebook13_searches_every_panel_independently():
-    """The split workers together must perform the same eight independent jobs."""
+    """Colab alone and the two optional split workers cover the same eight jobs."""
     import pandas as pd
     from hydrosight.modeling import shared_search as shared
 
@@ -417,6 +417,19 @@ def test_notebook13_searches_every_panel_independently():
                 "E21": base + spatial + [diameter]}
     assert calls == {f"{family} {study}": features
                      for study, features in expected.items() for family in ("RF", "XGB")}
+
+    calls.clear()
+    scope["in_colab"] = True
+    exec("LOCAL = " + code[0].split("\nLOCAL = ")[1], scope)
+    assert scope["RUN_MODE"] == "ALL"
+    scope["jobs"] = shared.MODES[scope["RUN_MODE"]]
+    exec(loop, scope)
+    assert calls == {f"{family} {study}": features
+                     for study, features in expected.items() for family in ("RF", "XGB")}
+    collect = next(s for s in code if "shared_search.collect(" in s)
+    scope["shared_search"].collect = lambda *args: None
+    with pytest.raises(RuntimeError, match="Incomplete search"):
+        exec(collect, scope)
 
 
 def test_course_notebooks_have_clean_outputs_and_ordered_sections():

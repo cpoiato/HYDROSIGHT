@@ -868,3 +868,40 @@ deprecation warning. Tests included simulated storage, a missing chunk,
 failed worker, lock change, menu restoration and a synthetic IPython cell
 failure. Hosted Drive sync, actual sleep, recovery across live Colab VMs,
 storage consumption and full training replay remain unverified.
+
+### Colab evidence at 87213fe and Notebook 13 recovery
+
+Verified 345 cell chunks against all 14 latest completion digests. The
+worker reached the end of 13 while the split search was still incomplete.
+The second attempt reused RF E00. The previous Colab assignment excluded
+RF E13, RF E16 and RF E21. Those jobs were never assigned to that worker.
+
+Historical comparisons use stored output precision. The main counts for
+01–06 agree. Notebook 07 has a truncated historical table. Notebook 08
+checked five features or targets on 228,956 development rows. The old
+checks covered 306,952 rows. In 09 selected RF retained 25.43% recall
+but initial RF changed from 21.65% to 22.81%. The 10 ranking matches Drive.
+Compared with Drive, 3 of 11 displayed recalls changed in 11 and 36 of 46
+common displayed means changed in 12. The historical Drive 12 also includes
+two E21 entries absent from the Git comparison. The 13 XGBoost scores
+agree at three decimals, while RF E00 moved from 39.821% to 39.857%.
+The 14 offline export passed protocol validation. Against the verified
+archive, 57 of 64 rows agreed within 0.000001 pp and exact counts.
+Seven RF rows differ. CatBoost with 16 years and no inventory still leads
+at 43.975975%. These checks do not establish scientific parity.
+
+Verified the original Git blob at cdc000b and the independent Drive backup
+before editing the candidate. Notebook 13 now defaults to ALL in Colab.
+It requires all eight results before reporting success in that mode. Local
+and optional split assignments remain available. No estimator, budget,
+feature, ranking or data changes. Only the reviewed development panel and
+five compatible search results from 87213fe qualify for this one-time
+GPU-profile handoff. Do not transfer fitted estimators or completion marks.
+
+Notebook runtime, shared search, controller, environment and modeling
+tests passed (48 tests and three subtests, one IPython SQLite warning).
+Read the 228,956-row panel and checked all five result files with the
+original search signature and 30,192 validation rows per fold. Replayed
+the five jobs with fitting disabled and verified the incomplete ALL guard.
+The three missing fits and combined Colab evaluation remain pending.
+No reserved evaluation, MLflow import, publication or deployment.
