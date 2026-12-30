@@ -7,10 +7,11 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
+import tomllib
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-COURSE = Path("/content/drive/MyDrive/hydrosight-candidate/course-v1")
 TARGETS = (
     "data/pipeline/spatial_relationships/sector_diameter.parquet",
     "data/pipeline/feature_engineering/features.parquet",
@@ -18,15 +19,36 @@ TARGETS = (
 )
 
 
+def temporary_reader(folder, env):
+    """Install only the locked reader dependencies in a fresh Colab session."""
+    packages = {"botocore", "jmespath", "python-dateutil", "six", "urllib3", "pyyaml"}
+    lock = tomllib.loads((ROOT / "uv.lock").read_text())
+    selected = [p for p in lock["package"] if p["name"] in packages]
+    if len(selected) != len(packages) or {p["name"] for p in selected} != packages:
+        raise ValueError("Unexpected reader dependency selection.")
+    requirements = folder / "requirements.txt"
+    requirements.write_text("\n".join(
+        f"{p['name']}=={p['version']} " + " ".join("--hash=" + w["hash"] for w in p["wheels"])
+        for p in selected
+    ))
+    deps = folder / "deps"
+    subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
+                    "--no-cache-dir", "--no-deps", "--only-binary=:all:", "--require-hashes",
+                    "--target", str(deps), "-r", str(requirements)], env=dict(env), check=True)
+    env["PYTHONPATH"] = str(deps)
+    return [sys.executable, "-S"]
+
+
 def colab(secret, gpu):
-    """Use the idle controller's private worker without changing its kernel."""
+    """Use the idle course worker or an isolated reader. No Drive mount required."""
     python = ROOT.parent / ("gpu" if gpu else "cpu") / "bin/python"
-    if not COURSE.is_dir() or not python.is_file():
-        raise RuntimeError("Mount the private course Drive and prepare the course worker first.")
     names = ("HYDROSIGHT_R2_READ_ACCESS_KEY_ID", "HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY")
     env = {key: os.environ[key] for key in ("PATH", "HOME")}
-    env.update({name: secret(name) for name in names})
-    subprocess.run([str(python), "-I", __file__, "--course"], check=True, cwd=ROOT, env=env)
+    with TemporaryDirectory() as folder:
+        cmd = [str(python), "-I"] if python.is_file() else temporary_reader(Path(folder), env)
+        env["HYDROSIGHT_CANDIDATE_WORKSPACE"] = str(ROOT.parent / "hydrosight-candidate")
+        env.update({name: secret(name) for name in names})
+        subprocess.run([*cmd, __file__], check=True, cwd=ROOT, env=env)
 
 
 def references(lock):
@@ -120,13 +142,10 @@ def main():
     git(ROOT, "merge-base", "--is-ancestor", NB14_REVISION, "HEAD")
     items = tuple(references(git(ROOT, "show", f"{NB14_REVISION}:dvc.lock")))
     config = git(ROOT, "show", f"{NB14_REVISION}:.dvc/config")
-    if sys.argv[1:] == ["--course"] and COURSE.is_dir():
-        base = COURSE
-    elif not sys.argv[1:]:
-        base = Path(os.environ.get("HYDROSIGHT_CANDIDATE_WORKSPACE",
-                                   Path.home() / ".cache/hydrosight-candidate"))
-    else:
-        raise ValueError("Unexpected arguments or unavailable Drive.")
+    if sys.argv[1:]:
+        raise ValueError("No command-line arguments accepted.")
+    base = Path(os.environ.get("HYDROSIGHT_CANDIDATE_WORKSPACE",
+                               Path.home() / ".cache/hydrosight-candidate"))
     folder = base / "phase-7.2" / NB14_REVISION
     if ("hydrosight-candidate" not in base.resolve().parts
             or folder.resolve() != folder or folder.is_relative_to(ROOT)):

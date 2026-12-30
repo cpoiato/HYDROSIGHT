@@ -1234,8 +1234,9 @@ checks sizes and MD5 in memory and creates only missing files in a private
 `phase-7.2/<full snapshot SHA>/` folder. Existing files must match. No DVC
 cache, directory pull, pipeline, training or evaluation is involved.
 
-In an idle, prepared controller 00 session with the private course Drive
-mounted, run this in a scratch cell without saving notebook changes.
+In the idle refactored Colab controller 00, run only the setup definitions
+cell, then use a scratch cell without saving notebook changes. No Drive
+mount or notebook selection is needed.
 
 ```python
 import runpy
@@ -1243,7 +1244,10 @@ runpy.run_path(str(checkout()[1] / "scripts/read_r2_references.py"))["colab"](se
 ```
 
 The controller passes only its read credentials to its isolated worker.
-Check the private course-v1 reference folder before any retry. Docker
+If no course worker exists, install six hash-checked wheels from uv.lock
+in a temporary directory before reading secrets. Files stay under the
+runtime-local hydrosight-candidate directory. Check for verified files
+in the same session before retrying. Docker
 can use `python scripts/read_r2_references.py` in the candidate workspace
 with the two existing HYDROSIGHT read variables. Keep secrets out of Git,
 notebook outputs and logs.
@@ -1256,3 +1260,36 @@ read credentials. These checks do not establish live access or equivalence.
 The user reported Notebook 15 finished. The private 66231a1 GPU run
 20261230T164142324124Z contains a completion marker and six cell files.
 No results were evaluated. Phase 7.2 remains open.
+
+### Phase 7.2 — live R2 retrieval and cross-file check (2026-12-30)
+
+The Colab scratch cell used Python 3.13.18, an isolated checkout at
+4633bfd, the existing read-only Colab identity and six temporary,
+hash-checked dependencies from uv.lock. The reader fetched all three
+individual objects from R2. All byte counts and MD5s matched the pinned
+Notebook 14 lock above. Re-reading the local files confirmed the hashes.
+
+| Reference | Bytes | Rows × fields | SHA-256 |
+|---|---:|---:|---|
+| sector_diameter.parquet | 45,386 | 3,615 × 2 | b5a8aa4ef52accd46c87377e07eee530685843de84669ffddf9c361dfaa1a2aa |
+| features.parquet | 457,338 | 306,952 × 25 | 8b30ed5358d9e66d1410138580dcfbb8df41295ba95665712bef35f0956e136c |
+| validation_report.json | 1,450 | 3 top-level keys | d9e4cffac56a9427ae2fd3d470cfdb9a21649a084e705e850bd482edf1d36baf |
+
+Both Parquets use large string cell IDs and double weighted diameters.
+Reading only these columns, all 3,615 lookup IDs were unique. The 2,516
+feature IDs matched the lookup with zero missing keys. Arrow exact equality
+held for infra_diameter_weighted_mean across all 306,952 aligned rows.
+The JSON parsed with keys features, geographic_context and target_observation.
+No model fitting, target evaluation, listing, remote write or cache change.
+
+The successful scratch procedure is now available through the Drive-free
+Colab entry point above. Eight offline tests passed including fresh worker
+preparation. The packaged wrapper was tested offline. The live read used
+the original CLI with scratch setup. No broad Drive mount was granted.
+Temporary files expire with the VM. R2 remains the source of record.
+
+This resolves reference access. The internal diameter check does not prove
+candidate equivalence. Keep 7.2 open for comparison against equivalent
+reconstructions, six-stage and separate training checks, and historical
+versus modeling cutoff verification. Do not repeat the access test as
+a prerequisite or infer a missing artifact from an expired runtime.

@@ -79,7 +79,6 @@ def test_denied_and_bad_endpoint(tmp_path):
 
 
 def test_controller_reuses_worker_without_inheriting_host_credentials(tmp_path, monkeypatch):
-    monkeypatch.setattr(reader, "COURSE", tmp_path)
     monkeypatch.setattr(reader, "ROOT", tmp_path / "revision")
     python = tmp_path / "gpu/bin/python"
     python.parent.mkdir(parents=True)
@@ -89,7 +88,33 @@ def test_controller_reuses_worker_without_inheriting_host_credentials(tmp_path, 
     monkeypatch.setattr(reader, "subprocess", SimpleNamespace(run=run))
     reader.colab(lambda key: "test-only", True)
     args, kwargs = run.call_args
-    assert args[0] == [str(python), "-I", reader.__file__, "--course"]
-    assert set(kwargs["env"]) == {"HOME", "PATH", "HYDROSIGHT_R2_READ_ACCESS_KEY_ID",
+    assert args[0] == [str(python), "-I", reader.__file__]
+    assert set(kwargs["env"]) == {"HOME", "PATH", "HYDROSIGHT_CANDIDATE_WORKSPACE",
+                                  "HYDROSIGHT_R2_READ_ACCESS_KEY_ID",
                                   "HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY"}
     assert "test-only" not in str(args)
+
+
+def test_new_runtime_prepares_only_locked_wheels_before_reading_secrets(tmp_path, monkeypatch):
+    project = tmp_path / "revision"
+    project.mkdir()
+    (project / "uv.lock").write_bytes((reader.ROOT / "uv.lock").read_bytes())
+    monkeypatch.setattr(reader, "ROOT", project)
+    events = []
+
+    def run(cmd, *, env, check, **kwargs):
+        if "pip" in cmd:
+            assert set(env) == {"HOME", "PATH"}
+            assert "--require-hashes" in cmd and "--no-deps" in cmd and "--target" in cmd
+            lines = reader.Path(cmd[-1]).read_text().splitlines()
+            assert len(lines) == 6 and all("--hash=sha256:" in line for line in lines)
+            events.append("install")
+        else:
+            assert cmd == [reader.sys.executable, "-S", reader.__file__]
+            assert env["HYDROSIGHT_CANDIDATE_WORKSPACE"] == str(tmp_path / "hydrosight-candidate")
+            assert env["HYDROSIGHT_R2_READ_ACCESS_KEY_ID"] == "test-only"
+            events.append("read")
+
+    monkeypatch.setattr(reader, "subprocess", SimpleNamespace(run=run))
+    reader.colab(lambda key: events.append("credential") or "test-only", False)
+    assert events == ["install", "credential", "credential", "read"]
