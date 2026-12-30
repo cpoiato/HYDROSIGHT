@@ -90,7 +90,7 @@ def test_controller_reuses_checkout_and_leaves_host_untouched(tmp_path, monkeypa
     partial, = (store / "02").iterdir()
     assert (partial / "cell-00002.json").exists()
     assert not namespace["replay"](partial)
-    assert popen.call_args.kwargs["env"]["HYDROSIGHT_CANDIDATE_CACHE_DIR"] == str(store / "training")
+    assert popen.call_args.kwargs["env"]["HYDROSIGHT_CANDIDATE_CACHE_DIR"] == str(store / "training/02")
     with pytest.raises(ValueError):
         namespace["run_course"](15)
     assert sum("clone" in args for args in commands) == 1
@@ -99,6 +99,28 @@ def test_controller_reuses_checkout_and_leaves_host_untouched(tmp_path, monkeypa
     assert popen.call_args.args[0] == [str(home / "cpu/bin/python"), "-u", "scripts/run_colab.py", "2"]
     assert "test-HYDROSIGHT_GITHUB_TOKEN" not in str(popen.call_args.kwargs["env"])
 
+    process.wait.return_value = 0
+    namespace["PARALLEL_RF_FOLDS"] = True
+    namespace["run_course"](13)
+    assert popen.call_args.kwargs["env"]["HYDROSIGHT_PARALLEL_RF_FOLDS"] == "1"
+    assert popen.call_args.kwargs["env"]["HYDROSIGHT_CANDIDATE_CACHE_DIR"] == str(store / "training/13")
+    other = store / "training/01/keep"
+    other.touch()
+    marker = store / "training/02/old.npz"
+    marker.touch()
+    process.wait.return_value = 0
+    namespace["run_course"](2)
+    assert marker.exists()
+    namespace["run_course"](2, force=True)
+    assert other.exists() and not marker.exists()
+    assert not list((store / "02").glob("*/previous-cache"))
+    marker.touch()
+    process.wait.return_value = 1
+    with pytest.raises(RuntimeError, match="stopped"):
+        namespace["run_course"](2, force=True)
+    assert other.exists() and not marker.exists()
+    assert len(list((store / "02").glob("*/previous-cache/old.npz"))) == 1
+
 
 def test_menu_dispatches_one_notebook_per_click(monkeypatch, tmp_path):
     from unittest.mock import MagicMock
@@ -106,12 +128,14 @@ def test_menu_dispatches_one_notebook_per_click(monkeypatch, tmp_path):
     widgets = MagicMock()
     widgets.HTML.side_effect = lambda value, **kwargs: Mock(value=value)
     widgets.Output.side_effect = MagicMock
+    widgets.Checkbox.side_effect = lambda **kwargs: Mock(disabled=False, **kwargs)
     widgets.Button.side_effect = lambda **kwargs: Mock(disabled=False, **kwargs)
     monkeypatch.setitem(sys.modules, "ipywidgets", widgets)
     calls = []
 
-    def run(number):
-        assert all(b.disabled for b in buttons)
+    def run(number, *, force):
+        assert all(b.disabled for b in buttons + options)
+        assert force == (number in (2, 3, 13))
         assert results.children[results.selected_index] is panels[number]
         assert panels[number].__enter__.called
         assert buttons[number - 1].description == "En execution"
@@ -127,6 +151,10 @@ def test_menu_dispatches_one_notebook_per_click(monkeypatch, tmp_path):
     exec("".join(json.loads(CONTROLLER.read_text())["cells"][2]["source"]), namespace)
     buttons = namespace["buttons"]
     checks = namespace["checks"]
+    options = namespace["retrain"]
+    assert len(options) == 14 and not any(o.value for o in options)
+    for number in (2, 3, 13):
+        options[number - 1].value = True
     panels = namespace["panels"]
     results = namespace["results"]
     assert not calls and len(buttons) == 14
@@ -138,7 +166,8 @@ def test_menu_dispatches_one_notebook_per_click(monkeypatch, tmp_path):
         assert calls == list(range(1, number + 1))
         expected = {2: "Failed", 3: "Interrupted"}.get(number, "Completed")
         assert expected in namespace["status"].value
-        assert not any(b.disabled for b in buttons)
+        assert not any(b.disabled for b in buttons + options)
+        assert not options[number - 1].value
         assert all(b.description == "Executer" for b in buttons)
         assert ("✓" in checks[number - 1].value) == (expected == "Completed")
         assert "✓" in checks[0].value

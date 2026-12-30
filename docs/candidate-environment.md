@@ -110,6 +110,41 @@ Click **Executer** beside a notebook (01–14). Start with 01. All buttons
 are disabled while the selected button reads **En execution**. Expand a
 panel to revisit the latest attempt. HTML tables scroll within the panel.
 
+#### Resume or rebuild
+
+Leave **Forcer le réentraînement** unchecked to resume. Check it on a
+single row and click **Executer** to rebuild that notebook. The option
+resets after the attempt. All cells run in either case. Exploratory
+notebooks without fitted models simply recompute their analysis.
+The pinned DVC inputs and environment are still reusable.
+
+Each notebook owns a directory under `training/<number>` in the current
+revision and runtime profile. A forced run moves its previous cache into
+the attempt folder, starts empty and removes the displaced cache on
+success. If interrupted, the old cache remains inactive. Leave the box
+unchecked to resume the new partial work. No other notebook's cache or
+historical output is removed. For 13, forcing a run repeats all eight
+searches, including the five previously completed ones.
+
+#### Notebook 13 CPU settings
+
+The default forest uses all available CPUs for one fold at a time.
+To try parallel folds, enable **PARALLEL_RF_FOLDS** before running the
+menu. At least three available CPUs are required. Three threads each
+train one fold with a third of the available CPUs (rounded down).
+Each forest predicts with one worker in this mode to keep tree addition
+order fixed. Fewer than three CPUs retain sequential folds. Parallel
+training can increase peak memory. Keep the same setting and CPU count
+when resuming to maximize checkpoint reuse.
+
+The controller stores validation labels and probabilities for each
+Random Forest fold instead of transferring the fitted trees. Completed
+searches retain the existing result format. The monthly ranking, 50
+configurations and three validation folds are unchanged. These are
+development outputs only. A GPU can help XGBoost. Random Forest uses CPU.
+
+#### Private storage
+
 Keep `My Drive/hydrosight-candidate/course-v1` private and use one runtime
 at a time. Mounting Drive grants the runtime access to your files. Only
 run trusted code. Never share writable access to this folder or populate

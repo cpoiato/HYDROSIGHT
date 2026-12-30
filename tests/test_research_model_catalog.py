@@ -215,3 +215,46 @@ def test_collect_requires_all_enabled_jobs(tmp_path):
         tmp_path, validation, signature, notebook_id=14,
     )
     assert tuple(predictions) == tuple(scores) == tuple(params) == tuple(recalls) == shared.get_jobs(14)
+
+
+@pytest.mark.parametrize("cpus, parallel", [(2, True), (6, True), (6, False)])
+def test_controller_forest_checkpoints_match_standard_search(tmp_path, monkeypatch, cpus, parallel):
+    """Use tiny synthetic folds only. No course dataset or notebook execution."""
+    folds = fixture_folds()
+    normal, compact = tmp_path / "normal", tmp_path / "compact"
+    monkeypatch.setitem(config.CACHE_DIRS, "V3", tmp_path / "trees")
+    estimator, _ = shared.search_settings("RF", 19, "cpu")
+    estimator.set_params(n_jobs=1, n_estimators=5)
+    monkeypatch.setattr(shared, "search_settings", lambda *_: (estimator, {"max_depth": [2, 4]}))
+    monkeypatch.delenv("HYDROSIGHT_COLAB_WORKER", raising=False)
+    monkeypatch.setenv("HYDROSIGHT_PARALLEL_RF_FOLDS", str(int(parallel)))
+    monkeypatch.setattr(training.joblib, "cpu_count", lambda: cpus)
+    signature = shared.protocol("synthetic", 2)
+    job = "RF E00"
+    shared.run_search(normal, job, folds, signature, 2, "cpu", True)
+    monkeypatch.setenv("HYDROSIGHT_COLAB_WORKER", "1")
+    shared.run_search(compact, job, folds, signature, 2, "cpu", True)
+    original = shared.read_result(normal, job, folds[5], signature)
+    resumed = shared.read_result(compact, job, folds[5], signature)
+    assert original[2] == resumed[2]
+    for fold in folds[5]:
+        for index in (0, 1):
+            np.testing.assert_array_equal(original[index][fold], resumed[index][fold])
+    files = list((compact / "fold_predictions").glob("*.npz"))
+    assert len(files) == 6
+    (compact / "RF_E00.npz").unlink()
+    files[0].unlink()
+    from unittest.mock import Mock
+    fit = Mock(wraps=training.fit_estimator)
+    monkeypatch.setattr(training, "fit_estimator", fit)
+    shared.run_search(compact, job, folds, signature, 2, "cpu", True)
+    assert fit.call_count == 1
+    assert fit.call_args.args[0].n_jobs == (2 if parallel and cpus == 6 else 1)
+    (compact / "RF_E00.npz").unlink()
+    shared.run_search(compact, job, folds, signature, 2, "cpu", False)
+    assert fit.call_count == 1
+    assert fit.call_args.args[0].n_jobs == (2 if parallel and cpus == 6 else 1)
+    (compact / "RF_E00.npz").unlink()
+    folds[8][1] = folds[8][1].iloc[::-1]
+    with pytest.raises(training.CacheMiss):
+        shared.run_search(compact, job, folds, signature, 2, "cpu", False)

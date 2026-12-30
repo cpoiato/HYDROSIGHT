@@ -924,3 +924,37 @@ The local RF E13 search was stopped at user request after 22 completed
 configurations. No new search result was produced. RF E13, E16 and E21
 remain pending. Only the previously validated panel and five finished
 searches qualify for the GPU cache handoff. No completion flag was copied.
+
+### Per-notebook retraining and optional forest parallelism
+
+Verified controller sources against fa6a357 and the existing Drive
+revision (GPU detection enabled on Drive). Each row has an unchecked,
+single-use **Forcer le réentraînement** option. Training caches are now
+isolated by notebook as well as revision, lock and profile. A forced run
+sets the old cache aside until success. A retry without forcing can reuse
+the new partial work. The five validated search files and matching
+development panel remain eligible for the Notebook 13 GPU profile only.
+
+For controller-driven Notebook 13 forests, save validation labels and
+probabilities per fit instead of the fitted trees. The key binds training
+inputs, estimator, library versions and validation features in order.
+Completed jobs retain the existing NPZ contract. The optional
+PARALLEL_RF_FOLDS setting divides CPUs across three folds when possible.
+The original 50 configurations, seed, monthly selection and recall remain
+unchanged. Fixed-order prediction in parallel mode addresses a 1.11e-16
+difference observed in a synthetic exact-equality test with threaded
+prediction. Retraining from scratch still requires all eight searches.
+
+Local synthetic timing only (nine CPUs, 24,000 rows, 21 columns, three
+folds, 60 trees per fit, three trials per mode). Median fit and predict
+time was 4.046 s with sequential folds and 2.978 s with parallel folds.
+The three saved tree files used 2,163,097 bytes versus 193,530 bytes for
+the prediction checkpoints. No real Notebook 13 execution, hosted timing,
+full scientific parity or completion of the pending forests is claimed.
+
+Notebook format and cell compilation passed. The 72 targeted tests across
+controller, candidate environment, notebook runtime, shared searches,
+cache versions, model integration and research catalog passed with one
+IPython SQLite warning. Coverage includes isolated forced retries,
+successful cache replacement, disabled controls, two-CPU fallback,
+exact synthetic prediction and score comparisons, and one missing fold.

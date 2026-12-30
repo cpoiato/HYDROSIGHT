@@ -3,6 +3,7 @@ from copy import deepcopy
 from hashlib import sha256
 from importlib import import_module, metadata
 import json
+import os
 from pathlib import Path
 import platform
 
@@ -184,14 +185,21 @@ def run_search(folder, name, folds, signature, n_iter, device, allow_fit, *, not
         raise ValueError(f"Unexpected predictor order for {name}")
     estimator, grid = search_settings(family, width, device)
     group = None if notebook_id == 13 else _cache_group(notebook_id, signature, family)
+    prediction_dir = None
+    if notebook_id == 13 and family == "RF" and os.environ.get("HYDROSIGHT_COLAB_WORKER") == "1":
+        prediction_dir = folder / "fold_predictions"
     search = training.run_randomized_search(
-        estimator, grid, name, folds, version="V3", n_iter=n_iter, allow_fit=allow_fit, cache_group=group
+        estimator, grid, name, folds, version="V3", n_iter=n_iter, allow_fit=allow_fit,
+        cache_group=group, prediction_dir=prediction_dir,
     )
     training.display_search_results(search, limit=3)
-    winner = clone(estimator).set_params(**search.best_params_)
-    _, labels, scores = training.train_model(
-        winner, folds, name, version="V3", allow_fit=False, cache_group=group,
-    )
+    if prediction_dir is not None:
+        labels, scores = search.best_labels_, search.probabilities_[search.best_index_]
+    else:
+        winner = clone(estimator).set_params(**search.best_params_)
+        _, labels, scores = training.train_model(
+            winner, folds, name, version="V3", allow_fit=False, cache_group=group,
+        )
     info = dict(name=name, signature=signature, params=search.best_params_,
                 recall=search.best_score_, search=search.cv_results_,
                 device=_device(family, device), host=platform.machine(),

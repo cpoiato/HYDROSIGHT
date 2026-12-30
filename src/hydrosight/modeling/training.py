@@ -7,6 +7,8 @@ By default, a missing fit raises CacheMiss instead of starting training.
 """
 
 import hashlib
+import os
+from concurrent.futures import ThreadPoolExecutor
 import platform
 from functools import partial
 from contextlib import contextmanager
@@ -212,9 +214,50 @@ def train_model(estimator, folds, experiment_name, *, version, features=None,
     return models, predictions, probabilities
 
 
+def _prediction_folds(estimator, folds, name, directory, allow_fit, force_fit):
+    """Checkpoint validation outputs instead of serializing each forest."""
+    x_train, y_train, x_val = folds[6:9]
+    cpus = joblib.cpu_count()
+    parallel = os.environ.get("HYDROSIGHT_PARALLEL_RF_FOLDS") == "1" and cpus >= len(x_train)
+    if parallel:
+        estimator = clone(estimator).set_params(n_jobs=cpus // len(x_train))
+
+    def predict(fold):
+        train, rows = x_train[fold], x_val[fold]
+        key = _cache_key(estimator, train, y_train[fold])
+        path = directory / f"{key}-{joblib.hash(rows)}.npz"
+        if path.is_file() and not force_fit:
+            with np.load(path, allow_pickle=False) as saved:
+                pred, score = saved["labels"], saved["scores"]
+            if (pred.shape != (len(rows),) or score.shape != pred.shape
+                    or not np.isin(pred, [0, 1]).all()
+                    or not ((score >= 0) & (score <= 1)).all()):
+                raise ValueError(f"Invalid validation checkpoint: {path}")
+        else:
+            if not allow_fit and not force_fit:
+                raise CacheMiss(f"{name}: missing fold {fold} predictions.")
+            model = fit_estimator(estimator, train, y_train[fold], f"{name}_fold_{fold}")
+            if parallel:
+                # Accumulate tree probabilities in a fixed order for tied scores.
+                model.set_params(n_jobs=1)
+            pred = model.predict(rows)
+            score = positive_probability(model, rows)
+            with atomic_output(path) as temp, temp.open("wb") as stream:
+                np.savez(stream, labels=pred, scores=score)
+        return pred, score
+
+    if parallel:
+        with ThreadPoolExecutor(max_workers=len(x_train)) as pool:
+            outputs = list(pool.map(predict, x_train))
+    else:
+        outputs = [predict(fold) for fold in x_train]
+    return ({f: pred for f, (pred, _) in zip(x_train, outputs)},
+            {f: score for f, (_, score) in zip(x_train, outputs)})
+
+
 def run_randomized_search(estimator, param_dist, experiment_name, folds, *,
                           version, device="cpu", n_iter=None, allow_fit=False, force_fit=False,
-                          cache_group=None):
+                          cache_group=None, prediction_dir=None):
     """Rank sampled fits by mean Recall@Top10% on the same folds as Notebook 09.
 
     Reuse compatible fold fits only. Earlier search summaries used a different
@@ -226,14 +269,20 @@ def run_randomized_search(estimator, param_dist, experiment_name, folds, *,
     )
     if tqdm is not None:
         samples = tqdm(samples, desc=experiment_name, unit="config")
-    rows, scores = [], {}
+    rows, scores, labels = [], {}, {}
     for index, params in enumerate(samples):
         candidate = clone(estimator).set_params(**params)
-        _, _, proba = train_model(
-            candidate, folds, f"{experiment_name}_{index}",
-            version=version, allow_fit=allow_fit, force_fit=force_fit,
-            cache_group=cache_group,
-        )
+        name = f"{experiment_name}_{index}"
+        if prediction_dir is None:
+            _, pred, proba = train_model(
+                candidate, folds, name, version=version, allow_fit=allow_fit,
+                force_fit=force_fit, cache_group=cache_group,
+            )
+        else:
+            pred, proba = _prediction_folds(
+                candidate, folds, name, prediction_dir, allow_fit, force_fit
+            )
+            labels[index] = pred
         scores[index] = proba
         results = prepare_prediction_results(folds[5], proba)
         recall = calculate_recall_top10(results, verbose=False)
@@ -252,6 +301,7 @@ def run_randomized_search(estimator, param_dist, experiment_name, folds, *,
         cv_results_=table.to_dict("list"), best_index_=best,
         best_params_=rows[best]["params"], best_score_=mean[best],
         probabilities_=scores, estimator=estimator, cache_group=cache_group,
+        best_labels_=labels.get(best),
     )
 
 
