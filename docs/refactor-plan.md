@@ -15,7 +15,7 @@ Times are Toronto local. Update this table after each verified change. Check rem
 |4 MLflow|Dec 29 2026 06:49|Validated on isolated MLflow and PostgreSQL|Prefer native MLflow APIs. Keep local Docker/PostgreSQL and one offline Colab exchange path with idempotent import. Preserve historical importers until verified, registry and review controls.|
 |5 Operations and MLOps|Dec 29 2026 08:49|Validated on offline operational contracts|Unify research and operations. Simplify training, approved prediction, monitoring and retraining criteria. Distinguish drift from six-month delayed performance. No model changes or live deployment.|
 |6 CI/CD and Docker|Dec 29 2026 10:49|Validated on offline CI and Docker contracts|Simplify workflows, Docker, dependencies and commands. Separate PR tests, validated data pipeline and approved delivery. Preserve permission boundaries, avoid triggering publication.|
-|7 Full validation|Dec 29 2026 12:49|7.1–7.3 closed, 7.4–7.5 partial, independent 7.6 checks next|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
+|7 Full validation|Dec 29 2026 12:49|7.1–7.3 closed, 7.4–7.6 partial, independent 7.7 checks next|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
 
 ## Phase 1 checkpoint — 2026-12-29
 
@@ -1562,3 +1562,55 @@ image consumption or recovery after an actual job failure. Keep 7.5
 open for those checks and reviewed delivery evidence without publication.
 No registry or R2 writes, approval, deployment or workflow dispatch.
 Proceed to independent phase 7.6 work next. Retain 7.4 and deferred drift.
+
+### 2026-12-30 — Phase 7.6 candidate startup (partial)
+
+Base 87f9568. From the updated isolated checkout on macOS run
+`bash scripts/start_hydrosight.sh`. Requires Git, Docker Desktop with
+Compose v2 supporting environment-backed secrets and --wait, and curl.
+The launcher starts Docker Desktop if needed, waits up to 180 seconds
+for its local engine, validates both Compose projects and checks project
+ownership before starting services. It preserves existing containers and
+volumes, verifies the workspace revision and locked Python dependencies,
+checks SQL authentication and probes HTTP readiness. It never pulls data,
+trains, publishes or changes the historical stack.
+
+Use an existing candidate-only credential from the unlocked macOS
+Keychain (generic password service `hydrosight-mlflow-candidate`, account
+`mlflow`) or a secure manager injecting `HYDROSIGHT_CANDIDATE_DB_PASSWORD`.
+This is a lookup convention, not evidence that such an item exists.
+No prompt, password generation, historical .env.mlflow fallback or printed
+credential. The candidate override supplies the password through a Compose
+secret to PostgreSQL and MLflow. The backend URI contains no password.
+The base historical Compose file is unchanged.
+
+Expected local URLs are http://127.0.0.1:8888/ (authenticated Jupyter)
+and http://127.0.0.1:5051/ (candidate MLflow). PostgreSQL has no host
+port. On failure inspect the reported stage and retry after correction.
+Existing containers are never automatically recreated. For a stale
+image, checkout or secret, preserve active sessions and candidate data
+before separately reviewing any recreation. Do not reset volumes.
+An interrupted launch may leave a Git-local hydrosight-start.lock
+directory. Verify no launch is active before removing a stale lock.
+
+- Bash syntax and ShellCheck passed. Eight automated tests passed with
+  simulated Mac, Keychain, Docker and HTTP commands, including cold and
+  warm launches, retries, missing credential, remote engine, foreign
+  checkout, build, dependency and SQL failures. Test markers did not
+  appear in captured output or argument traces.
+- Real Compose 2.39.4 rendering rejected a missing credential and verified
+  the merged candidate mounts, isolated volume names, loopback binding
+  and absence of the supplied marker in rendered configuration.
+- Independent Linux processes with Python 3.13.18: Jupyter Server 2.21.1
+  /login returned 200. Exercised the candidate entrypoint with temporary
+  paths, loopback addresses, one worker and a disposable database. MLflow
+  3.19.0 /health returned 200 before and after a server restart. SELECT 1
+  and the experiments table check passed both times. Used SCRAM over TCP
+  with PostgreSQL 16.2 because the scratch filesystem refused Unix sockets.
+  Stopped the isolated services. No historical data or credentials used.
+
+Keep 7.6 open for a real Mac reboot, Keychain lookup, Docker Desktop,
+PostgreSQL 17, runtime secret mounting and warm restart with the intended
+candidate volumes. The Linux environment has no Docker engine or macOS
+Keychain. Proceed with independent 7.7 checks next. Preserve earlier
+open items and the deferred drift gate.
