@@ -1087,3 +1087,25 @@ IPython warning. Both notebook and controller schema/compilation passed.
 No full Notebook 15 execution or fitted result is claimed. No test-period
 evaluation, promotion, R2 write, historical store or model changes.
 Phase 7.1 and 7.2 remain partial under the previous checkpoints.
+
+### Notebook 15 history loading correction (2026-12-30)
+
+The user reported a Colab failure at build_v4 before any fitting. The
+environment and pinned snapshot initialization succeeded. The cause was
+using load_break_history with its V3 default HISTORY_START (2011-01-01)
+for an experiment requiring sixteen years of history. Restored the exact
+Notebook 14 read, explicit 2000-01-01 through development outcomes cutoff,
+and validation sequence in Notebook 15. The default loader, V4 builder,
+data, estimators, caches and controller remain unchanged.
+
+Verified the existing Drive Notebook 15 backup (SHA-256
+7aa220a585cbafbdd069e56d91c78904343637357a1f6bfc8189fee2b0aa7690).
+Regression tests cover the 2000 start, exclusion of pre-2000 breaks and
+post-development outcomes, and both older count blocks. Rebuilt the
+real saved 228,956-row development panel with the available offline
+history for 2000–2023. Both older count columns matched the existing
+V4 reconstruction exactly by sector-month key. Validation fold positive
+counts were 921, 930 and 965. Ten targeted tests passed (one IPython
+deprecation warning). No actual Notebook 15 fitting, reserved evaluation
+or publication. The next live Colab execution will confirm the fix on
+the pinned Notebook 14 snapshot.
