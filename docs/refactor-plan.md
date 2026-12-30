@@ -15,7 +15,7 @@ Times are Toronto local. Update this table after each verified change. Check rem
 |4 MLflow|Dec 29 2026 06:49|Validated on isolated MLflow and PostgreSQL|Prefer native MLflow APIs. Keep local Docker/PostgreSQL and one offline Colab exchange path with idempotent import. Preserve historical importers until verified, registry and review controls.|
 |5 Operations and MLOps|Dec 29 2026 08:49|Validated on offline operational contracts|Unify research and operations. Simplify training, approved prediction, monitoring and retraining criteria. Distinguish drift from six-month delayed performance. No model changes or live deployment.|
 |6 CI/CD and Docker|Dec 29 2026 10:49|Validated on offline CI and Docker contracts|Simplify workflows, Docker, dependencies and commands. Separate PR tests, validated data pipeline and approved delivery. Preserve permission boundaries, avoid triggering publication.|
-|7 Full validation|Dec 29 2026 12:49|7.1 and 7.2 closed, 7.3 next|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
+|7 Full validation|Dec 29 2026 12:49|7.1–7.3 closed, 7.4 next|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
 
 ## Phase 1 checkpoint — 2026-12-29
 
@@ -1383,3 +1383,52 @@ integration checks in 7.8. Acceptance of the input differences does not
 establish model equivalence or authorize publication.
 
 Phase 7.2 is closed. Resume at 7.3 in the next cycle.
+
+### Phase 7.3 — isolated tracking and registry validation (2026-12-30)
+
+Validated at 983500a with Python 3.13.18, MLflow 3.19.0, SQLAlchemy
+2.1.10, psycopg2-binary 2.9.13 and disposable PostgreSQL 16.2. Unix
+socket creation was unavailable, so the test used SCRAM authentication
+over loopback and a private temporary artifact store. Both services and
+clients ran together in one isolated session. No Docker claim, historical
+tracking access, reserved evaluation, fitting or search execution.
+
+Used the actual course-v1 exports rather than the archived CSV replay.
+Notebook 13 revision b807c52 supplied the eight saved NPZs. Their panel
+matched the previously verified 87213fe development file (SHA-256
+a875147d24729f32f32561245a8db3877ea4ff63044fe06b2af6e7a2f85a92ed).
+The importer verified the search signature, 400 saved trials and three
+validation folds. Notebook 14 revision 87213fe supplied notebook_results
+from 20261230T024810951369Z. Its JSON SHA-256 was
+4c55aaf30468c3c22fede50dc293110d86ed8b257b463d52a2ab6a3c33c193e6.
+A deliberately incorrect digest was rejected before import.
+
+| Development source | Created | Created on repeat | Reused | Artifacts checked |
+|---|---:|---:|---:|---:|
+| Notebook 13 | 8 | 0 | 8 | 16 |
+| Notebook 14 | 64 | 0 | 64 | 64 |
+
+All 72 run IDs remained stable. Verified 2,112 parameter values, 1,704
+metrics and 692 expected tags against the source records. Downloaded and
+compared 72 evidence JSON objects and checked all eight NPZ hashes.
+PostgreSQL counts matched the tracking API.
+
+A separate registry check used one real Notebook 14 development cache
+artifact (logistic regression pipeline, SHA-256
+57a9bf0c05b7be2bedc2d9fd7ccd758e179de95a7a96c73f704a430059cb0ae0).
+Kept the Joblib bytes opaque, without deserialization or a serving claim.
+The registry helper created one READY version, reused it on repeat and
+rejected conflicting approval metadata. After restarting both services,
+recovered the development IDs and version, verified the artifact digest
+and recorded integrity review only. PostgreSQL showed 73 finished runs
+including the registry check, one version and zero aliases. Stage remained
+None, approval remained not_approved and production_approved stayed false.
+The live approval state caused predict_approved to reject the request
+before loading the artifact. No release approval, promotion or deployment.
+
+Targeted pytest checks covered tracking, experiment import, final-model
+import, development exchange and the approval guard (44 passes and three
+subtests). The initially skipped XGBoost guard passed separately with
+the pinned XGBoost 3.5.0. Verified service shutdown. This check covers
+technical review and enforcement only. Any positive release decision
+requires independent authorization. Phase 7.3 is closed. Resume at 7.4.
