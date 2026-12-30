@@ -15,7 +15,7 @@ Times are Toronto local. Update this table after each verified change. Check rem
 |4 MLflow|Dec 29 2026 06:49|Validated on isolated MLflow and PostgreSQL|Prefer native MLflow APIs. Keep local Docker/PostgreSQL and one offline Colab exchange path with idempotent import. Preserve historical importers until verified, registry and review controls.|
 |5 Operations and MLOps|Dec 29 2026 08:49|Validated on offline operational contracts|Unify research and operations. Simplify training, approved prediction, monitoring and retraining criteria. Distinguish drift from six-month delayed performance. No model changes or live deployment.|
 |6 CI/CD and Docker|Dec 29 2026 10:49|Validated on offline CI and Docker contracts|Simplify workflows, Docker, dependencies and commands. Separate PR tests, validated data pipeline and approved delivery. Preserve permission boundaries, avoid triggering publication.|
-|7 Full validation|Dec 29 2026 12:49|Validation incomplete|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
+|7 Full validation|Dec 29 2026 12:49|Validation incomplete; 7.1 closed|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
 
 ## Phase 1 checkpoint — 2026-12-29
 
@@ -1129,3 +1129,53 @@ two configurations per family across three folds, including both original
 first CatBoost samples, rendered the summary and replayed without refitting.
 No full search, hosted Colab run, reserved assessment or cache migration.
 The new revision uses its own cache folder.
+
+### Phase 7.1 operational closeout — 2026-12-30
+
+**Status: validated and closed for the candidate environment.** The evidence
+below supersedes the earlier partial environment checkpoints only. Phase 7
+as a whole remains open. The verified remote branch head at the start of
+this documentation-only closeout was
+`74dcca30d38d4e2fb0b37d39ed2a7630010fe86a`.
+
+Evidence supplied by the user in the Mac terminal log on 2026-12-30:
+
+- The checkout fast-forwarded to 74dcca3 on
+  `refactor/course-simplification`. The candidate Docker workspace built
+  successfully (54.6 s) using Python 3.13.18 slim-bookworm, base image
+  digest `sha256:e7eb637a371cde6969075753238611dfda78dc9eeea4b5790708ebf4f1a`.
+  The local image built and the workspace container started. The locked
+  build includes the installed dependency compatibility check.
+- The container environment verifier resolved 261 packages and reported
+  `Python 3.13.18; 238 locked distributions verified.` The targeted
+  `test_candidate_environment.py` and `test_docker_dev_contract.py`
+  execution reported 26 passed in 4.84 s. This is actual user-run Docker
+  evidence, not an offline simulation or an execution by the documenting
+  agent. The initial directory change failed because the user was already
+  in the candidate checkout; the subsequent Git and Docker commands succeeded.
+
+Additional operational validation explicitly confirmed by the user on
+2026-12-30 (confirmation, not independently collected command output):
+fresh Colab session, successful `pip check`, recovery after
+disconnection/restart, and PyCharm using the Docker Compose workspace
+service. Together with the prior recorded isolated CPU/GPU lock checks
+and cache/resumption contracts, these satisfy the operational 7.1 gate.
+No stronger claim of a fully offline fresh installation or independent
+bytewise cache replay is made.
+
+The previously recorded b807c52 Notebook 13 GPU ALL completion (eight
+RF/XGB results and verified ordered cell digest) remains the evidence
+for that completed notebook; do not rerun it. Notebook 15 remains a
+development-only hyperparameter search with its own revision-specific
+cache; the latest recorded correction is 74dcca3. No actual full search
+result is yet claimed. Do not run Notebook 15 on the user's behalf.
+The existing evidence and pending historical DVC artifact comparisons,
+V1–V4 and scientific parity checks are unchanged.
+
+Only this plan was updated from a branch-pinned remote file snapshot;
+the previously passed tests were not rerun. No caches, notebooks, data,
+models, historical MLflow, R2, original Drive, main, or backup branch
+were changed. No reserved evaluation, merge, publication, promotion,
+deployment, or phase 8. The next pending gate is 7.2: resume the existing
+independent data checks without repeating them, and recover and compare
+the three missing historical locked references by authorized means.
