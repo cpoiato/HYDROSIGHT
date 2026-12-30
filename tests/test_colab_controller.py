@@ -64,6 +64,8 @@ def test_controller_reuses_checkout_and_leaves_host_untouched(tmp_path, monkeypa
     monkeypatch.setattr(subprocess, "Popen", popen)
     namespace = {}
     exec(source, namespace)
+    assert not popen.called
+    namespace["run_course"](1)
     namespace["run_course"](2)
     with pytest.raises(ValueError):
         namespace["run_course"](15)
@@ -72,3 +74,34 @@ def test_controller_reuses_checkout_and_leaves_host_untouched(tmp_path, monkeypa
     assert sum("sync" in args and "--locked" in args for args in commands) == 2
     assert popen.call_args.args[0] == [str(home / "cpu/bin/python"), "-u", "scripts/run_colab.py", "2"]
     assert "test-HYDROSIGHT_GITHUB_TOKEN" not in str(popen.call_args.kwargs["env"])
+
+
+def test_menu_dispatches_one_notebook_per_click(monkeypatch):
+    from unittest.mock import MagicMock
+
+    widgets = MagicMock()
+    widgets.Button.side_effect = lambda **kwargs: Mock(disabled=False, **kwargs)
+    monkeypatch.setitem(sys.modules, "ipywidgets", widgets)
+    calls = []
+
+    def run(number):
+        assert all(b.disabled for b in buttons)
+        calls.append(number)
+        if number == 2:
+            raise RuntimeError("Test failure")
+        if number == 3:
+            raise KeyboardInterrupt
+
+    namespace = {"run_course": run, "display": Mock()}
+    exec("".join(json.loads(CONTROLLER.read_text())["cells"][2]["source"]), namespace)
+    buttons = namespace["buttons"]
+    assert not calls and len(buttons) == 14
+    assert widgets.HBox.call_count == 14
+    for number, button in enumerate(buttons, 1):
+        assert button.description == "Executer"
+        assert button.tooltip.startswith(f"Run {number:02} ")
+        button.on_click.call_args.args[0](button)
+        assert calls == list(range(1, number + 1))
+        expected = {2: "Failed", 3: "Interrupted"}.get(number, "Completed")
+        assert expected in namespace["status"].value
+        assert not any(b.disabled for b in buttons)

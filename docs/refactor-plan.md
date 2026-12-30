@@ -805,3 +805,18 @@ Docker historical environment, model, or data was modified.
   access, hosted installation, live rendering, GPU or end-to-end execution
   of 07–14. No training, reserved evaluation, publication or lock change.
   The previously documented DVC and EBM gaps remain open.
+
+### Colab course menu (2026-12-29)
+
+The controller lists 01–14 with descriptions and one **Executer** button
+per row. Opening the menu starts no worker. The existing isolated runner
+handles one selection at a time. Results appear below the menu.
+
+Verified the previous Drive controller sources against Git revision
+`b63136e` and checked Drive version history before editing. The new
+controller starts without saved outputs. No numbered notebooks changed.
+
+All 39 tests in test_colab_controller.py, test_candidate_environment.py
+and test_notebook_runtime.py passed. Simulated clicks covered every row,
+failure and interruption. Hosted Colab rendering and live execution remain
+unverified. No scientific results or dependencies changed.
