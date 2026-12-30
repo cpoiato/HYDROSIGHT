@@ -905,3 +905,22 @@ original search signature and 30,192 validation rows per fold. Replayed
 the five jobs with fitting disabled and verified the incomplete ALL guard.
 The three missing fits and combined Colab evaluation remain pending.
 No reserved evaluation, MLflow import, publication or deployment.
+
+### Refresh the Colab checkout on menu startup
+
+The latest 13 attempt used 87213fe and the five-job COLAB assignment
+after 053ee0e had enabled ALL. The fixed checkout path kept the old source
+across kernel restarts. The menu now resolves only the course branch at
+startup, selects a separate checkout by commit and verifies its HEAD.
+It fails on a mismatch rather than silently using a stale checkout.
+
+Verified Git and Drive controller sources before editing (Drive had GPU
+detection enabled). Notebook format validation and 46 tests passed across
+the controller, notebook runtime, environment and shared search suites.
+A local Git test switched from COLAB to ALL without a kernel restart and
+preserved the old checkout. Hosted reconnection remains unverified.
+
+The local RF E13 search was stopped at user request after 22 completed
+configurations. No new search result was produced. RF E13, E16 and E21
+remain pending. Only the previously validated panel and five finished
+searches qualify for the GPU cache handoff. No completion flag was copied.

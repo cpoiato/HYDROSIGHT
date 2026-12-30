@@ -99,9 +99,12 @@ docker compose --env-file /dev/null -f compose.candidate.yaml exec \
 Open `colab/00_HYDROSIGHT.ipynb` in hosted Colab. Give only this controller
 access to your own read-only GitHub and R2 secrets listed below. Select
 **Runtime → Run all** and authorize the private Drive mount. The controller
-uses the numbered sources from the refactor branch. A fresh VM clones that
-branch into `/content/hydrosight-course/course-v1` and prints its revision.
-The same VM reuses that revision. Use a fresh VM to pick up new commits.
+uses the numbered sources from the refactor branch. Each menu startup checks
+the remote revision. It selects a clean checkout under
+`/content/hydrosight-course/<commit>` and prints the verified commit.
+An unchanged branch reuses the checkout. A newer commit gets a separate
+directory without modifying older checkouts. Rerun the menu to refresh
+the branch after an update. An open menu stays pinned to its revision.
 
 Click **Executer** beside a notebook (01–14). Start with 01. All buttons
 are disabled while the selected button reads **En execution**. Expand a

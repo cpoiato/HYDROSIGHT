@@ -41,13 +41,14 @@ def test_controller_reuses_checkout_and_leaves_host_untouched(tmp_path, monkeypa
     colab.userdata.get.side_effect = lambda name: "test-" + name
     monkeypatch.setitem(sys.modules, "google.colab", colab)
     commands = []
+    revision = "a" * 40
 
     def run(args, **kwargs):
         commands.append(args)
         if args[:2] == ["git", "clone"]:
-            (home / "course-v1").mkdir()
-            (home / "course-v1/uv.lock").write_text("lock")
-            (home / "course-v1/.python-version").write_text("3.13.18")
+            (home / revision).mkdir()
+            (home / revision / "uv.lock").write_text("lock")
+            (home / revision / ".python-version").write_text("3.13.18")
         elif "pip" in args and "install" in args:
             assert "--target" in args
             binary = home / "uv-0.13.15/bin/uv"
@@ -58,8 +59,9 @@ def test_controller_reuses_checkout_and_leaves_host_untouched(tmp_path, monkeypa
 
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(subprocess, "check_output", Mock(side_effect=[
+        revision + "\trefs/heads/refactor/course-simplification",
         "refactor/course-simplification", "https://github.com/cpoiato/HYDROSIGHT.git",
-        "", "test-revision"] * 2))
+        "", revision] * 2))
     process = Mock()
     process.stdout = ["first test-HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY\n",
                       "HYDROSIGHT_CELL_END\n", "second\n", "HYDROSIGHT_CELL_END\n"]
@@ -72,16 +74,16 @@ def test_controller_reuses_checkout_and_leaves_host_untouched(tmp_path, monkeypa
     exec(source, namespace)
     assert not popen.called
     _, _, store = namespace["open_store"]()
-    namespace.update(home=home, project=home / "course-v1", store=store)
+    namespace.update(home=home, project=home / revision, store=store)
     namespace["run_course"](1)
     attempt, = (store / "01").iterdir()
     assert namespace["replay"](attempt)
     assert "test-HYDROSIGHT" not in (attempt / "cell-00001.json").read_text()
     (attempt / "cell-00002.json").unlink()
     assert not namespace["replay"](attempt)
-    (home / "course-v1/uv.lock").write_text("different lock")
+    (home / revision / "uv.lock").write_text("different lock")
     assert namespace["open_store"]()[2] != store
-    (home / "course-v1/uv.lock").write_text("lock")
+    (home / revision / "uv.lock").write_text("lock")
     process.wait.return_value = 1
     with pytest.raises(RuntimeError, match="stopped"):
         namespace["run_course"](2)
@@ -193,3 +195,30 @@ def test_worker_marks_only_completed_cells(monkeypatch, capsys):
     output = capsys.readouterr().out
     assert output.count("HYDROSIGHT_CELL_END") == 1
     assert "Notebook 01 completed." not in output
+
+def test_menu_switches_revisions_without_restarting_or_modifying_old_checkout(tmp_path, monkeypatch):
+    source = "".join(json.loads(CONTROLLER.read_text())["cells"][1]["source"])
+    home = tmp_path / "course"
+    repo = tmp_path / "remote"
+    branch = "refactor/course-simplification"
+    subprocess.run(["git", "init", "-q", "-b", branch, str(repo)], check=True)
+    colab = ModuleType("google.colab")
+    colab.userdata = Mock()
+    colab.userdata.get.return_value = "fake"
+    monkeypatch.setitem(sys.modules, "google.colab", colab)
+    namespace = {}
+    exec(source.replace("/content/hydrosight-course", str(home)).replace(
+        "https://github.com/cpoiato/HYDROSIGHT.git", str(repo)), namespace)
+
+    def publish(mode):
+        (repo / "mode").write_text(mode)
+        subprocess.run(["git", "add", "mode"], cwd=repo, check=True)
+        subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=t@example.invalid",
+                        "commit", "-qm", mode], cwd=repo, check=True)
+        return namespace["checkout"]()[1]
+
+    old = publish("COLAB")
+    current = publish("ALL")
+    assert (old / "mode").read_text() == "COLAB"
+    assert (current / "mode").read_text() == "ALL"
+    assert namespace["checkout"]()[1] == current
