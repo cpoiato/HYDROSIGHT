@@ -1046,3 +1046,44 @@ Both controllers passed schema and compilation checks. Controller,
 environment and static Notebook 15 tests passed (20 tests, one IPython
 warning). No live Colab execution, Notebook 13 or 15 execution, reserved
 evaluation, model change or deployment.
+
+### Notebook 15 scope correction (2026-12-30)
+
+The user clarified that Notebook 15 is a development hyperparameter search
+based on the Notebook 14 shortlist. This supersedes the retrospective
+review/evaluation design in the previous checkpoints and the prospective
+reference to Notebook 15 in the archived Notebook 14 narrative. No
+retrospective evaluation is part of this notebook.
+
+Replaced the retired candidate notebook with
+`src/hydrosight/eda/notebooks/validation/15_hyperparameter_search.ipynb`.
+The existing Drive file is replaced in place, not duplicated. Verified
+the original Git blobs and preserved independent readback copies of the
+Drive notebook (SHA-256 9d27de614cf067adec8f29cf50ef0d05abdebacdd0820a069b65d87007199431)
+and controller (e463de9b83e950cb83968841e33607277cca76e70a627e4ab87ebea0619cdafd).
+The previous versions are also preserved in Git history and Drive revisions.
+
+Use the reviewed Notebook 14 export and its pinned data snapshot. Search
+the documented inventory-free shortlist: CatBoost (16 years), logistic
+regression (10 years) and EBM (16 years). The latter two retain their
+different histories; the inventory-dependent LightGBM configuration is
+not within this shortlist. Use native catalog grids for CatBoost and EBM
+and a scaled logistic regression grid over C and class weights. Fifty
+configurations per model, seed 42, three temporal folds and Recall@Top10%
+with 252 sectors per month. CPU is the default to match the Notebook 14
+settings. Reuse existing fold-cache search logic under Notebook 15's
+separate cache group. The menu executes the search and supports the
+existing force-retraining option. Compare with the reviewed original
+development results and baseline without treating the comparison as
+independent performance.
+
+Verified the reviewed export and checked all three predictor sequences
+against the existing offline V4 reconstruction: 23, 22 and 23 predictors.
+The three validation positive counts match (921, 930, 965). Seventeen
+targeted tests passed (controller, development-only notebook contract,
+feature V4, development exchange and shared search); seven controller and
+notebook tests passed again after the final setup adjustment. One existing
+IPython warning. Both notebook and controller schema/compilation passed.
+No full Notebook 15 execution or fitted result is claimed. No test-period
+evaluation, promotion, R2 write, historical store or model changes.
+Phase 7.1 and 7.2 remain partial under the previous checkpoints.

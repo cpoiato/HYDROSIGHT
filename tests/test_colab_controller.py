@@ -23,12 +23,13 @@ def test_worker_selects_only_course_cells(monkeypatch):
         assert all("prepare_kernel(" not in source for source in code)
         for source in code:
             compile(source, str(number), "exec")
-    review = notebook_cells(15)
-    assert len(review) == 7
-    source = "".join("".join(c["source"]) for c in review)
-    assert "import_development.validate(bundle)" in source
-    assert "configuration.estimator_parameters" in source
-    assert "retrospective_review" not in source and "read_parquet" not in source
+    cells = notebook_cells(15)
+    source = "".join("".join(c["source"]) for c in cells)
+    assert "training.run_randomized_search(" in source
+    assert "retrospective_review" not in source and "holdout_months" not in source
+    for cell in cells:
+        if cell["cell_type"] == "code":
+            compile("".join(cell["source"]), "15", "exec")
     for number in (0, 16):
         with pytest.raises(ValueError):
             notebook_cells(number)
@@ -98,7 +99,7 @@ def test_controller_reuses_checkout_and_leaves_host_untouched(tmp_path, monkeypa
     assert not namespace["replay"](partial)
     assert popen.call_args.kwargs["env"]["HYDROSIGHT_CANDIDATE_CACHE_DIR"] == str(store / "training/02")
     with pytest.raises(ValueError):
-        namespace["run_course"](15, force=True)
+        namespace["run_course"](16)
     assert sum("clone" in args for args in commands) == 1
     assert sum("install" in args for args in commands) == 1
     assert sum("sync" in args and "--locked" in args for args in commands) == 2
@@ -135,11 +136,12 @@ def test_controller_reuses_checkout_and_leaves_host_untouched(tmp_path, monkeypa
     export.touch()
     colab.userdata.get.reset_mock()
     namespace["run_course"](15)
-    colab.userdata.get.assert_not_called()
+    assert {call.args[0] for call in colab.userdata.get.call_args_list} == {
+        "HYDROSIGHT_R2_READ_ACCESS_KEY_ID", "HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY"}
     env = popen.call_args.kwargs["env"]
     assert env["NB14_EXPORT_PATH"] == str(export)
-    assert "HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY" not in env
-    assert not (store / "training/15").exists()
+    assert env["HYDROSIGHT_CANDIDATE_CACHE_DIR"] == str(store / "training/15")
+    assert (store / "training/15").is_dir()
 
 
 def test_menu_dispatches_one_notebook_per_click(monkeypatch, tmp_path):

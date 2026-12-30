@@ -1,7 +1,6 @@
 """Run one course notebook in the locked Python process, outside the Colab kernel."""
 import argparse
 import ast
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -17,11 +16,8 @@ from verify_eda_parity import NOTEBOOKS, ROOT, adapt_cell
 
 def notebook_cells(number):
     if number == 15:
-        # Only the reviewed development cells may reach the course worker.
-        raw = (NOTEBOOKS / "validation/15_retrospective_validation.ipynb").read_bytes()
-        if hashlib.sha256(raw).hexdigest() != "ca69d345ea7f919054dd757ab71b007886fcc3de9ce2472193c6ed774d7b8e61":
-            raise ValueError("Review Notebook 15 changes before enabling its development cells.")
-        return json.loads(raw)["cells"][:7]
+        path = NOTEBOOKS / "validation/15_hyperparameter_search.ipynb"
+        return json.loads(path.read_text())["cells"]
     if number not in range(1, 15):
         raise ValueError("Choose a notebook from 01 to 15.")
     prefix = "5" if number == 5 else f"{number:02}"
