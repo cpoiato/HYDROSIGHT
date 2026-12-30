@@ -58,6 +58,15 @@ def test_reject_changed_evidence(export):
         exchange.validate(bundle)
 
 
+def test_inventory_provenance(export):
+    rows = json.loads(export.read_bytes())["records"]
+    tagged = [r for r in rows if exchange.inventory_tag(r) == "retrospective"]
+    assert len(tagged) == 37
+    assert sum("diameter only" in r["features"] for r in tagged) == 16
+    assert sum("full inventory" in r["features"] for r in tagged) == 20
+    assert [r["model"] for r in tagged if r["features"] == "Notebook 13 reference"] == ["XGBoost"]
+
+
 def test_reuse_requires_completed_matching_runs(export, monkeypatch):
     from types import SimpleNamespace
 
@@ -66,7 +75,7 @@ def test_reuse_requires_completed_matching_runs(export, monkeypatch):
     runs = {
         exchange.identity({**bundle, "candidate": row}): SimpleNamespace(
             info=SimpleNamespace(status="FINISHED", run_id=str(index)),
-            data=SimpleNamespace(metrics=row["metrics"]),
+            data=SimpleNamespace(metrics=row["metrics"], tags={"hydrosight.inventory": exchange.inventory_tag(row)}),
         )
         for index, row in enumerate(rows)
     }
@@ -75,6 +84,13 @@ def test_reuse_requires_completed_matching_runs(export, monkeypatch):
     monkeypatch.setattr(exchange, "Tracking", lambda uri: tracker)
     monkeypatch.setenv("MLFLOW_TRACKING_URI", "http://127.0.0.1:5050")
     assert exchange.import_bundle(export, DIGEST) == (0, 64)
+    diameter = next(row for row in rows if "diameter only" in row["features"])
+    stale = runs[exchange.identity({**bundle, "candidate": diameter})]
+    stale.data.tags["hydrosight.inventory"] = "none"
+    with pytest.raises(RuntimeError, match="Conflicting inventory"):
+        exchange.import_bundle(export, DIGEST)
+    assert stale.data.tags["hydrosight.inventory"] == "none"
+    stale.data.tags["hydrosight.inventory"] = "retrospective"
     first = next(iter(runs.values()))
     first.info.status = "FAILED"
     with pytest.raises(RuntimeError, match="incomplete"):

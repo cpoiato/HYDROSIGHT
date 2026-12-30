@@ -61,6 +61,15 @@ def validate(bundle):
                 raise ValueError("Invalid subgroup recall.")
 
 
+def inventory_tag(row):
+    """Classify the reviewed feature set, including archives without column lists."""
+    features = row["features"]
+    inventory = features.endswith((", diameter only", ", full inventory")) or (
+        row["model"] == "XGBoost" and features == "Notebook 13 reference"
+    )
+    return "retrospective" if inventory else "none"
+
+
 def import_bundle(path, reviewed_sha256):
     raw = Path(path).read_bytes()
     if hashlib.sha256(raw).hexdigest() != reviewed_sha256:
@@ -82,14 +91,12 @@ def import_bundle(path, reviewed_sha256):
             run = tracker.find_import(experiment, key)
             if run is None:
                 model, features, config = row["model"], row["features"], row["configuration"]
-                inventory = ("inventory" in features and "no inventory" not in features
-                             or (model, features) == ("XGBoost", "Notebook 13 reference"))
                 tags = {IMPORT_ID_TAG: key, "hydrosight.phase": "development", "hydrosight.source": "notebook_14",
                         "hydrosight.evidence_source": bundle["source"], "hydrosight.code_revision": bundle["code_revision"],
                         "hydrosight.configuration_evidence": "available" if config else "not_recorded",
                         "hydrosight.dataset_fingerprint": bundle.get("dataset_fingerprint", "not_recorded"),
                         "hydrosight.evidence_revision": bundle.get("evidence_revision", "current_notebook"),
-                        "hydrosight.inventory": "retrospective" if inventory else "none"}
+                        "hydrosight.inventory": inventory_tag(row)}
                 params = dict(model=model, feature_set=features, **bundle["protocol"])
                 if config:
                     params["feature_count"] = len(config["feature_columns"])
@@ -100,6 +107,8 @@ def import_bundle(path, reviewed_sha256):
                     tracker.client.log_dict(run_id, evidence, "candidate_evidence.json")
                 run = tracker.client.get_run(run_id)
                 created += 1
+            if run.data.tags.get("hydrosight.inventory") != inventory_tag(row):
+                raise RuntimeError(f"Conflicting inventory tag on run {run.info.run_id}. Review before reuse.")
             if run.info.status != "FINISHED" or any(
                 not math.isclose(run.data.metrics.get(k, math.nan), v, abs_tol=1e-8)
                 for k, v in row["metrics"].items()

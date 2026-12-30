@@ -15,7 +15,7 @@ Times are Toronto local. Update this table after each verified change. Check rem
 |4 MLflow|Dec 29 2026 06:49|Validated on isolated MLflow and PostgreSQL|Prefer native MLflow APIs. Keep local Docker/PostgreSQL and one offline Colab exchange path with idempotent import. Preserve historical importers until verified, registry and review controls.|
 |5 Operations and MLOps|Dec 29 2026 08:49|Validated on offline operational contracts|Unify research and operations. Simplify training, approved prediction, monitoring and retraining criteria. Distinguish drift from six-month delayed performance. No model changes or live deployment.|
 |6 CI/CD and Docker|Dec 29 2026 10:49|Validated on offline CI and Docker contracts|Simplify workflows, Docker, dependencies and commands. Separate PR tests, validated data pipeline and approved delivery. Preserve permission boundaries, avoid triggering publication.|
-|7 Full validation|Dec 29 2026 12:49|7.1–7.3 closed, 7.4–7.7 partial, independent 7.8 checks next|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
+|7 Full validation|Dec 29 2026 12:49|7.1–7.3 closed, 7.4–7.8 partial, final drift review pending|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
 
 ## Phase 1 checkpoint — 2026-12-29
 
@@ -1736,3 +1736,58 @@ differences, standalone source alignment and remaining feature provenance.
 Historical aggregates alone do not prove sector membership parity.
 No change to the frozen choice or protocol. Proceed to independent 7.8
 checks next. Keep earlier gates and deferred drift before 7.9.
+
+### 2026-12-30 — Phase 7.8 targeted regression and local integration (partial)
+
+Base bbed516. The 7.7 result and source comparisons stand. Used only
+the b807c52 Notebook 14 development export from course-v1, SHA-256
+7640fc6c74c79a9973b01762313d1dda64b3cd347268d574294d99b73d183723.
+No model execution, training, tuning, reserved outcomes or remote DVC
+access. The following checks extend the earlier import tests.
+
+**Regression found and corrected.** The importer classified all 16
+diameter-only configurations as having no inventory because their
+feature labels omit the word inventory. Corrected the MLflow inventory
+tag for new imports and reject a stale or missing tag on reuse without
+editing the existing run. The source evidence, import keys, metrics,
+feature sets and model selection remain unchanged. The historical
+store was never opened. The inventory split for the 64 reviewed
+records is 37 retrospective and 27 without inventory (including six
+baselines). Two targeted archive and conflict tests passed:
+
+```bash
+PYTHONPATH=src python -m pytest -q tests/test_development_exchange.py \
+  -k 'inventory_provenance or reuse_requires'
+```
+
+**Real local recovery and integration.** Python 3.13.18, DVC 3.68.0,
+MLflow 3.19.0 and psycopg2-binary 2.9.13. In a fresh local-only DVC
+repository, tracked the 134,486-byte export (DVC MD5
+5296e163da3169ba93b30adbdf5156e9). Moved the workspace copy aside,
+restored it with DVC checkout and verified byte equality and SHA-256.
+Imported the restored file through the project importer over loopback
+HTTP into a disposable MLflow server backed by PostgreSQL 16.2 with
+SCRAM. Compared all 64 JSON artifacts, metrics, candidate names,
+feature sets and revisions. Independently checked the inventory tags
+against the actual presence of infra_diameter_weighted_mean in the
+saved columns. After another local recovery, all 64 run IDs were
+reused and no runs created. A deliberately stale diameter tag in the
+disposable store stopped the next import and remained untouched by it.
+PostgreSQL held 64 runs, 1,664 metrics, 2,016 parameters and zero
+registered models or versions. Both services were stopped.
+
+**Project boundary.** Local DVC status on a separate metadata-only
+archive of the branch showed seven tracked source differences from
+the historical lock: feature_engineering.py, operational.py, config.py,
+data_preparation.py, baselines.py, evaluation.py and training.py. The
+empty cache explains absent data in this archive and says nothing
+about remote availability. Both pipeline YAML and lock hashes remained
+unchanged. Do not refresh the historical lock from this audit.
+
+The Docker executable and engine socket are absent here. This local
+evidence exchange does not validate the full project pipeline inside
+Docker. Keep 7.8 open for the authorized container integration and
+remaining regression evidence. Next review the deferred drift
+prerequisites independently, preserving the unresolved 7.4–7.8 gates.
+No release-linked reference or production approval was created.
+Do not start 7.9 or presentation closeout while technical gates remain.
