@@ -131,7 +131,7 @@ def run_notebook(path: Path, approved, commit: str) -> dict:
     directory = EXPORTS / dataset
     before = set(directory.glob("*.jsonl"))
     namespace = {
-        "__name__": "__main__", "ROOT_DIR": ROOT, "repo_path": ROOT,
+        "__name__": "__main__", "candidate_root": ROOT, "ROOT_DIR": ROOT, "repo_path": ROOT,
         "repo_commit": commit, "approved": approved,
         "assert_checkout": assert_checkout, "json": json,
         "datetime": datetime, "timezone": timezone, "display": display,

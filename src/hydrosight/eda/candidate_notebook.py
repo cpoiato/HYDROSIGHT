@@ -43,8 +43,9 @@ def initialize(project: Path, notebook_id: int):
     """Validate the active kernel, isolate locked data and namespace candidate caches."""
     if notebook_id not in range(1, 15):
         raise ValueError("Only notebooks 01–14 are supported.")
+    worker = os.environ.get("HYDROSIGHT_COLAB_WORKER") == "1" and sys.prefix != sys.base_prefix
     if "google.colab" not in sys.modules and (sys.platform != "linux" or
-            os.environ.get("HYDROSIGHT_CONTAINER") != "1"):
+            not (worker or os.environ.get("HYDROSIGHT_CONTAINER") == "1")):
         raise RuntimeError("Use the HYDROSIGHT Docker kernel or Google Colab.")
     project = project.resolve()
     if git(project, "branch", "--show-current") != BRANCH:

@@ -781,3 +781,27 @@ Docker historical environment, model, or data was modified.
   72 subtests with the existing Notebook 09 pandas warning. The extra
   timeout retry test was added during that run and passed in the targeted
   suite above.
+
+### Isolated Colab course controller (2026-12-29)
+
+- Added one entry point, `colab/00_HYDROSIGHT.ipynb`, for a single selection
+  from 01–14 per run. It uses the branch source, a private uv tool and a
+  separate locked Python environment. No hosted installation or restart.
+  Only the controller needs notebook access to the user's read-only secrets.
+  The isolated worker uses the candidate initializer and existing pinned
+  data retrieval. It skips the direct-mode bootstrap, browser downloads
+  and external basemap tiles. Tables and plots are returned to the controller.
+- The saved Drive 03 run failed its weather module assertion. Verified the
+  original Git blob and Drive backup listing before editing. Check the
+  module against the candidate source, keeping the historical checkout for
+  data. Updated the parity runner to provide the same source root.
+- Targeted tests: 75 passed plus three subtests. Includes simulated clean
+  and warm controller starts, selection bounds and compilation of the worker
+  cells for 01–14. Replayed analytical cells of 01–06 in separate locked
+  Python 3.13.18 processes with local real data and substituted checkout
+  and input retrieval. Completed with 37,520 breaks, 60,706 pipes, 3,980
+  weather rows, five hospitals, 504 schools and 3,615 sectors. Verified
+  14 PNG signatures and 34 HTML outputs. Tests do not establish remote
+  access, hosted installation, live rendering, GPU or end-to-end execution
+  of 07–14. No training, reserved evaluation, publication or lock change.
+  The previously documented DVC and EBM gaps remain open.

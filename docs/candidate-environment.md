@@ -94,6 +94,32 @@ docker compose --env-file /dev/null -f compose.candidate.yaml exec \
 
 ## Google Colab
 
+### Course demonstration
+
+Open `colab/00_HYDROSIGHT.ipynb` in hosted Colab. Give only this controller
+access to your own read-only GitHub and R2 secrets listed below. Select
+one notebook number from 1 to 14 and run all. Start with 01. The controller
+uses the numbered sources from the refactor branch. It does not read or
+modify the numbered Drive notebooks. In a fresh VM it clones the branch
+once into `/content/hydrosight-course/source` and prints the revision. The
+same VM reuses that revision. For a newer revision use a fresh VM.
+
+The controller installs uv into a private tools directory. It synchronizes
+a private virtual environment from the common lock, checks dependencies,
+then starts a fresh IPython process for the selected notebook. The hosted
+interpreter stays alive. Each run has a fresh Python namespace. Source
+snapshots and caches can be reused in the same VM. An expired VM loses
+local files. Network access, sufficient disk, runtime quota and permission
+to read both private sources are required. Model searches can be long.
+
+Outputs stream into the controller. It skips browser downloads and
+external basemap tiles, retaining plotted data and local exports. Notebook
+14 writes its review JSON to a timestamped path in the course directory.
+The runner does not publish results. Individual notebooks retain their
+interactive setup for users who want to edit cells directly.
+
+### Direct interactive mode
+
 Use a disposable **clean** Colab runtime and a separate checkout. The
 previous candidate lock passed the project version check but caused 21
 reported global dependency conflicts. The common lock now constrains the
