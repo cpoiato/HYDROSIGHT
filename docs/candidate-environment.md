@@ -99,8 +99,11 @@ docker compose --env-file /dev/null -f compose.candidate.yaml exec \
 Open `colab/00_HYDROSIGHT.ipynb` in hosted Colab. Give only this controller
 access to your own read-only GitHub and R2 secrets listed below. Select
 **Runtime → Run all** to show the menu. Click **Executer** beside one
-notebook (01–14). Start with 01. Each selection replaces the displayed
-results. During a run, the selected button reads **En execution** and all
+notebook (01–14). Start with 01. Open a notebook heading below the menu to revisit its
+output. Each run replaces only its own panel. Reloading the menu or losing
+the runtime clears these in-memory panels. HTML tables scroll within the
+panel and keep their original values. Plain text stays unchanged.
+During a run, the selected button reads **En execution** and all
 buttons are disabled. A green ✓ indicates a successful run. Rerunning a
 notebook clears its mark until it succeeds again. Reloading the menu
 clears all marks. The controller

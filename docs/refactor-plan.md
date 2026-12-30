@@ -831,3 +831,17 @@ runs receive a green check. Marks last until a rerun or menu reload.
 Notebook format validation and all 39 tests in the three menu checkpoint
 suites passed. Simulated clicks covered disabled buttons, success, failure,
 interruption and a failed retry. Hosted Colab rendering remains unverified.
+
+### Compact menu and separate output panels (2026-12-29)
+
+Checked the Drive revision and matched all three controller cell sources
+to `d7bca4a`. Reduced row spacing and grouped each notebook's output in
+its own expandable panel for the current menu session. A rerun clears
+only its own panel. Scoped CSS adds scrolling, sticky headers and striped
+rows to HTML tables without parsing or changing the values.
+
+Notebook format validation and 40 tests passed across test_colab_controller,
+test_candidate_environment and test_notebook_runtime. Simulated panel
+selection and reruns preserved the other output widgets. A pandas table
+retained its original HTML. Hosted rendering and memory use with long runs
+remain unverified. No numbered notebooks or scientific calculations changed.

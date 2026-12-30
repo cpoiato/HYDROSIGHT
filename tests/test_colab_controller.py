@@ -81,12 +81,15 @@ def test_menu_dispatches_one_notebook_per_click(monkeypatch):
 
     widgets = MagicMock()
     widgets.HTML.side_effect = lambda value, **kwargs: Mock(value=value)
+    widgets.Output.side_effect = MagicMock
     widgets.Button.side_effect = lambda **kwargs: Mock(disabled=False, **kwargs)
     monkeypatch.setitem(sys.modules, "ipywidgets", widgets)
     calls = []
 
     def run(number):
         assert all(b.disabled for b in buttons)
+        assert results.children[results.selected_index] is panels[number]
+        assert panels[number].__enter__.called
         assert buttons[number - 1].description == "En execution"
         assert not checks[number - 1].value
         namespace["execute"](buttons[0])
@@ -100,6 +103,8 @@ def test_menu_dispatches_one_notebook_per_click(monkeypatch):
     exec("".join(json.loads(CONTROLLER.read_text())["cells"][2]["source"]), namespace)
     buttons = namespace["buttons"]
     checks = namespace["checks"]
+    panels = namespace["panels"]
+    results = namespace["results"]
     assert not calls and len(buttons) == 14
     assert widgets.HBox.call_count == 14
     for number, button in enumerate(buttons, 1):
@@ -114,7 +119,32 @@ def test_menu_dispatches_one_notebook_per_click(monkeypatch):
         assert ("✓" in checks[number - 1].value) == (expected == "Completed")
         assert "✓" in checks[0].value
 
+    assert len(results.children) == 14
+    previous = results.children
     namespace["execute"](buttons[0])
+    assert results.children == previous
+    assert panels[1].clear_output.call_count == 2
+    for number in range(2, 15):
+        panels[number].clear_output.assert_called_once_with(wait=True)
     assert not checks[0].value
     assert "✓" in checks[-1].value
     assert not any(b.disabled for b in buttons)
+
+
+def test_controller_styles_tables_without_reformatting_data(monkeypatch):
+    import pandas as pd
+
+    colab = ModuleType("google.colab")
+    colab.userdata = Mock()
+    monkeypatch.setitem(sys.modules, "google.colab", colab)
+    namespace = {}
+    exec("".join(json.loads(CONTROLLER.read_text())["cells"][1]["source"]), namespace)
+    display = namespace["display"] = Mock()
+    html = pd.DataFrame({"Name": ["A & B"], "Value": [0.000123]}).to_html()
+    namespace["show_output"]({"text/html": html, "text/plain": "fallback"})
+    rendered = display.call_args.args[0]
+    assert html in rendered["text/html"] and "hydro-table" in rendered["text/html"]
+    assert rendered["text/plain"] == "fallback"
+    for data in ({"text/html": "<b>Title</b>"}, {"image/png": "image"}, {"text/plain": "log"}):
+        namespace["show_output"](data)
+        display.assert_called_with(data, raw=True)
