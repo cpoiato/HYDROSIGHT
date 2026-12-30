@@ -15,7 +15,7 @@ Times are Toronto local. Update this table after each verified change. Check rem
 |4 MLflow|Dec 29 2026 06:49|Validated on isolated MLflow and PostgreSQL|Prefer native MLflow APIs. Keep local Docker/PostgreSQL and one offline Colab exchange path with idempotent import. Preserve historical importers until verified, registry and review controls.|
 |5 Operations and MLOps|Dec 29 2026 08:49|Validated on offline operational contracts|Unify research and operations. Simplify training, approved prediction, monitoring and retraining criteria. Distinguish drift from six-month delayed performance. No model changes or live deployment.|
 |6 CI/CD and Docker|Dec 29 2026 10:49|Validated on offline CI and Docker contracts|Simplify workflows, Docker, dependencies and commands. Separate PR tests, validated data pipeline and approved delivery. Preserve permission boundaries, avoid triggering publication.|
-|7 Full validation|Dec 29 2026 12:49|Validation incomplete; 7.1 closed|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
+|7 Full validation|Dec 29 2026 12:49|7.1 and 7.2 closed, 7.3 next|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
 
 ## Phase 1 checkpoint — 2026-12-29
 
@@ -1364,3 +1364,22 @@ model equivalence from rounded inputs, especially given the historical
 EBM discrepancies. Next investigate the original producing environment
 or use an explicitly approved acceptance criterion. Do not rerun the
 three completed builds or advance solely because an hourly slot arrived.
+
+### Phase 7.2 — acceptance and closeout (2026-12-30)
+
+The project owner accepted the small numerical differences documented in
+bb9099c for the phase 7.2 data comparison. This resolves the outstanding
+decision above. The three weather columns agreed at 14 decimal places
+and weighted diameter at six. All other development columns, including
+keys, targets and lag counts, agreed exactly after type alignment. The
+validation report matched byte for byte. The six-stage review, training
+isolation and historical cutoff checks are complete for this phase.
+
+The observed precision applies to this comparison only. Retain the exact
+hash differences and original values. No rounding was applied to the
+pipeline, inputs or caches. No tests were repeated for this decision.
+Keep the separate EBM, ranking and model outcome checks in 7.7 and the
+integration checks in 7.8. Acceptance of the input differences does not
+establish model equivalence or authorize publication.
+
+Phase 7.2 is closed. Resume at 7.3 in the next cycle.
