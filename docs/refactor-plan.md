@@ -1293,3 +1293,74 @@ candidate equivalence. Keep 7.2 open for comparison against equivalent
 reconstructions, six-stage and separate training checks, and historical
 versus modeling cutoff verification. Do not repeat the access test as
 a prerequisite or infer a missing artifact from an expired runtime.
+
+### Phase 7.2 — real reconstruction and reference comparison (2026-12-30)
+
+At e9f5e67, verified the six real source snapshots from the read-only
+Drive DVC archive against the selected manifests and lock, plus the
+Calgary boundary and 500 m grid. All six stage names, commands and
+dependency sets matched between dvc.yaml and dvc.lock. Executed the five
+data commands in dependency order in disposable trees under Linux CPython
+3.13.18. This was direct CLI execution, without DVC publication or lock
+updates. The sixth stage, operational_training, is a separate consumer
+with push disabled. No data stage depends on it. No training directory
+was created. No fitting, reserved evaluation or notebook run.
+
+| Stage | Reconstructed directory MD5 with candidate pins | Locked directory match |
+|---|---|---|
+| preprocess | 880602fd7107def6cf75b48686cc8ab5.dir | No, pipes and schools differ |
+| break_history | 0d0c8cec40a1fdf4423e17f6cebd44c7.dir | Yes |
+| spatial_relationships | bef21644865ab37f3dabb7fd3f78c9c4.dir | No |
+| feature_engineering | cdadff85065be4d410cd6d7cf621f3bb.dir | No |
+| feature_engineering_v4 | 1855c5976f7af88d60a4b22c744ecbb2.dir | No |
+
+The feature validation report matched the R2 bytes in all three builds
+(MD5 dce232309787713e20bb120b960d4dee). Its 306,952 rows, 122 months,
+2,516 sectors and provisional coverage are consistent with the reference.
+The candidate sector diameter and feature file MD5s were
+bc57224e48741c66b7ce1660b7655cca and f9cf591a8c04556ed55e3b893e23c430.
+The R2 files have large string IDs and microsecond timestamps versus
+string IDs and nanosecond timestamps in the candidate.
+
+Compared the candidate dependency subset (pandas 2.2.3, NumPy 2.4.6)
+with two disposable controls using the cc2b794 Docker constraints
+(pandas 3.1.2, NumPy 2.5.5) and those constraints with pandas 3.1.0
+as observed in R2 metadata. All used PyArrow 26.0.1. With identical
+candidate code, all three reproduced exactly the same 3,615 diameters
+and development V3 and V4 values after lossless key type alignment.
+The 3.1.0 control produced ce93115e6ff0112ff8ca838746518b57 and
+c5033ce0e35ff97be4b8c042b9f7999f respectively for diameter and V3.
+Matching writer versions alone did not recover historical bytes.
+
+Rechecked the private 87213fe GPU development.parquet SHA-256
+a875147d24729f32f32561245a8db3877ea4ff63044fe06b2af6e7a2f85a92ed.
+All 228,956 unique development keys and 25 columns matched the candidate
+after timestamp unit alignment. Compared the same January 2016 to July
+2023 window against the existing verified R2 scratch files. Sorted by
+cell_id and reference_date, hashed each compact JSON [name, values]
+with SHA-256 and then the ordered list of hex digests (Python default=str).
+The exact panel digests differ (candidate 216dbc3c2f14fadcd139ae61f301286a60d7ff9bcf9454ca40aede70be7bc909,
+R2 37043732181cf11aa93bd1abce7f168e67615e09a1a55b5e8d5f8e0aeded4ebb).
+The 21 remaining columns, including keys, targets, direct and neighbor
+lags, matched exactly after excluding the following four measurements.
+
+For diagnosis only, rounding temp_mean_last_30d, temp_min_last_30d and
+precip_mm_last_30d to 14 decimal places and infra_diameter_weighted_mean
+to six produced the same panel digest on both sides
+(81b82fe8f1352525a08281fbb8c648747c150ad8f78263042b65dac0a9fd0912).
+All 3,615 diameter keys matched, with 1,273 zeros in both. The full
+diameter vectors matched at six decimals, but differed at full precision.
+No stored values, acceptance thresholds or model settings were changed.
+
+History retained 30,048 pre-2000 breaks among 37,520 and preprocessing
+retained 39,601 known pre-2000 installations among 60,706 pipes. Compared
+full through-2023 history against the same history starting in 2000.
+The V4 development table (228,956 by 26) and all 1,373,736 B01–B06
+sector-month scores matched exactly. Retain the earlier EDA and lag tests.
+
+Reference comparison is complete. Phase 7.2 remains open for disposition
+of the four numerical differences and resulting parity risk. Do not infer
+model equivalence from rounded inputs, especially given the historical
+EBM discrepancies. Next investigate the original producing environment
+or use an explicitly approved acceptance criterion. Do not rerun the
+three completed builds or advance solely because an hourly slot arrived.
