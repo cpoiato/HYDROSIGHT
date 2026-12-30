@@ -1223,3 +1223,36 @@ verified notebook evidence. Historical schema and value comparison still
 requires the three matching objects or a verified archive from cc2b794
 or an equivalent snapshot. Phase 7.2 remains open. No R2 access, reserved
 evaluation, notebook execution or cache migration.
+
+### Phase 7.2 — restricted R2 access (2026-12-30)
+
+Use `scripts/read_r2_references.py` for this recovery. The general R2
+diagnostic lists the bucket and is outside the approved scope. The reader
+uses the immutable Notebook 14 lock and remote configuration from cc2b794.
+It permits only GET requests to the three individual DVC objects above,
+checks sizes and MD5 in memory and creates only missing files in a private
+`phase-7.2/<full snapshot SHA>/` folder. Existing files must match. No DVC
+cache, directory pull, pipeline, training or evaluation is involved.
+
+In an idle, prepared controller 00 session with the private course Drive
+mounted, run this in a scratch cell without saving notebook changes.
+
+```python
+import runpy
+runpy.run_path(str(checkout()[1] / "scripts/read_r2_references.py"))["colab"](secret, GPU_DETECTION)
+```
+
+The controller passes only its read credentials to its isolated worker.
+Check the private course-v1 reference folder before any retry. Docker
+can use `python scripts/read_r2_references.py` in the candidate workspace
+with the two existing HYDROSIGHT read variables. Keep secrets out of Git,
+notebook outputs and logs.
+
+Seven offline tests passed in Python 3.12.16 with botocore 1.44.23
+(`python -m pytest -q tests/test_read_r2_references.py`). They cover the
+allowlist, SDK request restrictions, reuse, mismatches, denial and worker
+isolation. The local command stopped before network access without the
+read credentials. These checks do not establish live access or equivalence.
+The user reported Notebook 15 finished. The private 66231a1 GPU run
+20261230T164142324124Z contains a completion marker and six cell files.
+No results were evaluated. Phase 7.2 remains open.
