@@ -2798,3 +2798,20 @@ The remaining repository action is procedural: update PR #112 with this
 evidence, make it ready for review, verify the required checks and branch
 protection, then merge only if GitHub accepts the protected PR. Drift remains
 outside this action and outside the merge claim.
+
+### 2026-12-31 — post-merge DVC preview defect
+
+The post-merge read-only DVC preview reached the feature-engineering stages,
+then failed one offline unit test. The failure was in
+`tests/test_read_r2_references.py`: the test read the mutable working
+`dvc.lock` after `dvc repro`, although the reader itself correctly uses the
+immutable Notebook 14 revision `cc2b794ec49b633cd46a77f39e291c8072fac882`.
+The test therefore reported a false missing-reference error for
+`features.parquet`.
+
+The correction first exposed that the code revision is not a reliable lock
+locator in a squash-merged checkout. The reader and test now use
+`git show HEAD:dvc.lock` from the pinned, clean checkout, rather than the
+mutable working-tree lock after `dvc repro`. This does not access R2, change
+any DVC object, rerun a notebook or alter the model. The protected correction
+PR must pass before the post-merge preview can be green.
