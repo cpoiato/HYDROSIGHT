@@ -306,3 +306,63 @@ def test_metadata_gate_distinguishes_changes_from_git_errors(tmp_path):
     assert evaluate() == (0, "changed=false")
     lock.write_text("new")
     assert evaluate() == (0, "changed=true")
+
+
+def test_dvc_local_children_do_not_inherit_r2_credentials(tmp_path):
+    """Run DVC and EDA shell paths with dummy credentials and no external data commands."""
+    import os
+    import shutil
+    import subprocess
+
+    (tmp_path / "dvc.yaml").touch()
+    (tmp_path / ".dvc").mkdir()
+    (tmp_path / ".dvc/config").touch()
+    (tmp_path / "scripts").mkdir()
+    shutil.copy(ROOT / "scripts/dvc_data_targets.sh", tmp_path / "scripts")
+    fixture = tmp_path / "commands.bash"
+    fixture.write_text(r"""
+git() { return 0; }
+uname() { echo x86_64; }
+id() { echo 1000; }
+probe() {
+    bash -c '
+        count=0
+        for key in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN; do
+            if [[ -n "${!key:-}" ]]; then count=$((count+1)); fi
+        done
+        echo "$1 $count"
+    ' _ "$1"
+}
+python() {
+    probe local
+    if [[ "$GITHUB_EVENT_NAME" == push ]]; then return 1; fi
+}
+dvc() {
+    case "$1 ${2:-}" in
+        "pull "*|"status -c") probe remote ;;
+        "status --json") probe local >&2; echo '{}' ;;
+        "repro "*|"status --quiet") probe local ;;
+        *) return 99 ;;
+    esac
+}
+""")
+    for script, args, remote_count, local_count in [
+        (SCRIPT, ["validate", "--force-reproduce"], 2, 7),
+        (SCRIPT, ["publish"], 1, 6),
+        (ROOT / "scripts/retrieve_reviewed_eda_data.sh", [], 1, 3),
+    ]:
+        output = tmp_path / "output"
+        result = subprocess.run(
+            ["bash", str(script), *args], cwd=tmp_path, check=True,
+            env=dict(PATH=os.environ["PATH"], BASH_ENV=str(fixture), TMPDIR=str(tmp_path),
+                     GITHUB_ACTIONS="true", GITHUB_OUTPUT=str(output),
+                     GITHUB_EVENT_NAME="push" if not args else "workflow_dispatch",
+                     AWS_ACCESS_KEY_ID="a" * 32, AWS_SECRET_ACCESS_KEY="b" * 64,
+                     AWS_SESSION_TOKEN="fixture"),
+            capture_output=True, text=True, timeout=15,
+        )
+        lines = result.stdout.splitlines() + result.stderr.splitlines()
+        assert [s for s in lines if s.startswith("remote ")] == ["remote 3"] * remote_count
+        assert [s for s in lines if s.startswith("local ")] == ["local 0"] * local_count
+        if not args:
+            assert output.read_text().strip() == "ready=true"

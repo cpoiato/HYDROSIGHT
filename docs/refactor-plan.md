@@ -2646,3 +2646,27 @@ Effective PR token scopes do not prove backend secret policies or the
 current DVC variable value. Check those settings before a real-data
 run. The separate Mac exchange and operational prerequisites remain
 independent of these checks. Retain the draft and existing controls.
+
+### 7.5 read credential isolation after f0da172
+
+Both hosted runs at f0da172 passed (52984207842 and 52984207898).
+A separate local regression with dummy values reproduced AWS access
+key, secret key and session token inheritance by local DVC validation
+and EDA gate children. There is no evidence here of disclosure.
+
+In verify_dvc_pipeline.sh and retrieve_reviewed_eda_data.sh remove the
+export attribute and restore it only in subshells for remote pulls and
+the strict remote status check. Targets and validation order are unchanged.
+A child-process test with command doubles observed all three markers for
+remote commands and zero for local Python and DVC commands in strict,
+selective and EDA push paths. No real credentials or remote data were used.
+
+Bash syntax and git diff --check passed. After adding missing local test
+dependencies, 42 targeted tests passed in an isolated Python 3.12.16
+environment including DVC 3.67.1 and pandas 3.1.2. This includes the local
+DVC status test. Hosted CI on the new head remains a separate check.
+
+The GitHub connection does not expose Actions settings and the local
+GitHub CLI has no authenticated session. Verify repository-level R2
+secret names and the DVC preview flag from an authorized account.
+Presence alone cannot attest to the permissions of an R2 credential.

@@ -6,6 +6,8 @@ if [[ ! -f dvc.yaml || ! -f .dvc/config ]]; then
   exit 1
 fi
 
+# Only remote DVC commands need to inherit the read credentials.
+export -n AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
 source scripts/dvc_data_targets.sh
 
 # Both entry points are read-only. Only run_dvc_ci.sh can publish.
@@ -24,11 +26,11 @@ fi
 repro_args=()
 if "$strict"; then
   git diff --quiet HEAD -- || { echo "Forced reproduction requires a clean checkout." >&2; exit 1; }
-  dvc pull -r r2 "${DATA_TARGETS[@]}"
+  (export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN; dvc pull -r r2 "${DATA_TARGETS[@]}")
   dvc status --quiet "${DATA_TARGETS[@]}" || { echo "Reviewed baseline is not current." >&2; exit 1; }
   repro_args=(--force --no-run-cache)
 else
-  dvc pull --allow-missing "${DATA_TARGETS[@]}"
+  (export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN; dvc pull --allow-missing "${DATA_TARGETS[@]}")
 fi
 # Missing derived outputs may be rebuilt; missing approved source files may not.
 PYTHONPATH=src python -c 'from hydrosight.source_snapshots import approved_sources; approved_sources(verify_files=True)'
@@ -52,7 +54,10 @@ PYTHONPATH=src python -m pytest -q
 if "$strict"; then
   PYTHONPATH=src:. python scripts/verify_eda_parity.py --scope all
   git diff --exit-code HEAD --
-  dvc status -c -r r2 "${DATA_TARGETS[@]}"
+  (
+    export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+    dvc status -c -r r2 "${DATA_TARGETS[@]}"
+  )
 else
   PYTHONPATH=src:. python -c 'from scripts.verify_eda_parity import verify_features; verify_features()'
   dvc status --quiet "${DATA_TARGETS[@]}" || {
