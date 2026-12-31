@@ -15,11 +15,14 @@ from verify_eda_parity import NOTEBOOKS, ROOT, adapt_cell
 
 
 def notebook_cells(number):
+    if number == 16:
+        path = NOTEBOOKS / "validation/16_final_model_validation.ipynb"
+        return json.loads(path.read_text())["cells"]
     if number == 15:
         path = NOTEBOOKS / "validation/15_hyperparameter_search.ipynb"
         return json.loads(path.read_text())["cells"]
     if number not in range(1, 15):
-        raise ValueError("Choose a notebook from 01 to 15.")
+        raise ValueError("Choose a notebook from 01 to 16.")
     prefix = "5" if number == 5 else f"{number:02}"
     path, = NOTEBOOKS.glob(f"{prefix}_*.ipynb")
     cells = json.loads(path.read_text())["cells"]
@@ -63,5 +66,5 @@ def run(number):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("number", type=int, choices=range(1, 16))
+    parser.add_argument("number", type=int, choices=range(1, 17))
     run(parser.parse_args().number)

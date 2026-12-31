@@ -30,7 +30,7 @@ def test_worker_selects_only_course_cells(monkeypatch):
     for cell in cells:
         if cell["cell_type"] == "code":
             compile("".join(cell["source"]), "15", "exec")
-    for number in (0, 16):
+    for number in (0, 17):
         with pytest.raises(ValueError):
             notebook_cells(number)
 
@@ -99,7 +99,7 @@ def test_controller_reuses_checkout_and_leaves_host_untouched(tmp_path, monkeypa
     assert not namespace["replay"](partial)
     assert popen.call_args.kwargs["env"]["HYDROSIGHT_CANDIDATE_CACHE_DIR"] == str(store / "training/02")
     with pytest.raises(ValueError):
-        namespace["run_course"](16)
+        namespace["run_course"](16, force=True)
     assert sum("clone" in args for args in commands) == 1
     assert sum("install" in args for args in commands) == 1
     assert sum("sync" in args and "--locked" in args for args in commands) == 2
@@ -174,16 +174,20 @@ def test_menu_dispatches_one_notebook_per_click(monkeypatch, tmp_path):
     buttons = namespace["buttons"]
     checks = namespace["checks"]
     options = namespace["retrain"]
-    assert len(options) == 15 and not any(o.value for o in options)
+    assert len(options) == 16 and not any(o.value for o in options)
     for number in (2, 3, 13):
         options[number - 1].value = True
     panels = namespace["panels"]
     results = namespace["results"]
-    assert not calls and len(buttons) == 15
-    assert widgets.HBox.call_count == 15
+    assert not calls and len(buttons) == 16
+    assert widgets.HBox.call_count == 16
     for number, button in enumerate(buttons, 1):
         assert button.description == "Executer"
         assert button.tooltip.startswith(f"Run {number:02} ")
+        if number == 16:
+            namespace["execute"](button)
+            assert len(calls) == 15
+            options[-1].value = True
         button.on_click.call_args.args[0](button)
         assert calls == list(range(1, number + 1))
         expected = {2: "Failed", 3: "Interrupted"}.get(number, "Completed")
@@ -194,12 +198,12 @@ def test_menu_dispatches_one_notebook_per_click(monkeypatch, tmp_path):
         assert ("✓" in checks[number - 1].value) == (expected == "Completed")
         assert "✓" in checks[0].value
 
-    assert len(results.children) == 15
+    assert len(results.children) == 16
     previous = results.children
     namespace["execute"](buttons[0])
     assert results.children == previous
     assert panels[1].clear_output.call_count == 2
-    for number in range(2, 16):
+    for number in range(2, 17):
         panels[number].clear_output.assert_called_once_with(wait=True)
     assert not checks[0].value
     assert "✓" in checks[-1].value
@@ -212,7 +216,7 @@ def test_menu_dispatches_one_notebook_per_click(monkeypatch, tmp_path):
     assert "✓" in namespace["checks"][0].value
     assert not namespace["checks"][1].value
     assert list(namespace["panels"]) == [1, 2]
-    assert len(calls) == 16
+    assert len(calls) == 17
 
 
 def test_controller_styles_tables_without_reformatting_data(monkeypatch):

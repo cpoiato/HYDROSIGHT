@@ -2357,3 +2357,23 @@ The verified features.parquet must be available in an existing candidate
 snapshot or in My Drive/hydrosight-candidate/nb16-inputs. The inspected
 Drive DVC archive contained the break history but lacked the 5b directory.
 Phase 7.4 still requires the separately authorized real run.
+
+### 2026-12-30 — 7.4 simplify final validation through controller 00
+
+Supersedes the standalone instructions at cf084f6. Backed up the Drive
+copies of 00 and 16 before editing (SHA-256 prefixes 86ea70bf and
+074b2f64). Retain the user's CPU inspection cell and GPU/RF settings
+in Drive. The saved 16 showed a failed subprocess. Its private runner,
+manual input staging and dependency on the six development logs are removed.
+
+Run all in 00 and select 16 only after confirming final evaluation.
+The same read-only DVC retrieval as 15 supplies the two pipeline inputs.
+The notebook shows the temporal split, frozen CPU CatBoost fit, scores,
+B05 comparison, monthly rankings, pooled metrics and plot. The existing
+output directory blocks repeat fits. No changes to notebooks 01–15.
+
+Locked Python 3.13.18, tests/test_notebook16.py and tests/test_colab_controller.py:
+nine passed with one IPython deprecation warning. Tested cells with synthetic
+data and a mock estimator, including the duplicate fit guard and the menu
+confirmation. Compiled the Drive controller cells. No hosted Colab, remote
+DVC retrieval, real fit or reserved evaluation performed in this cycle.
