@@ -2377,3 +2377,55 @@ nine passed with one IPython deprecation warning. Tested cells with synthetic
 data and a mock estimator, including the duplicate fit guard and the menu
 confirmation. Compiled the Drive controller cells. No hosted Colab, remote
 DVC retrieval, real fit or reserved evaluation performed in this cycle.
+
+### 2026-12-31 — 7.4 independent audit of the saved Notebook 16 run
+
+Verified the user's completed run in private Drive, without training,
+inference or another holdout run. Controller 00 recorded candidate code
+457619567b3c3743b1d84169dc1fbd385d3a6693 in course-v1 under the matching
+uv.lock digest a17312de8f6bcf0b61fca3b584f5ea3006690e1412b349aa43a8e5413c22033a
+and gpu/16/20261231T043402460409Z. Its first cell reports Python 3.13.18
+and 259 locked distributions. The protocol revision cc2b794 identifies
+the data snapshot, distinct from the code commit. Both input MD5s match
+that revision's dvc.lock. The six ordered cell files match the controller
+completion digest. The final cell reports 43.886% and a +5.822 pp gap.
+
+| Saved evidence | SHA-256 |
+|---|---|
+| Ordered controller cells | 1e6e90b9941398b5abf86670c1fe8ea171e8846b8e1c770de2d22a20a3c9ea35 |
+| nb16-cat-v1/complete.json | 51cc5da763eba9713abdc0e9c4fd04aed859b19f1498f45878a65a013d62f50d |
+| protocol.json | 26f0693ce72a80492a8782edd12bdec14da14cef036f2d92e1f8c14f12869065 |
+| catboost.cbm | 5f7ac88db36e544fbda6dab642399c61a0762f3deb5eb8be700b5c01d40231c2 |
+| ranking.parquet | b63b7b0be28462d3a4086e78a9d7079c162283124e22f2832621d3ca30c7b69f |
+
+Local audit with Python 3.12.16 and CatBoost 1.2.10 verified all three
+manifest hashes before inspecting the native model. Its 500 trees, binary
+classes, CPU parameters and 23 ordered inventory-free features match the
+frozen Notebook 15 choice, protocol and logged inputs. Training covered
+228,956 rows. The six-month horizon ends in December 2025 for the last
+test reference. The current 13 rerun excluded the test period.
+
+Independent pandas checks on all 95,608 saved ranking rows passed.
+Both methods share 47,804 unique sector-month keys and identical binary
+labels. No missing values, nonfinite scores or invalid probabilities.
+Sorting each month by descending score then ascending sector ID reproduced
+every rank and selection flag. All 38 lists select 252 of 2,516 sectors.
+B05 had 13 ties across the cutoff, CatBoost had none. Recounting positives,
+selections and hits from saved flags matched all 44 monthly, yearly and
+pooled records including recall and precision without rounding.
+
+| Reference months | Positive sector-months | CatBoost hits | B05 hits | CatBoost recall | B05 recall |
+|---|---:|---:|---:|---:|---:|
+| Jan–Dec 2024 | 959 | 435 | 377 | 45.360% | 39.312% |
+| Jan–Jul 2025 | 415 | 168 | 146 | 40.482% | 35.181% |
+| Overall | 1,374 | 603 | 523 | 43.886% | 38.064% |
+
+CatBoost led in 17 months, tied in one and trailed by one hit in June
+2024. Pooled precision was 12.594% versus 10.923% at 4,788 selections
+each. The overall 40% objective was met. Overlapping windows count
+sector-months, so the 80 additional hits do not imply 80 unique breaks.
+
+This closes the saved-result audit only. Next, reconcile operational
+compatibility with the native artifact and its ordered inputs in isolation.
+The evidence is retrospective only. No production approval, hosted CI
+result, deployment or merge is implied. Drift is outside the revised scope.
