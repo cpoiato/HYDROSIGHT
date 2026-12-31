@@ -1940,3 +1940,21 @@ Pending Mac evidence: start from a reboot without manually launching
 Docker Desktop, verify the running PostgreSQL major version and named
 volume mounts, then repeat the launcher with services running to check
 warm startup. Preserve the candidate volumes and existing Keychain item.
+
+### 2026-12-30 — Phase 7.6 Mac warm startup and storage verified
+
+The user supplied two further successful launcher outputs following
+the initial launch. Both reached Candidate ready. The last resolved
+261 packages in 32 ms and verified 238 locked distributions on Python
+3.13.18. Docker reported one candidate workspace and healthy candidate
+PostgreSQL and MLflow containers. The candidate postgres binary reported
+17.11. Docker inspection confirmed hydrosight-candidate-postgres and
+hydrosight-candidate-mlflow-artifacts on the respective services.
+The historical pair appeared separately in read-only status output.
+
+This completes the warm startup, version and volume checks. The workspace
+reported 11 hours of uptime and the historical pair three days. No host
+boot time or launcher message indicating a Docker Desktop start appeared.
+Keep 7.6 pending for a post-reboot launch without manual Docker startup.
+Record whether Docker was already running at login or the launcher started
+it. No need to recreate credentials, repeat warm checks or reset volumes.
