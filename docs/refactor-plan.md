@@ -2607,3 +2607,42 @@ were resolved. These jobs do not demonstrate approval of a delivery,
 branch protection settings or the separate Mac PostgreSQL 17 exchange.
 Keep PR #112 in draft pending the remaining prerequisites and verify
 the final head before merge. No data or publication workflow was requested.
+
+### 7.5 hosted permissions, image provenance and merge effects at 588ef48
+
+On 2026-12-31 PR #112 was open, draft and conflict-free with no
+submitted reviews. Base 30f80fa was an ancestor of the head. The
+92-file diff passed git diff --check. The active GitHub
+[protect main ruleset](https://github.com/cpoiato/HYDROSIGHT/rules/29419455?ref=refs%2Fheads%2Fmain)
+restricts deletion, blocks force pushes and requires a PR with zero
+required approvals. It lists the up-to-date requirement and
+"Validate source code, tests and notebooks". GitHub displayed the
+check source as Unknown. Recheck the final head and GitHub merge
+eligibility before proceeding.
+
+- [Required job](https://github.com/cpoiato/HYDROSIGHT/actions/runs/52976465717/job/164024833967)
+  reported read access to contents and packages, successful GHCR login
+  and use of the exact approved image after pull. It passed 534 tests
+  and 69 subtests with 21 skips. The
+  [candidate job](https://github.com/cpoiato/HYDROSIGHT/actions/runs/52976465738/job/164024833932)
+  reported read access to contents and passed 569 tests and 72 subtests
+  with two skips and two warnings. Both recovered on corrected commits
+  after the failed jobs at d8b0e9a. These were fresh jobs, not retries
+  of an unchanged revision.
+- The immutable digest matched docker/approved-image.json and the
+  [historical delivery log](https://github.com/cpoiato/HYDROSIGHT/actions/runs/49832100606/job/153542556792)
+  for source 255a27e. The strict validation and publication steps in
+  that historical job succeeded. [PR #51](https://github.com/cpoiato/HYDROSIGHT/pull/51)
+  merged the record at 5629485 via 8e836a2. This verifies consumption
+  of the existing development image only. No new release was run.
+- The prospective main push matches EDA and DVC paths, including
+  feature_engineering.py. EDA attempts reviewed R2 reads because
+  feature_engineering_v4 is in dvc.lock. DVC preview is conditional on
+  HYDROSIGHT_DVC_ENABLED. Both use read bindings and data-only targets.
+  Neither the manual image release nor DVC publication is a push job.
+  No R2 operation was performed. Do not use merge as a data access test.
+
+Effective PR token scopes do not prove backend secret policies or the
+current DVC variable value. Check those settings before a real-data
+run. The separate Mac exchange and operational prerequisites remain
+independent of these checks. Retain the draft and existing controls.
