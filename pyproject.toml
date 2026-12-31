@@ -1,0 +1,40 @@
+[project]
+name = "hydrosight"
+version = "0.0.0"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "dvc[s3]", "PyYAML", "numpy", "pandas", "geopandas", "shapely", "matplotlib",
+  "scikit-learn", "contextily", "ipython", "pyarrow", "scipy", "pyproj", "pyogrio",
+  "rasterio", "seaborn", "joblib", "threadpoolctl", "tqdm", "gitpython", "botocore",
+  "requests", "packaging", "xgboost", "catboost", "lightgbm", "interpret-core", "imbalanced-learn",
+  "pytest", "nbformat", "ipykernel", "jupyter-server", "pyOpenSSL", "mlflow>=3.19", "mlflow-skinny>=3.19", "psycopg2-binary", "SQLAlchemy",
+]
+[tool.uv]
+package = false
+fork-strategy = "fewest"
+prerelease = "if-necessary"
+constraint-dependencies = [
+  "google-auth==2.63.1", "ipykernel==6.17.1", "ipython==7.34.0",
+  "jupyter-server==2.21.1", "pandas==2.2.3", "tornado==6.6.1",
+  "protobuf>=5.29.1,<7", "cachetools>=4.2.1,<7",
+  "opentelemetry-api>=1.39,<=1.45.2", "opentelemetry-sdk>=1.39,<=1.45.2",
+  "numpy>=2,<2.5", "cryptography>=50.0.2",
+  "jupyter-client>=7.4.4,<8", "opentelemetry-proto==1.46.1",
+  "atpublic>=5.1,<6", "tomlkit<0.15.0", "rich>=12,<14",
+  "fsspec<=2026.6.0", "decorator>=4.0.2,<5",
+]
+environments = [
+  "sys_platform == 'linux' and platform_machine == 'x86_64'",
+  "sys_platform == 'linux' and platform_machine == 'aarch64'",
+  "sys_platform == 'darwin' and platform_machine == 'arm64'",
+  "sys_platform == 'darwin' and platform_machine == 'x86_64'",
+]
+required-environments = [
+  "sys_platform == 'linux' and platform_machine == 'x86_64'",
+  "sys_platform == 'linux' and platform_machine == 'aarch64'",
+  "sys_platform == 'darwin' and platform_machine == 'arm64'",
+  "sys_platform == 'darwin' and platform_machine == 'x86_64'",
+]
+
+[project.optional-dependencies]
+gpu-detection = ["torch==2.16.0; sys_platform == 'linux' or (sys_platform == 'darwin' and platform_machine == 'arm64')"]

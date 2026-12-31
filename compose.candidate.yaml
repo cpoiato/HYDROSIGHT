@@ -1,0 +1,32 @@
+name: hydrosight-candidate
+
+services:
+  workspace:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.candidate
+    platform: linux/amd64
+    working_dir: /workspace
+    init: true
+    environment:
+      HYDROSIGHT_ROOT: /workspace
+      HYDROSIGHT_CANDIDATE_WORKSPACE: /hydrosight-candidate
+      HYDROSIGHT_R2_READ_ACCESS_KEY_ID: ${HYDROSIGHT_R2_READ_ACCESS_KEY_ID:-}
+      HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY: ${HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY:-}
+      MPLBACKEND: module://matplotlib_inline.backend_inline
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: safe.directory
+      GIT_CONFIG_VALUE_0: /workspace
+    volumes:
+      - .:/workspace
+      - candidate_workspace:/hydrosight-candidate
+    ports:
+      - "127.0.0.1:8888:8888"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    command: ["jupyter", "server", "--ip=0.0.0.0", "--port=8888", "--no-browser", "--ServerApp.root_dir=/workspace"]
+
+volumes:
+  candidate_workspace:

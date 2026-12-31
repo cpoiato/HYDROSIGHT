@@ -200,3 +200,28 @@ def test_dependency_evidence_rejects_version_drift_and_missing_hashes():
     report["install"][0]["download_info"]["archive_info"]["hashes"]["sha256"] = "invalid"
     with pytest.raises(ValueError, match="Invalid artifact evidence"):
         module.verify(constraints, report, installed)
+
+
+def test_delivery_is_manual_and_validates_the_same_candidate():
+    workflow = yaml.safe_load((ROOT / ".github/workflows/docker-image.yaml").read_text())
+    assert set(workflow.get("on", workflow.get(True))) == {"workflow_dispatch"}
+    assert workflow["permissions"] == {"contents": "read"}
+    job = workflow["jobs"]["release"]
+    assert job["if"] == "github.ref == 'refs/heads/main'"
+    assert job["permissions"] == {"contents": "read", "packages": "write"}
+    checkout, build, validate, publish = job["steps"]
+    assert checkout["with"]["persist-credentials"] is False
+    assert [step["run"] for step in (build, validate, publish)] == [
+        f"bash scripts/release_docker_image.sh {action}" for action in ("build", "validate", "publish")]
+    assert validate["if"] == publish["if"] == "steps.candidate.outputs.needed == 'true'"
+    assert set(publish["env"]) == {"HYDROSIGHT_GHCR_TOKEN"}
+    assert "R2_WRITE" not in str(job)
+    assert "validated-id" in (ROOT / "scripts/release_docker_image.sh").read_text()
+
+
+def test_compose_inherits_reviewed_image_defaults():
+    dockerfile = (ROOT / "Dockerfile").read_text()
+    for key, value in {"HOME": "/tmp", "MPLCONFIGDIR": "/tmp/matplotlib",
+                       "GIT_OPTIONAL_LOCKS": "0", "PYTHONDONTWRITEBYTECODE": "1"}.items():
+        assert key not in service("compose.yaml")["environment"]
+        assert f"{key}={value}" in dockerfile

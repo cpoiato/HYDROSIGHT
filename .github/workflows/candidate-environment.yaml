@@ -1,0 +1,58 @@
+name: Candidate Python environment
+
+on:
+  pull_request:
+    paths:
+      - pyproject.toml
+      - uv.lock
+      - .python-version
+      - docker/Dockerfile.candidate*
+      - scripts/verify_environment.py
+      - scripts/check_candidate_integration.sh
+      - scripts/check_candidate_integration.py
+      - tests/ci_native_exchange.py
+      - tests/test_candidate_integration_runner.py
+      - scripts/prepare_colab.py
+      - scripts/run_colab.py
+      - colab/00_HYDROSIGHT.ipynb
+      - compose.candidate.yaml
+      - src/hydrosight/eda/candidate_notebook.py
+      - src/hydrosight/eda/notebooks/**
+      - src/hydrosight/modeling/catboost_validation.py
+      - src/hydrosight/modeling/config.py
+      - src/hydrosight/modeling/data_preparation.py
+      - src/hydrosight/modeling/operational.py
+      - src/hydrosight/modeling/training.py
+      - tests/test_colab_controller.py
+      - tests/test_operational_catboost.py
+      - tests/test_notebook16.py
+      - tests/test_candidate_environment.py
+      - tests/test_notebook_runtime.py
+      - .github/workflows/candidate-environment.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build candidate environment (no publication)
+        run: docker build -f docker/Dockerfile.candidate -t hydrosight-candidate:ci .
+      - name: Verify locked versions and run offline regression
+        run: |
+          docker run --rm --network none --read-only --tmpfs /tmp:mode=1777 \
+            --user "$(id -u):$(id -g)" -e USER=hydrosight -e LOGNAME=hydrosight \
+            --cap-drop ALL --security-opt no-new-privileges \
+            -e HYDROSIGHT_REQUIRE_RESEARCH_MODELS=1 \
+            -v "$PWD:/workspace:ro" hydrosight-candidate:ci \
+            bash -ec 'python scripts/verify_environment.py && python -m pytest -q -p no:cacheprovider --ignore=tests/test_final_validation.py'
+      - name: Test synthetic native exchange on disposable PostgreSQL 17
+        run: |
+          docker pull postgres:17
+          bash scripts/check_candidate_integration.sh --ci-fixture

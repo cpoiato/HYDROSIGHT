@@ -3,6 +3,7 @@
 set -euo pipefail
 fail() { echo "$1" >&2; exit 1; }
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted && "${GITHUB_REF:-}" == refs/heads/main && "${GITHUB_REPOSITORY:-}" == cpoiato/HYDROSIGHT ]] || fail "Only trusted main Actions releases may publish images."
+[[ "${GITHUB_EVENT_NAME:-}" == workflow_dispatch ]] || fail "Image publication requires manual dispatch."
 [[ "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ && "${GITHUB_RUN_ID:-}" =~ ^[0-9]+$ && "${GITHUB_RUN_ATTEMPT:-}" =~ ^[0-9]+$ ]] || fail "Invalid release identity."
 [[ "$(uname -m)" == x86_64 && "$(id -u)" != 0 && "${DOCKER_DEFAULT_PLATFORM:-}" == linux/amd64 ]] || fail "Native AMD64 required."
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"

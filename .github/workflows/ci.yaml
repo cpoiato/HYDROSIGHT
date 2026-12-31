@@ -23,14 +23,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Verify native AMD64 Docker environment
-        run: |
-          set -euo pipefail
-          test "$(uname -m)" = x86_64
-          docker version
-          docker compose version
-          test "$(docker info --format '{{.Architecture}}')" = x86_64
-
       - name: Validate isolated Docker development and test environment
         env:
           HYDROSIGHT_GHCR_TOKEN: ${{ github.token }}

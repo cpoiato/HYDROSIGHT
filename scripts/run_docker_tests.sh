@@ -12,6 +12,10 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 command -v docker >/dev/null || { echo "Docker is required." >&2; exit 1; }
 docker compose version >/dev/null
 docker info >/dev/null
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+    [[ "$(uname -m)" == x86_64 && "$(docker info --format '{{.Architecture}}')" == x86_64 ]] ||
+        { echo "Native AMD64 Docker required." >&2; exit 1; }
+fi
 if [[ "$(id -u)" == "0" ]]; then
     echo "Run this script as a non-root developer." >&2
     exit 1
@@ -45,10 +49,17 @@ compose() {
 }
 
 cleanup() {
-    status=$?
+    local status=$? cleanup_status
     trap - EXIT
     if [[ -f "$checkout/compose.yaml" ]]; then
-        compose down --remove-orphans --volumes >/dev/null 2>&1 || true
+        compose down --remove-orphans --volumes >/dev/null 2>&1 || {
+            cleanup_status=$?
+            echo "Compose cleanup failed for $project (exit $cleanup_status)." >&2
+            # Keep the initial failure when both validation and teardown fail.
+            if [[ "$status" == 0 ]]; then
+                status=$cleanup_status
+            fi
+        }
     fi
     rm -rf -- "$temporary"
     exit "$status"
@@ -88,13 +99,12 @@ if [[ "$mode" == "--real-data" ]]; then
         echo "Invalid R2 S3 read credential format or incomplete pair." >&2
         exit 1
     fi
-    # Subprocess-only environment. Never pass credential values as CLI arguments.
-    (
+fi
+(
+    if [[ "$mode" == "--real-data" ]]; then
         export AWS_ACCESS_KEY_ID="$HYDROSIGHT_R2_READ_ACCESS_KEY_ID"
         export AWS_SECRET_ACCESS_KEY="$HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY"
-        compose run --rm --no-deps --pull never -T workspace
-    )
-else
+    fi
     compose run --rm --no-deps --pull never -T workspace
-fi
+)
 [[ "$(workspace_image_id "$project-workspace")" == "$image_id" ]] || { echo "Workspace image changed during validation." >&2; exit 1; }

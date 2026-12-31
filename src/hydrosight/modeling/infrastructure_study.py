@@ -12,7 +12,7 @@ import pandas as pd
 from . import baselines, config as c, data_preparation as data, evaluation, shared_search, training
 
 DATE, ID, TARGET = c.REFERENCE_DATE, c.SECTOR_ID, c.TARGET
-# Notebook 01 excludes entire pre-2000 event years due to first-of-month heaping.
+# Notebook 01 retains older events for EDA; modeling excludes pre-2000 rupture dates.
 # This cutoff is independent of pipe installation years and the stricter baseline start.
 BREAK_HISTORY_FLOOR = pd.Timestamp("2000-01-01")
 HISTORY_BLOCKS = {120: 60, 192: 120}

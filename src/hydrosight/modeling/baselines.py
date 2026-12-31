@@ -50,7 +50,11 @@ def _baseline_score(rows, past, reference, rule):
             if not np.isfinite(half_life) or half_life <= 0:
                 raise ValueError("Invalid decay half-life.")
             weights = np.exp2(-(lag - 1) / half_life)
-        weighted = (recent.break_count * weights).groupby(recent[config.SECTOR_ID]).sum()
+        # Preserve the historical compensated sum at tied monthly cutoffs.
+        # GroupBy.sum can round the same events differently across pandas versions.
+        ids = recent[config.SECTOR_ID]
+        running = (recent.break_count * weights).groupby(ids).cumsum()
+        weighted = running.groupby(ids).last()
         return sectors.map(weighted).fillna(0.)
 
     raise ValueError(f"Unknown baseline method: {rule['method']}")

@@ -25,6 +25,7 @@ SCHOOLS_DIR = OUTPUT_DIR / "schools"
 PIPELINE_DIR = PROJECT_ROOT / "data" / "pipeline" / "preprocessed"
 FEATURE_OUTPUT_DIR = (PROJECT_ROOT / "data" / "pipeline" / "feature_engineering")
 
+BREAK_HISTORY_FLOOR = pd.Timestamp("2000-01-01")
 HISTORICAL_WINDOWS = (1, 3, 6, 12, 24, 36, 60)
 TEMPORAL_COLUMNS = tuple(f"breaks_last_{window}m" for window in HISTORICAL_WINDOWS)
 EXTENDED_TEMPORAL_COLUMNS = tuple(
@@ -272,6 +273,7 @@ def aggregate_geographic_features(
 
 def build_temporal_features(df_break_history: pd.DataFrame,
     df_target:pd.DataFrame) -> pd.DataFrame:
+    df_break_history = df_break_history.loc[df_break_history["month"].ge(BREAK_HISTORY_FLOOR)]
     first_reference = df_target["reference_date"].min()
     last_reference = df_target["reference_date"].max()
     start_month = first_reference - pd.DateOffset(months=max(HISTORICAL_WINDOWS))
@@ -340,7 +342,8 @@ def build_neighbor_features(
 
     neighbors = pd.DataFrame(rows, columns=["cell_id", "neighbor_id"])
 
-    # Aggregate observed monthly counts before applying the existing rolling windows.
+    # Aggregate only modeling-eligible observed counts before rolling.
+    df_break_history = df_break_history.loc[df_break_history["month"].ge(BREAK_HISTORY_FLOOR)]
     neighbor_history = (
         neighbors.merge(
             df_break_history.rename(columns={"cell_id": "neighbor_id"}),
@@ -390,6 +393,8 @@ def build_target_variable(
         .dt.to_period("M")
         .dt.to_timestamp()
     )
+
+    history = history.loc[history["month"].ge(BREAK_HISTORY_FLOOR)]
 
     history["break_count"] = pd.to_numeric(
         history["break_count"],
@@ -1095,7 +1100,7 @@ def print_historical_baseline(
     breaks_in_period: pd.DataFrame,
     pipe_cells: set[str],
 ) -> dict:
-    history = breaks_in_period.loc[breaks_in_period["month"].dt.year.le(2023)]
+    history = breaks_in_period.loc[breaks_in_period["month"].dt.year.between(2016, 2023)]
     historical_counts = history.groupby("cell_id")["break_count"].sum()
 
     sector_ranking = (
@@ -1163,6 +1168,7 @@ def main(output_dir: Path = FEATURE_OUTPUT_DIR) -> dict:
         parse_dates=["month"]
     )
 
+    df_break_history = df_break_history.loc[df_break_history["month"].ge(BREAK_HISTORY_FLOOR)]
     breaks_in_period = df_break_history.loc[
         df_break_history["month"].dt.year.between(2016, 2025)
     ]

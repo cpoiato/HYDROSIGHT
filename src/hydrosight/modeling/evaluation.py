@@ -92,10 +92,9 @@ def calculate_monthly_metrics(df_results, candidate="Model"):
     return _monthly_results(rank_predictions(df_results, candidate), {})
 
 
-def _selection_counts(df_results, df_top10):
+def _check_selection(df_results, df_top10, ranked):
     if set(df_results) != set(df_top10):
         raise ValueError("Validation and selection folds do not match.")
-    ranked = rank_predictions(df_results)
     # Verify membership, not just totals. A stale selection can have the same size.
     keys = list(config.ROW_KEY)
     for fold, frame in df_top10.items():
@@ -106,11 +105,13 @@ def _selection_counts(df_results, df_top10):
         actual = actual.set_index(keys)[_TARGET].sort_index()
         if not actual.index.equals(expected.index) or not np.array_equal(actual, expected):
             raise ValueError(f"Fold {fold}: selection does not match the monthly Top 10%.")
-    return _aggregate(_monthly_results(ranked, {}), ["fold"], _COUNTS)
 
 
 def _selection_metric(df_results, df_top10, metric, label, verbose):
-    totals = _selection_counts(df_results, df_top10)
+    ranked = rank_predictions(df_results)
+    if df_top10 is not None:
+        _check_selection(df_results, df_top10, ranked)
+    totals = _aggregate(_monthly_results(ranked, {}), ["fold"], _COUNTS)
     results = {}
     for row in totals.itertuples():
         value = getattr(row, metric) / 100
@@ -125,7 +126,7 @@ def _selection_metric(df_results, df_top10, metric, label, verbose):
     return results
 
 
-def calculate_recall_top10(df_results, df_top10, verbose=True):
+def calculate_recall_top10(df_results, df_top10=None, verbose=True):
     """Return captured / actual positives per fold, NaN if no positives exist."""
     return _selection_metric(df_results, df_top10, "recall_pct", "Recall", verbose)
 

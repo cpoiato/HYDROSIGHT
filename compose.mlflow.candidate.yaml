@@ -1,0 +1,44 @@
+# Always combine with compose.mlflow.yaml under the distinct candidate project.
+# No historical store or approved image is mounted.
+name: hydrosight-mlflow-candidate
+services:
+  postgres:
+    environment:
+      POSTGRES_PASSWORD: ""
+      POSTGRES_PASSWORD_FILE: /run/secrets/candidate_db
+    secrets: [candidate_db]
+  mlflow:
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.candidate
+    secrets: [candidate_db]
+    # Let libpq authenticate without putting credentials in argv or the URI.
+    entrypoint:
+      - python
+      - -c
+      - |
+        import os, sys
+        from pathlib import Path
+        os.environ["PGPASSWORD"] = Path("/run/secrets/candidate_db").read_text().rstrip("\n")
+        os.execvp("mlflow", ["mlflow", "server", *sys.argv[1:]])
+    command:
+      - --backend-store-uri
+      - postgresql+psycopg2://mlflow@postgres:5432/mlflow
+      - --serve-artifacts
+      - --artifacts-destination
+      - /mlflow/artifacts
+      - --default-artifact-root
+      - "mlflow-artifacts:/"
+      - --host
+      - "0.0.0.0"
+      - --port
+      - "5000"
+secrets:
+  candidate_db:
+    environment: MLFLOW_DB_PASSWORD
+volumes:
+  postgres_data:
+    name: hydrosight-candidate-postgres
+  mlflow_artifacts:
+    name: hydrosight-candidate-mlflow-artifacts

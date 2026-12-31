@@ -7,6 +7,8 @@ Real-data integration is validated separately by the DVC Actions workflow.
 from pathlib import Path
 import re
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "dvc-pipeline.yaml"
 SCRIPT = ROOT / "scripts" / "verify_dvc_pipeline.sh"
@@ -41,15 +43,33 @@ def test_dvc_publishing_requires_changed_metadata():
     assert 'if git diff --quiet -- dvc.lock data/pipeline/.gitignore; then' in workflow
     assert 'echo "changed=false" >> "$GITHUB_OUTPUT"' in workflow
     assert 'echo "changed=true" >> "$GITHUB_OUTPUT"' in workflow
-    publish_step = workflow.split("      - name: Publish new versioned data to Cloudflare R2", 1)[1].split("\n      - name:", 1)[0]
-    pr_step = workflow.split("      - name: Open PR for changed DVC metadata", 1)[1]
-    assert "if: github.ref == 'refs/heads/main' && steps.dvc_changes.outputs.changed == 'true' && inputs.operation != 'preview'" in publish_step
-    assert "if: github.ref == 'refs/heads/main' && steps.dvc_changes.outputs.changed == 'true' && inputs.operation != 'preview'" in pr_step
-    assert "bash scripts/run_dvc_ci.sh push" in publish_step
-    assert "gh pr create" in pr_step
-    assert "if: inputs.operation == 'preview'" in workflow
-    assert "PREVIEW: No changes; real publication would skip dvc push and PR." in workflow
-    assert "dvc push" in workflow
+    config = yaml.safe_load(workflow)
+    jobs = config["jobs"]
+    assert set(jobs) == {"validate", "preview", "publish"}
+    for name in ("validate", "preview"):
+        job = jobs[name]
+        assert job.get("permissions", config["permissions"]) == {"contents": "read", "packages": "read"}
+        assert "R2_WRITE" not in str(job) and "GH_TOKEN" not in str(job)
+        assert "run_dvc_ci.sh push" not in str(job)
+    preview, publish = jobs["preview"], jobs["publish"]
+    assert preview["env"]["HYDROSIGHT_DVC_OPERATION"] == "preview"
+    assert "inputs.operation == 'preview'" in preview["if"]
+    assert publish["if"] == ("github.event_name == 'workflow_dispatch' && "
+                             "inputs.operation == 'publish' && github.ref == 'refs/heads/main'")
+    assert publish["env"]["HYDROSIGHT_DVC_OPERATION"] == "publish"
+    assert publish["permissions"] == {"contents": "write", "pull-requests": "write", "packages": "read"}
+    steps = publish["steps"]
+    assert preview["steps"] == steps[:4] + steps[-1:]
+    assert steps[0]["with"]["persist-credentials"] is False
+    assert steps[1]["run"] == "bash scripts/run_dvc_ci.sh build"
+    assert steps[2]["run"] == "bash scripts/run_dvc_ci.sh reproduce"
+    assert steps[3]["id"] == "dvc_changes"
+    assert steps[4]["run"] == "bash scripts/run_dvc_ci.sh push"
+    assert steps[4]["if"] == steps[5]["if"] == "steps.dvc_changes.outputs.changed == 'true'"
+    assert "gh pr create" in steps[5]["run"]
+    assert steps[6]["if"] == "always()"
+    assert steps[6]["run"] == "bash scripts/run_dvc_ci.sh cleanup"
+    assert 'dvc push -r r2 "${DATA_TARGETS[@]}"' in (ROOT / "scripts/run_dvc_ci.sh").read_text()
     assert "gh pr create" in workflow
     assert "gh pr merge" not in workflow
 
@@ -85,15 +105,14 @@ def test_r2_credentials_are_scoped_to_workflow_operations():
     write_secret = "AWS_SECRET_ACCESS_KEY: ${{ secrets.HYDROSIGHT_R2_WRITE_SECRET_ACCESS_KEY }}"
     for binding in (read_id, read_secret):
         assert binding.replace("AWS_", "HYDROSIGHT_R2_READ_", 1) in validation
-        assert binding in publication.split("      - name: Reproduce and validate before publishing", 1)[1].split("      - name:", 1)[0]
+        assert binding in validation.split("      - &reproduce", 1)[1].split("      - &changes", 1)[0]
         assert workflow.count(binding) == 1
         assert binding not in write_step
     for binding in (write_id, write_secret):
         assert binding in write_step
         assert workflow.count(binding) == 1
         assert binding not in validation
-    assert "github.ref == 'refs/heads/main'" in write_step
-    assert "inputs.operation != 'preview'" in write_step
+    assert "steps.dvc_changes.outputs.changed == 'true'" in write_step
     assert "bash scripts/run_dvc_ci.sh push" in write_step
     assert '${AWS_ACCESS_KEY_ID:-}' in script
     assert '${AWS_SECRET_ACCESS_KEY:-}' in script
@@ -152,11 +171,8 @@ def test_publication_reuses_one_image_and_scopes_credentials():
     publication = workflow.split("\n  publish:\n", 1)[1]
     helper = (ROOT / "scripts/run_dvc_ci.sh").read_text()
     assert "DOCKER_DEFAULT_PLATFORM: linux/amd64" in publication
-    assert "persist-credentials: false" in publication
-    assert "bash scripts/run_dvc_ci.sh build" in publication
-    assert "bash scripts/run_dvc_ci.sh reproduce" in publication
-    assert "bash scripts/run_dvc_ci.sh push" in publication
-    assert "if: always()" in publication
+    assert "ci_workspace.sh" in helper and "build_workspace" in helper
+    helper += (ROOT / "scripts/ci_workspace.sh").read_text()
     assert "compose.dvc.yaml" in helper
     assert 'prepare_workspace_image "$root" "$image"' in helper
     assert "compose build workspace" not in helper
@@ -206,3 +222,147 @@ def test_publication_runner_rejects_non_main_before_docker():
     )
     assert result.returncode != 0
     assert "Publication is restricted to main" in result.stderr
+
+
+def test_native_dvc_data_reproduction_and_status(tmp_path):
+    """Use a disposable local DVC project, without credentials or a remote."""
+    import os
+    import subprocess
+    import sys
+
+    import pytest
+
+    pytest.importorskip("dvc")
+    env = dict(os.environ, DVC_NO_ANALYTICS="1", HOME=str(tmp_path),
+               DVC_SITE_CACHE_DIR=str(tmp_path / "site-cache"))
+
+    def dvc(*args, expected=0):
+        result = subprocess.run([sys.executable, "-m", "dvc", *args], cwd=tmp_path,
+                                env=env, capture_output=True, text=True)
+        assert result.returncode == expected, result.stdout + result.stderr
+        return result.stdout
+
+    dvc("init", "--no-scm")
+    sample = tmp_path / "input.txt"
+    sample.write_text("original")
+    dvc("add", sample.name)
+    dvc("status", "--quiet", "input.txt.dvc")
+    sample.write_text("changed content")
+    dvc("status", "--quiet", "input.txt.dvc", expected=1)
+    (tmp_path / "dvc.yaml").write_bytes((ROOT / "dvc.yaml").read_bytes())
+    terminal = subprocess.check_output(
+        ["bash", "-c", 'source scripts/dvc_data_targets.sh; echo "$DATA_TERMINAL_STAGE"'],
+        cwd=ROOT, text=True).strip()
+    plan = dvc("repro", "--dry", "--force", "--no-run-cache", terminal)
+    assert re.findall(r"Running stage '([^']+)'", plan) == [
+        "preprocess", "break_history", "spatial_relationships",
+        "feature_engineering", "feature_engineering_v4",
+    ]
+    assert "operational-training" not in plan
+    assert not (tmp_path / "dvc.lock").exists()
+
+
+def test_native_status_blocks_dirty_data_before_upload():
+    helper = (ROOT / "scripts/run_dvc_ci.sh").read_text()
+    gate = 'dvc status --quiet "${DATA_TARGETS[@]}"'
+    assert helper.index("bash -euo pipefail -c") < helper.index(gate) < helper.index("dvc push -r r2")
+    assert _script().index(gate) < _script().index("\ndvc repro")
+    assert _script().count(gate) == 2
+
+
+def test_push_cannot_publish_even_on_main():
+    import subprocess
+
+    env = dict(GITHUB_ACTIONS="true", RUNNER_ENVIRONMENT="github-hosted",
+               GITHUB_RUN_ID="1", GITHUB_RUN_ATTEMPT="1", HYDROSIGHT_DVC_OPERATION="publish",
+               GITHUB_REF="refs/heads/main", GITHUB_EVENT_NAME="push")
+    result = subprocess.run(["bash", str(ROOT / "scripts/run_dvc_ci.sh"), "push"],
+                            env=env, capture_output=True, text=True)
+    assert result.returncode != 0 and "requires manual dispatch" in result.stderr
+
+
+def test_metadata_gate_distinguishes_changes_from_git_errors(tmp_path):
+    import os
+    import subprocess
+
+    gate = yaml.safe_load(_workflow())["jobs"]["preview"]["steps"][3]["run"]
+    output = tmp_path / "output"
+    env = dict(os.environ, GITHUB_OUTPUT=str(output))
+
+    def evaluate():
+        output.write_text("")
+        result = subprocess.run(["bash", "-euc", gate], cwd=tmp_path, env=env,
+                                text=True, capture_output=True)
+        return result.returncode, output.read_text().strip()
+
+    assert evaluate()[0] != 0
+    assert not output.read_text()
+    subprocess.run(["git", "init", "-q", "-b", "test"], cwd=tmp_path, check=True)
+    lock = tmp_path / "dvc.lock"
+    lock.write_text("baseline")
+    subprocess.run(["git", "add", "dvc.lock"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                    "commit", "-qm", "baseline"], cwd=tmp_path, check=True)
+    assert evaluate() == (0, "changed=false")
+    lock.write_text("new")
+    assert evaluate() == (0, "changed=true")
+
+
+def test_dvc_local_children_do_not_inherit_r2_credentials(tmp_path):
+    """Run DVC and EDA shell paths with dummy credentials and no external data commands."""
+    import os
+    import shutil
+    import subprocess
+
+    (tmp_path / "dvc.yaml").touch()
+    (tmp_path / ".dvc").mkdir()
+    (tmp_path / ".dvc/config").touch()
+    (tmp_path / "scripts").mkdir()
+    shutil.copy(ROOT / "scripts/dvc_data_targets.sh", tmp_path / "scripts")
+    fixture = tmp_path / "commands.bash"
+    fixture.write_text(r"""
+git() { return 0; }
+uname() { echo x86_64; }
+id() { echo 1000; }
+probe() {
+    bash -c '
+        count=0
+        for key in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN; do
+            if [[ -n "${!key:-}" ]]; then count=$((count+1)); fi
+        done
+        echo "$1 $count"
+    ' _ "$1"
+}
+python() {
+    probe local
+    if [[ "$GITHUB_EVENT_NAME" == push ]]; then return 1; fi
+}
+dvc() {
+    case "$1 ${2:-}" in
+        "pull "*|"status -c") probe remote ;;
+        "status --json") probe local >&2; echo '{}' ;;
+        "repro "*|"status --quiet") probe local ;;
+        *) return 99 ;;
+    esac
+}
+""")
+    for script, args, remote_count, local_count in [
+        (SCRIPT, ["validate", "--force-reproduce"], 2, 7),
+        (SCRIPT, ["publish"], 1, 6),
+        (ROOT / "scripts/retrieve_reviewed_eda_data.sh", [], 1, 3),
+    ]:
+        output = tmp_path / "output"
+        result = subprocess.run(
+            ["bash", str(script), *args], cwd=tmp_path, check=True,
+            env=dict(PATH=os.environ["PATH"], BASH_ENV=str(fixture), TMPDIR=str(tmp_path),
+                     GITHUB_ACTIONS="true", GITHUB_OUTPUT=str(output),
+                     GITHUB_EVENT_NAME="push" if not args else "workflow_dispatch",
+                     AWS_ACCESS_KEY_ID="a" * 32, AWS_SECRET_ACCESS_KEY="b" * 64,
+                     AWS_SESSION_TOKEN="fixture"),
+            capture_output=True, text=True, timeout=15,
+        )
+        lines = result.stdout.splitlines() + result.stderr.splitlines()
+        assert [s for s in lines if s.startswith("remote ")] == ["remote 3"] * remote_count
+        assert [s for s in lines if s.startswith("local ")] == ["local 0"] * local_count
+        if not args:
+            assert output.read_text().strip() == "ready=true"

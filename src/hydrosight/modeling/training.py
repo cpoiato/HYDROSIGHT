@@ -7,8 +7,12 @@ By default, a missing fit raises CacheMiss instead of starting training.
 """
 
 import hashlib
+import os
+from concurrent.futures import ThreadPoolExecutor
 import platform
-import tempfile
+from functools import partial
+from contextlib import contextmanager
+from tempfile import NamedTemporaryFile
 from importlib import metadata
 from pathlib import Path
 from types import SimpleNamespace
@@ -22,9 +26,7 @@ from sklearn.metrics import classification_report
 from sklearn.model_selection import ParameterSampler, RandomizedSearchCV
 
 from . import config
-from .evaluation import (
-    calculate_recall_top10, mean_recall_top10, prepare_prediction_results, select_top_sectors,
-)
+from .evaluation import calculate_recall_top10, mean_recall_top10, prepare_prediction_results
 
 try:
     from tqdm.auto import tqdm
@@ -79,15 +81,22 @@ def _load(key, folder, name, *, isolated=False):
     raise CacheMiss(f"{name}: no matching cache entry ({key}).")
 
 
-def _save(result, key, folder):
-    folder.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=folder, suffix=".tmp", delete=False) as f:
-        temporary = Path(f.name)
+@contextmanager
+def atomic_output(path):
+    """Publish a completed cache or search file in one same-directory rename."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=path.parent, suffix=".part", delete=False) as handle:
+        temp = Path(handle.name)
     try:
-        joblib.dump({"signature": key, "estimator": result}, temporary, compress=3)
-        temporary.replace(folder / f"{key}.joblib")
+        yield temp
+        temp.replace(path)
     finally:
-        temporary.unlink(missing_ok=True)
+        temp.unlink(missing_ok=True)
+
+
+def _save(result, key, folder):
+    with atomic_output(folder / f"{key}.joblib") as temp:
+        joblib.dump({"signature": key, "estimator": result}, temp, compress=3)
 
 
 def fit_estimator(estimator, x, y, experiment_name="estimator"):
@@ -102,10 +111,37 @@ def build_final_estimator(name, *, device="cpu", n_jobs=None):
     """Construct a fresh, frozen candidate without creating a search or fitting."""
     config.search_jobs(device)  # Reject unsupported devices even for a CPU forest.
     params = config.final_candidate_parameters(name, device=device, n_jobs=n_jobs)
+    if name == config.OPERATIONAL_CATBOOST:
+        from catboost import CatBoostClassifier
+        return CatBoostClassifier(**params)
     if name == config.FINAL_REFERENCE:
         return RandomForestClassifier(**params)
     from xgboost import XGBClassifier
     return XGBClassifier(**params)
+
+
+def positive_probability(model, rows):
+    """Resolve the positive class by label for both research and operations."""
+    classes = list(model.classes_)
+    if len(classes) != 2 or set(classes) != {0, 1}:
+        raise ValueError("Expected binary model classes.")
+    scores = np.asarray(model.predict_proba(rows))
+    if (scores.shape != (len(rows), 2) or not np.isfinite(scores).all()
+            or not ((scores >= 0) & (scores <= 1)).all()):
+        raise ValueError("Received invalid predicted probabilities.")
+    return scores[:, classes.index(1)]
+
+
+def _fit_folds(estimator, folds, name, features, fit):
+    """Keep feature order, fold names and row alignment independent of caching."""
+    x_train, y_train, x_val = folds[6:9]
+    columns = list(features) if features is not None else None
+    for fold, train in x_train.items():
+        validation = x_val[fold]
+        if columns is not None:
+            train, validation = train[columns], validation[columns]
+        model = fit(estimator, train, y_train[fold], f"{name}_fold_{fold}")
+        yield fold, model, validation
 
 
 def compare_operational_candidates(panel, history, calendar, *, device="cpu",
@@ -120,39 +156,24 @@ def compare_operational_candidates(panel, history, calendar, *, device="cpu",
     from .evaluation import evaluate_operational_candidates
 
     folds = prepare_operational_folds(panel, calendar)
-    df_val = folds[5]
-    x_train, y_train, x_val, _ = folds[6:10]
-    for fold, target in y_train.items():
+    for fold, target in folds.y_train.items():
         if set(target.unique()) != {0, 1}:
             raise ValueError(f"Fold {fold}: training requires both binary classes.")
+        if not folds.x_val[fold].index.equals(folds.validation[fold].index):
+            raise ValueError(f"Fold {fold}: validation row order differs.")
 
-    # Construct both candidates before fitting, so a missing dependency fails
-    # without partially training one candidate.
-    names = (config.FINAL_PRIMARY, config.FINAL_REFERENCE)
-    estimators = {name: build_final_estimator(name, device=device, n_jobs=n_jobs) for name in names}
+    # Resolve both dependencies before starting the six uncached fits.
+    estimators = {name: build_final_estimator(name, device=device, n_jobs=n_jobs)
+                  for name in (config.FINAL_PRIMARY, config.FINAL_REFERENCE)}
     probabilities = {}
     for name, estimator in estimators.items():
-        columns = list(config.final_candidate_features(name))
-        probabilities[name] = {}
-        for fold, train in x_train.items():
-            model = fit_estimator(
-                estimator, train[columns], y_train[fold], f"{name}_fold_{fold}",
-            )
-            classes = list(model.classes_)
-            if len(classes) != 2 or set(classes) != {0, 1}:
-                raise ValueError(f"{name}, fold {fold}: expected binary model classes.")
-            validation = x_val[fold][columns]
-            if not validation.index.equals(df_val[fold].index):
-                raise ValueError(f"{name}, fold {fold}: validation row order differs.")
-            scores = np.asarray(model.predict_proba(validation))
-            if (scores.shape != (len(validation), 2)
-                    or not np.isfinite(scores).all()
-                    or not ((scores >= 0) & (scores <= 1)).all()):
-                raise ValueError(f"{name}, fold {fold}: invalid predicted probabilities.")
-            probabilities[name][fold] = scores[:, classes.index(1)]
-
+        features = config.final_candidate_features(name)
+        probabilities[name] = {
+            fold: positive_probability(model, rows)
+            for fold, model, rows in _fit_folds(estimator, folds, name, features, fit_estimator)
+        }
     return evaluate_operational_candidates(
-        df_val, history, calendar, probabilities, n_bootstrap=n_bootstrap, seed=seed,
+        folds.validation, history, calendar, probabilities, n_bootstrap=n_bootstrap, seed=seed,
     )
 
 
@@ -181,34 +202,65 @@ def train_model(estimator, folds, experiment_name, *, version, features=None,
                 allow_fit=False, force_fit=config.FORCE_FIT, show_report=False,
                 zero_division="warn", cache_group=None):
     """Return fitted models, class predictions and positive probabilities by fold."""
-    x_train, y_train, x_val, y_val = folds[6:10]
     models, predictions, probabilities = {}, {}, {}
-
-    for fold, train in x_train.items():
-        validation = x_val[fold]
-        if features is not None:
-            columns = list(features)
-            train, validation = train[columns], validation[columns]
-
-        model = fit_or_load(
-            estimator, train, y_train[fold], f"{experiment_name}_fold_{fold}",
-            version=version, allow_fit=allow_fit, force_fit=force_fit,
-            **({"cache_group": cache_group} if cache_group is not None else {}),
-        )
+    fit = partial(fit_or_load, version=version, allow_fit=allow_fit,
+                  force_fit=force_fit, cache_group=cache_group)
+    for fold, model, rows in _fit_folds(estimator, folds, experiment_name, features, fit):
         models[fold] = model
-        predictions[fold] = model.predict(validation)
-        probabilities[fold] = model.predict_proba(validation)[:, list(model.classes_).index(1)]
+        predictions[fold] = model.predict(rows)
+        probabilities[fold] = positive_probability(model, rows)
         if show_report:
             print(f"Fold {fold}:")
-            print(classification_report(y_val[fold], predictions[fold],
+            print(classification_report(folds[9][fold], predictions[fold],
                                         zero_division=zero_division))
 
     return models, predictions, probabilities
 
 
+def _prediction_folds(estimator, folds, name, directory, allow_fit, force_fit):
+    """Checkpoint validation outputs instead of serializing each forest."""
+    x_train, y_train, x_val = folds[6:9]
+    cpus = joblib.cpu_count()
+    parallel = os.environ.get("HYDROSIGHT_PARALLEL_RF_FOLDS") == "1" and cpus >= len(x_train)
+    if parallel:
+        estimator = clone(estimator).set_params(n_jobs=cpus // len(x_train))
+
+    def predict(fold):
+        train, rows = x_train[fold], x_val[fold]
+        key = _cache_key(estimator, train, y_train[fold])
+        path = directory / f"{key}-{joblib.hash(rows)}.npz"
+        if path.is_file() and not force_fit:
+            with np.load(path, allow_pickle=False) as saved:
+                pred, score = saved["labels"], saved["scores"]
+            if (pred.shape != (len(rows),) or score.shape != pred.shape
+                    or not np.isin(pred, [0, 1]).all()
+                    or not ((score >= 0) & (score <= 1)).all()):
+                raise ValueError(f"Invalid validation checkpoint: {path}")
+        else:
+            if not allow_fit and not force_fit:
+                raise CacheMiss(f"{name}: missing fold {fold} predictions.")
+            model = fit_estimator(estimator, train, y_train[fold], f"{name}_fold_{fold}")
+            if parallel:
+                # Accumulate tree probabilities in a fixed order for tied scores.
+                model.set_params(n_jobs=1)
+            pred = model.predict(rows)
+            score = positive_probability(model, rows)
+            with atomic_output(path) as temp, temp.open("wb") as stream:
+                np.savez(stream, labels=pred, scores=score)
+        return pred, score
+
+    if parallel:
+        with ThreadPoolExecutor(max_workers=len(x_train)) as pool:
+            outputs = list(pool.map(predict, x_train))
+    else:
+        outputs = [predict(fold) for fold in x_train]
+    return ({f: pred for f, (pred, _) in zip(x_train, outputs)},
+            {f: score for f, (_, score) in zip(x_train, outputs)})
+
+
 def run_randomized_search(estimator, param_dist, experiment_name, folds, *,
                           version, device="cpu", n_iter=None, allow_fit=False, force_fit=False,
-                          cache_group=None):
+                          cache_group=None, prediction_dir=None):
     """Rank sampled fits by mean Recall@Top10% on the same folds as Notebook 09.
 
     Reuse compatible fold fits only. Earlier search summaries used a different
@@ -220,17 +272,23 @@ def run_randomized_search(estimator, param_dist, experiment_name, folds, *,
     )
     if tqdm is not None:
         samples = tqdm(samples, desc=experiment_name, unit="config")
-    rows, scores = [], {}
+    rows, scores, labels = [], {}, {}
     for index, params in enumerate(samples):
         candidate = clone(estimator).set_params(**params)
-        _, _, proba = train_model(
-            candidate, folds, f"{experiment_name}_{index}",
-            version=version, allow_fit=allow_fit, force_fit=force_fit,
-            **({"cache_group": cache_group} if cache_group is not None else {}),
-        )
+        name = f"{experiment_name}_{index}"
+        if prediction_dir is None:
+            _, pred, proba = train_model(
+                candidate, folds, name, version=version, allow_fit=allow_fit,
+                force_fit=force_fit, cache_group=cache_group,
+            )
+        else:
+            pred, proba = _prediction_folds(
+                candidate, folds, name, prediction_dir, allow_fit, force_fit
+            )
+            labels[index] = pred
         scores[index] = proba
         results = prepare_prediction_results(folds[5], proba)
-        recall = calculate_recall_top10(results, select_top_sectors(results), verbose=False)
+        recall = calculate_recall_top10(results, verbose=False)
         rows.append({
             "params": params,
             "mean_test_score": mean_recall_top10(recall),
@@ -242,12 +300,12 @@ def run_randomized_search(estimator, param_dist, experiment_name, folds, *,
     mean = table["mean_test_score"]
     table["rank_test_score"] = mean.rank(ascending=False, method="min").astype(int)
     best = mean.idxmax()
-    result = SimpleNamespace(
+    return SimpleNamespace(
         cv_results_=table.to_dict("list"), best_index_=best,
         best_params_=rows[best]["params"], best_score_=mean[best],
-        probabilities_=scores, estimator=estimator,
+        probabilities_=scores, estimator=estimator, cache_group=cache_group,
+        best_labels_=labels.get(best),
     )
-    return result
 
 
 def display_search_results(search, limit=10):
@@ -280,7 +338,7 @@ def evaluate_top_configurations(search, estimator, folds, experiment_name, *,
         candidate = clone(estimator).set_params(**table.at[index, "params"])
         models[index], _, probabilities[index] = train_model(
             candidate, folds, f"{experiment_name}_{index}", version=version,
-            force_fit=False,
+            force_fit=False, cache_group=getattr(search, "cache_group", None),
         )
     return models, probabilities
 

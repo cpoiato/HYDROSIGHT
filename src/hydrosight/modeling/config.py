@@ -1,4 +1,4 @@
-"""Shared HYDROSIGHT experiment settings for notebooks 08–13.
+"""Shared HYDROSIGHT experiment settings for notebooks 08–14.
 
 Importing this module does not mount Drive, load data, or train models.
 Use the column order from the versioned dataset when building X.
@@ -67,12 +67,10 @@ MISSING_INDICATORS = tuple(
     for prefix in WEATHER_MEASURES.values()
 )
 WEATHER_GROUP = WEATHER_FEATURES + MISSING_INDICATORS
-N_FEATURES = {
-    version: len(windows) + len(WEATHER_GROUP) + (len(SPATIAL_FEATURES) if version == "V3" else 0)
-    for version, windows in HISTORICAL_WINDOWS.items()
-}
-
 V4_BLOCKS = ("breaks_61_120m", "breaks_121_192m")
+N_FEATURES = {version: len(windows) + len(WEATHER_GROUP)
+              for version, windows in HISTORICAL_WINDOWS.items()}
+N_FEATURES["V3"] += len(SPATIAL_FEATURES)
 N_FEATURES["V4"] = N_FEATURES["V3"] + len(V4_BLOCKS)
 V4_HISTORY = {"Logistic Regression": 120, "CatBoost": 192, "Explainable Boosting Machine": 192}
 
@@ -95,10 +93,13 @@ NOTEBOOK13_BASE_FEATURES = (
 )
 FINAL_PRIMARY = "XGB E16"
 FINAL_REFERENCE = "RF E13"
+OPERATIONAL_CATBOOST = "CatBoost"
 
 
 def final_candidate_features(name):
-    """Return the ordered predictors of an original final estimator."""
+    """Return the ordered predictors of a frozen candidate."""
+    if name == OPERATIONAL_CATBOOST:
+        return (*NOTEBOOK13_BASE_FEATURES, *NOTEBOOK13_SPATIAL, *V4_BLOCKS)
     if name not in (FINAL_PRIMARY, FINAL_REFERENCE):
         raise ValueError(f"Unknown final candidate: {name}")
     return (*NOTEBOOK13_BASE_FEATURES, *NOTEBOOK13_PANELS[name.split()[1]])
@@ -231,6 +232,17 @@ def xgb_params(params, device="cpu", *, for_search=False):
 
 def final_candidate_parameters(name, device="cpu", *, n_jobs=None):
     """Return a fresh frozen configuration; choose XGB device at runtime."""
+    if name == OPERATIONAL_CATBOOST:
+        if device != "cpu":
+            raise ValueError("The frozen CatBoost candidate requires CPU.")
+        params = dict(iterations=500, depth=5, learning_rate=0.01, l2_leaf_reg=1,
+                      bootstrap_type="Bayesian", bagging_temperature=0.5,
+                      auto_class_weights="None", random_seed=RANDOM_STATE,
+                      task_type="CPU", loss_function="Logloss", verbose=False,
+                      allow_writing_files=False)
+        if n_jobs is not None:
+            params["thread_count"] = n_jobs
+        return params
     if name == FINAL_PRIMARY:
         params = xgb_params(XGB_E16_PARAMETERS, device=device)
     elif name == FINAL_REFERENCE:
@@ -244,7 +256,8 @@ def final_candidate_parameters(name, device="cpu", *, n_jobs=None):
 
 # Sample configurations in the original order. Score on monthly priority lists.
 N_ITER = 50
-N_ITER_BY_VERSION = {"V1": 20, "V2": N_ITER, "V3": N_ITER, "V4": N_ITER}
+N_ITER_BY_VERSION = dict.fromkeys(N_FEATURES, N_ITER)
+N_ITER_BY_VERSION["V1"] = 20
 TOP_CONFIGURATIONS = 3
 
 

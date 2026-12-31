@@ -1,0 +1,27 @@
+# Candidate environment only. The reviewed image and its recipe are unchanged.
+FROM python:3.13.18-slim-bookworm
+
+ENV HYDROSIGHT_CONTAINER=1 PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 DVC_NO_ANALYTICS=1 \
+    MPLBACKEND=Agg HOME=/tmp MPLCONFIGDIR=/tmp/matplotlib \
+    UV_CACHE_DIR=/tmp/hydrosight-uv-cache \
+    PYTHONPATH=/workspace/src UV_PROJECT_ENVIRONMENT=/opt/hydrosight/venv \
+    PATH=/opt/hydrosight/venv/bin:$PATH
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends bash ca-certificates git libgomp1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 1000 hydrosight \
+    && useradd --uid 1000 --gid 1000 --no-create-home hydrosight \
+    && mkdir -p /mlflow/artifacts /hydrosight-candidate \
+    && chown -R hydrosight:hydrosight /mlflow /hydrosight-candidate \
+    && python -m pip install --no-cache-dir uv==0.13.15
+
+WORKDIR /opt/hydrosight
+COPY pyproject.toml uv.lock .python-version ./
+RUN uv sync --locked --no-dev --no-install-project --python /usr/local/bin/python \
+    && uv pip check --python /opt/hydrosight/venv/bin/python \
+    && rm -rf "$UV_CACHE_DIR"
+
+WORKDIR /workspace
+USER hydrosight
+CMD ["bash"]

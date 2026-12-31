@@ -66,15 +66,13 @@ def test_all_notebooks_share_the_same_bootstrap_and_approved_sources():
         assert sum("approved = prepare_notebook(" in c for c in cells) == 1
         prep = [c for c in cells if c.startswith("# Retrieve and validate the selected DVC inputs")]
         assert len(prep) == 1
-        assert "refs/remotes/origin/main" in prep[0]
-        assert 'f"{preparation_commit}:src/hydrosight/eda/notebook_runtime.py"' in prep[0]
-        assert prep[0].index('prepare_notebook = runtime["prepare_notebook"]') < prep[0].index("approved = prepare_notebook(")
-        assert "from hydrosight.eda.notebook_runtime import prepare_notebook" not in prep[0]
+        assert "from hydrosight.eda.notebook_runtime import prepare_notebook, assert_checkout" in prep[0]
+        assert "credentials=credentials()" in prep[0]
         body = "\n".join(cells)
         assert "latest_file = files[-1]" not in body
         assert "water_main_breaks_clean_20261105" not in body
         assert "public_water_mains_clean_20261105" not in body
-        assert sum('["git", "fetch"' in c for c in cells) == 1
+        assert "origin/main" not in body and "pip install" not in body
         assert '"reports" / "eda" / "exports"' in body
         for cell in cells:
             # All Python cells must compile independently; IPython magic is not Python.
@@ -117,38 +115,29 @@ def test_notebook_snapshot_assignments():
     assert notebook_checkout.NOTEBOOK_REVISIONS[12] == notebook_checkout.NOTEBOOK_REVISIONS[11]
     assert notebook_checkout.NOTEBOOK_REVISIONS[13] not in {notebook_checkout.V1, notebook_checkout.V2}
     assert notebook_checkout.NOTEBOOK_REVISIONS[13] == notebook_checkout.V3
+    from hydrosight.eda.candidate_notebook import NB14_REVISION
+    assert NB14_REVISION == "cc2b794ec49b633cd46a77f39e291c8072fac882"
     for path in NOTEBOOK_DIRECTORY.glob("*.ipynb"):
         notebook_id = int(path.name.split("_", 1)[0])
         cells = json.loads(path.read_text(encoding="utf-8"))["cells"]
-        if notebook_id == 14:
-            # Notebook 14 pins a separate corrected development checkout in Colab.
-            code = "\n".join("".join(c["source"]) for c in cells if c["cell_type"] == "code")
-            assert sum(line.strip() == 'revision = "cc2b794ec49b633cd46a77f39e291c8072fac882"' for line in code.splitlines()) == 1
-            assert 'Repo(root).git.checkout("--detach", revision)' in code
-            assert 'assert Repo(root).head.commit.hexsha == revision' in code
-            assert code.count("retrieve_data(root, revision, [") == 1
-            assert 'history.month.between("2000-01-01", config.OUTCOMES_END)' in code
-            assert 'assert df_features.reference_date.max() == pd.Timestamp("2023-07-01")' in code
-            continue
-        starts = [
-            "".join(c["source"]) for c in cells
-            if c["cell_type"] == "code"
-            and "".join(c["source"]).startswith("# Initialize the HYDROSIGHT checkout")
-        ]
+        code = ["".join(c["source"]) for c in cells if c["cell_type"] == "code"]
+        starts = [c for c in code if c.startswith("# Initialize the HYDROSIGHT checkout")]
         assert len(starts) == 1, path.name
-        source = starts[0]
-        if notebook_id in (9, 10, 11, 12, 13):
-            assert "from notebook_init import notebook_init, retrieve_data" in source
-            assert 'drive.mount("/content/drive")' in source
-            assert f"ROOT_DIR, repo_commit = notebook_init({notebook_id})" in source
-            assert "git clone" not in source and "subprocess.run(" not in source
-            retrieval = [ast.parse("".join(c["source"])) for c in cells
-                         if c["cell_type"] == "code" and "retrieve_data(" in "".join(c["source"])]
+        assert f"NOTEBOOK_ID = {notebook_id}\n" in starts[0]
+        assert "ROOT_DIR, repo_commit = initialize(candidate_root, NOTEBOOK_ID)" in starts[0]
+        assert "from hydrosight.eda.candidate_notebook import" in starts[0]
+        body = "\n".join(code)
+        assert "pip install" not in body and "from notebook_init import" not in body
+        assert "origin/main" not in body
+        if notebook_id == 14:
+            assert "root = ROOT_DIR" in starts[0]
+            assert "revision = repo_commit" in starts[0]
+            assert "retrieve_data(root, revision, [" in body
+            assert 'history.month.between("2000-01-01", config.OUTCOMES_END)' in body
+            assert 'assert df_features.reference_date.max() == pd.Timestamp("2023-07-01")' in body
+        elif notebook_id >= 9:
+            retrieval = [ast.parse(c) for c in code if "retrieve_data(" in c]
             assert len(retrieval) == 1
-            call = retrieval[0].body[0]
-            if notebook_id == 13:
-                assert isinstance(call, ast.If) and ast.unparse(call.test) == "not LOCAL"
-                call = call.body[0]
             targets = ["data/pipeline/feature_engineering"]
             if notebook_id in (12, 13):
                 targets = [
@@ -160,19 +149,8 @@ def test_notebook_snapshot_assignments():
             if notebook_id == 10:
                 targets.extend(["data/pipeline/break_history", "data/pipeline/preprocessed"])
             expected = ast.parse(f"retrieve_data(ROOT_DIR, repo_commit, {targets!r})").body[0]
-            assert ast.dump(call) == ast.dump(expected)
-            expected_revision = {
-                11: notebook_checkout.V2,
-                12: notebook_checkout.V2,
-                13: notebook_checkout.V3,
-            }.get(notebook_id, notebook_checkout.V1)
-            assert notebook_checkout.NOTEBOOK_REVISIONS[notebook_id] == expected_revision
-            continue
-        assert f"NOTEBOOK_ID = {notebook_id}\n" in source
-        assert 'origin/main:src/hydrosight/eda/notebook_checkout.py' in source
-        assert source.index('selector["select_notebook_revision"]') < source.index("sys.path.insert")
-        assert '["git", "pull"' not in source
-        assert notebook_id in notebook_checkout.NOTEBOOK_REVISIONS
+            assert ast.dump(retrieval[0].body[0]) == ast.dump(expected)
+    assert notebook_checkout.NOTEBOOK_REVISIONS[13] == notebook_checkout.V3
 
 
 def test_notebook10_controlled_comparison():
@@ -397,7 +375,7 @@ def test_notebooks_reuse_modeling_and_keep_experiments(number):
 
 
 def test_notebook13_searches_every_panel_independently():
-    """The split workers together must perform the same eight independent jobs."""
+    """Colab alone and the two optional split workers cover the same eight jobs."""
     import pandas as pd
     from hydrosight.modeling import shared_search as shared
 
@@ -439,3 +417,68 @@ def test_notebook13_searches_every_panel_independently():
                 "E21": base + spatial + [diameter]}
     assert calls == {f"{family} {study}": features
                      for study, features in expected.items() for family in ("RF", "XGB")}
+
+    calls.clear()
+    scope["in_colab"] = True
+    exec("LOCAL = " + code[0].split("\nLOCAL = ")[1], scope)
+    assert scope["RUN_MODE"] == "ALL"
+    scope["jobs"] = shared.MODES[scope["RUN_MODE"]]
+    exec(loop, scope)
+    assert calls == {f"{family} {study}": features
+                     for study, features in expected.items() for family in ("RF", "XGB")}
+    collect = next(s for s in code if "shared_search.collect(" in s)
+    scope["shared_search"].collect = lambda *args: None
+    with pytest.raises(RuntimeError, match="Incomplete search"):
+        exec(collect, scope)
+
+
+def test_course_notebooks_have_clean_outputs_and_ordered_sections():
+    for number in range(1, 15):
+        path, = NOTEBOOK_DIRECTORY.glob(f"{number:02}_*.ipynb" if number != 5 else "5_*.ipynb")
+        cells = json.loads(path.read_text())["cells"]
+        headings = [line for c in cells if c["cell_type"] == "markdown"
+                    for line in "".join(c["source"]).splitlines() if line.startswith("## ")]
+        stages = ["Objective", "Setup", "Load data", "Prepare data",
+                  "Training" if number in (9, 10, 11, 13, 14) else "Analysis",
+                  "Evaluation and plots", "Conclusion"]
+        positions = [headings.index("## " + title) for title in stages]
+        assert positions == sorted(positions), path
+        for cell in cells:
+            if cell["cell_type"] == "code":
+                assert cell["outputs"] == [] and cell["execution_count"] is None, path
+
+
+def test_notebook14_preserves_each_classifier_panel_and_reference():
+    from hydrosight.modeling import config
+    from unittest.mock import Mock
+
+    path, = NOTEBOOK_DIRECTORY.glob("14_*.ipynb")
+    code = ["".join(c["source"]) for c in json.loads(path.read_text())["cells"]
+            if c["cell_type"] == "code"]
+    train = Mock(return_value=({}, {}, {}))
+    env = dict(original_features=[*config.NOTEBOOK13_BASE_FEATURES, *config.SPATIAL_FEATURES,
+                                  config.NOTEBOOK13_DIAMETER],
+               pipe_features=SimpleNamespace(columns=["inventory"]), folds=object(),
+               training=SimpleNamespace(train_model=train), probabilities={})
+    exec(next(s for s in code if s.startswith("without_inventory =")), env)
+    helper = next(s for s in code if "def compare_features(" in s)
+    exec(helper[helper.index("def compare_features("):], env)
+    for name, candidate in [("forest", config.FINAL_REFERENCE), ("xgboost", config.FINAL_PRIMARY)]:
+        env[name + "_sets"] = dict(env["feature_sets" if name == "forest" else "extended_sets"])
+        env[name + "_sets"]["Notebook 13 reference"] = config.final_candidate_features(candidate)
+    counts = {}
+    for cell in code:
+        for line in cell.splitlines():
+            if not line.startswith("compare_features("):
+                continue
+            name, estimator, panels = ast.parse(line).body[0].value.args
+            env[estimator.id] = object()
+            train.reset_mock()
+            exec(line, env)
+            counts[name.value] = train.call_count
+            assert [c.kwargs["features"] for c in train.call_args_list] == list(env[panels.id].values())
+            assert all(c.args[0] is env[estimator.id] for c in train.call_args_list)
+    assert counts == {"LightGBM": 8, "Explainable Boosting Machine": 8, "XGBoost": 9,
+                      "CatBoost": 8, "Random Forest": 7, "Extra Trees": 6,
+                      "Logistic Regression": 6, "Balanced Random Forest": 6}
+    assert len(env["probabilities"]) == 58

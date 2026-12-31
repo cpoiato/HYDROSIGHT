@@ -198,3 +198,9 @@ src/hydrosight/eda/.DS_Store
 /mlartifacts/
 
 /.venv-mlflow/
+
+# Candidate dependency validation environment
+/.venv-candidate/
+
+# Disposable executed notebook copies (candidate results only)
+/.candidate-notebooks/
