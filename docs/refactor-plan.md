@@ -2429,3 +2429,52 @@ This closes the saved-result audit only. Next, reconcile operational
 compatibility with the native artifact and its ordered inputs in isolation.
 The evidence is retrospective only. No production approval, hosted CI
 result, deployment or merge is implied. Drift is outside the revised scope.
+
+### 2026-12-31 — 7.4 native CatBoost operational compatibility
+
+Base 905ade6. The prior audit stands. Added explicit CatBoost support to
+the frozen estimator factory, approved forecast path and delayed review.
+The 23 features use the established V4 order without inventory. Preserve
+the original XGB E16 and RF E13 comparison and legacy joblib readers.
+Selection requires an explicit candidate and independent approval with
+an exact model digest. No release decision is inferred from Notebook 16.
+
+Two initial synthetic tests failed. CatBoost 1.2.10 returned empty
+get_params() for both blob and stream loads of the verified CBM. Loading
+an isolated temporary copy of the same bytes by filename restored the
+configuration. MLflow 3.19.0 save_model also reserialized the original
+303,696 bytes to 303,680 bytes with a different digest. package_catboost
+therefore wraps the unmodified native bytes in the MLflow CatBoost flavor.
+The package records the digest and production_approved=false.
+
+Validated in a fresh locked Python 3.13.18 environment. The following
+targeted checks passed (12 plus 5). The synthetic estimator and approval
+exist only inside tests. The forecast test bypasses the distance
+calculation and checks 252 selections, invalid input and approval refusal.
+Review remained pending on June 29 for January references and became
+measurable on June 30. Recall of 39% requested review and 40% did not.
+
+```bash
+PYTHONPATH=src python -m pytest -q tests/test_operational_catboost.py \
+  tests/test_modeling_final_config.py \
+  tests/test_operational_prediction.py::test_approval_before_deserialization
+PYTHONPATH=src python -m pytest -q \
+  tests/test_modeling_operational_dvc.py::test_dvc_stage_contract \
+  tests/test_modeling_operational_dvc.py::test_serial_parameters_do_not_change_frozen_hyperparameters \
+  tests/test_modeling_training_operational.py::TestOperationalTraining
+```
+
+Independent real artifact check against the prior CBM SHA-256 pin.
+Disposable loopback MLflow with a temporary SQLite backend, run
+f4c8f27df304448496300bf3079858a5. The existing registered_version helper
+returned REGISTERED then SKIP for version 1. Verified no aliases, exact
+downloaded CBM bytes and all 23 ordered names on native MLflow reload.
+Stopped the service. No real fit, inference on saved data, reserved
+evaluation, remote tracking, publication or promotion.
+
+Remaining work includes operational V4 input assembly and integration
+with the approved execution path, followed by affected regression and
+container checks. The historical DVC comparison still uses its original
+two estimators. This registry check does not establish PostgreSQL or
+Docker compatibility for the new path. Docker was unavailable here.
+No live performance or production approval is claimed.

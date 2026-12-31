@@ -241,16 +241,73 @@ def _valid_probabilities(scores):
             and scores.between(0, 1).fillna(False).all())
 
 
+def _load_estimator(raw, name, features):
+    """Deserialize digest-verified bytes using only the candidate's native format."""
+    from io import BytesIO
+
+    import joblib
+    from . import config, training
+
+    if name == config.OPERATIONAL_CATBOOST:
+        return load_catboost(raw)
+    model = joblib.load(BytesIO(raw))
+    if isinstance(model, dict):
+        model = model["estimator"]
+    expected = config.final_candidate_parameters(name)
+    params = model.get_params()
+    if (type(model) is not type(training.build_final_estimator(name))
+            or list(model.feature_names_in_) != features
+            or any(params.get(key) != value for key, value in expected.items()
+                   if key not in {"device", "n_jobs"})):
+        raise ValueError("Unexpected candidate, parameters or predictor order.")
+    return model
+
+
+def load_catboost(raw):
+    """Inspect a trusted native CBM without scoring or granting release approval."""
+    from catboost import CatBoostClassifier
+    from . import config
+
+    name = config.OPERATIONAL_CATBOOST
+    # CatBoost 1.2.10 restores get_params only from a filename.
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "model.cbm"
+        path.write_bytes(raw)
+        model = CatBoostClassifier().load_model(str(path))
+    expected = config.final_candidate_parameters(name)
+    params = model.get_params()
+    params.pop("thread_count", None)
+    if (params != expected or model.tree_count_ != expected["iterations"]
+            or list(model.classes_) != [0, 1]
+            or model.feature_names_ != list(config.final_candidate_features(name))):
+        raise ValueError("Unexpected CatBoost configuration or predictor order.")
+    return model
+
+
+def package_catboost(model_path, output, *, expected_sha256):
+    """Prepare an immutable native MLflow package locally, without registering it."""
+    from mlflow.models import Model
+
+    raw = Path(model_path).read_bytes()
+    if sha256(raw).hexdigest() != expected_sha256:
+        raise ValueError("Native artifact digest mismatch.")
+    model = load_catboost(raw)
+    # Re-serializing a CBM changes its digest. Keep the original reviewed bytes.
+    output = Path(output)
+    output.mkdir(parents=True, exist_ok=False)
+    (output / "catboost.cbm").write_bytes(raw)
+    package = Model(metadata={"model_sha256": expected_sha256, "production_approved": False})
+    package.add_flavor("catboost", data="catboost.cbm", save_format="cbm",
+                       model_type=type(model).__name__, catboost_version=metadata.version("catboost"))
+    package.save(str(output / "MLmodel"))
+
+
 def predict_approved(panel, model_path, *, approval, reference_scores, drift_limit):
     """Score a single unlabeled month against an independently approved local release.
 
     The trusted reviewer supplies the artifact digest and reference distribution
     indexed by eligible sector. A CV selection is never a release decision.
     """
-    from io import BytesIO
-
-    import joblib
-    import numpy as np
     import pandas as pd
     from numbers import Real
 
@@ -275,21 +332,17 @@ def predict_approved(panel, model_path, *, approval, reference_scores, drift_lim
             or not dates.eq(dates.dt.normalize()).all()):
         raise ValueError("Expected a single reference month start.")
 
-    # Deserialize only the exact bytes pinned by the trusted release decision.
     raw = Path(model_path).read_bytes()
     digest = sha256(raw).hexdigest()
     if digest != approval["model_sha256"]:
         raise ValueError("Model differs from the approved artifact.")
-    model = joblib.load(BytesIO(raw))
-    if isinstance(model, dict):
-        model = model["estimator"]
-    expected = config.final_candidate_parameters(name)
-    params = model.get_params()
-    if (type(model) is not type(training.build_final_estimator(name))
-            or list(model.feature_names_in_) != features
-            or any(params.get(key) != value for key, value in expected.items()
-                   if key not in {"device", "n_jobs"})):
-        raise ValueError("Unexpected candidate, parameters or predictor order.")
+    model = _load_estimator(raw, name, features)
+    if name == config.OPERATIONAL_CATBOOST:
+        import numpy as np
+        values = panel.reindex(columns=features)
+        if (any(pd.api.types.infer_dtype(values[c]) not in {"integer", "floating"}
+                for c in features) or not np.isfinite(values.to_numpy(dtype=float)).all()):
+            raise ValueError("Expected complete finite CatBoost inputs.")
     scores = training.positive_probability(model, panel[features])
     rows = panel[list(config.ROW_KEY)].assign(predicted_probability=scores,
                                              candidate=name, model_sha256=digest)
@@ -318,7 +371,8 @@ def review_performance(predictions, outcomes, *, confirmed_through):
             or pd.api.types.infer_dtype(ids) not in {"integer", "string"}
             or not _valid_probabilities(predictions.predicted_probability)
             or not predictions.model_sha256.str.fullmatch("[a-f0-9]{64}", na=False).all()
-            or not predictions.candidate.isin([config.FINAL_PRIMARY, config.FINAL_REFERENCE]).all()
+            or not predictions.candidate.isin([config.FINAL_PRIMARY, config.FINAL_REFERENCE,
+                                               config.OPERATIONAL_CATBOOST]).all()
             or dates.nunique() != 1 or not dates.dt.is_month_start.all()
             or predictions["model_sha256"].nunique(dropna=False) != 1
             or predictions["candidate"].nunique(dropna=False) != 1):

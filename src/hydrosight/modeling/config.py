@@ -93,10 +93,13 @@ NOTEBOOK13_BASE_FEATURES = (
 )
 FINAL_PRIMARY = "XGB E16"
 FINAL_REFERENCE = "RF E13"
+OPERATIONAL_CATBOOST = "CatBoost"
 
 
 def final_candidate_features(name):
-    """Return the ordered predictors of an original final estimator."""
+    """Return the ordered predictors of a frozen candidate."""
+    if name == OPERATIONAL_CATBOOST:
+        return (*NOTEBOOK13_BASE_FEATURES, *NOTEBOOK13_SPATIAL, *V4_BLOCKS)
     if name not in (FINAL_PRIMARY, FINAL_REFERENCE):
         raise ValueError(f"Unknown final candidate: {name}")
     return (*NOTEBOOK13_BASE_FEATURES, *NOTEBOOK13_PANELS[name.split()[1]])
@@ -229,6 +232,17 @@ def xgb_params(params, device="cpu", *, for_search=False):
 
 def final_candidate_parameters(name, device="cpu", *, n_jobs=None):
     """Return a fresh frozen configuration; choose XGB device at runtime."""
+    if name == OPERATIONAL_CATBOOST:
+        if device != "cpu":
+            raise ValueError("The frozen CatBoost candidate requires CPU.")
+        params = dict(iterations=500, depth=5, learning_rate=0.01, l2_leaf_reg=1,
+                      bootstrap_type="Bayesian", bagging_temperature=0.5,
+                      auto_class_weights="None", random_seed=RANDOM_STATE,
+                      task_type="CPU", loss_function="Logloss", verbose=False,
+                      allow_writing_files=False)
+        if n_jobs is not None:
+            params["thread_count"] = n_jobs
+        return params
     if name == FINAL_PRIMARY:
         params = xgb_params(XGB_E16_PARAMETERS, device=device)
     elif name == FINAL_REFERENCE:

@@ -111,6 +111,9 @@ def build_final_estimator(name, *, device="cpu", n_jobs=None):
     """Construct a fresh, frozen candidate without creating a search or fitting."""
     config.search_jobs(device)  # Reject unsupported devices even for a CPU forest.
     params = config.final_candidate_parameters(name, device=device, n_jobs=n_jobs)
+    if name == config.OPERATIONAL_CATBOOST:
+        from catboost import CatBoostClassifier
+        return CatBoostClassifier(**params)
     if name == config.FINAL_REFERENCE:
         return RandomForestClassifier(**params)
     from xgboost import XGBClassifier
