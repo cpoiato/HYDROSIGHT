@@ -9,10 +9,18 @@ on:
       - docker/Dockerfile.candidate*
       - scripts/verify_environment.py
       - scripts/prepare_colab.py
+      - scripts/run_colab.py
+      - colab/00_HYDROSIGHT.ipynb
       - compose.candidate.yaml
       - src/hydrosight/eda/candidate_notebook.py
       - src/hydrosight/eda/notebooks/**
       - src/hydrosight/modeling/catboost_validation.py
+      - src/hydrosight/modeling/config.py
+      - src/hydrosight/modeling/data_preparation.py
+      - src/hydrosight/modeling/operational.py
+      - src/hydrosight/modeling/training.py
+      - tests/test_colab_controller.py
+      - tests/test_operational_catboost.py
       - tests/test_notebook16.py
       - tests/test_candidate_environment.py
       - tests/test_notebook_runtime.py

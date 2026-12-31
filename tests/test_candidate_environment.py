@@ -34,6 +34,20 @@ def test_candidate_environment_mismatch_is_rejected(monkeypatch):
         environment.verify_requirements("# no dependencies")
 
 
+def test_candidate_pr_covers_operational_and_controller_changes():
+    path = ROOT / ".github/workflows/candidate-environment.yaml"
+    workflow = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
+    paths = workflow["on"]["pull_request"]["paths"]
+    assert workflow["permissions"] == {"contents": "read"}
+    assert all((ROOT / item).is_file() for item in paths if "*" not in item)
+    assert {
+        "scripts/run_colab.py", "colab/00_HYDROSIGHT.ipynb", "tests/test_colab_controller.py",
+        "tests/test_operational_catboost.py", "src/hydrosight/modeling/operational.py",
+        "src/hydrosight/modeling/config.py", "src/hydrosight/modeling/data_preparation.py",
+        "src/hydrosight/modeling/training.py",
+    } <= set(paths)
+
+
 def test_candidate_docker_is_separate_and_offline():
     docker = (ROOT / "docker/Dockerfile.candidate").read_text()
     assert "python:3.13.18-slim-bookworm" in docker

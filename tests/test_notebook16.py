@@ -1,8 +1,10 @@
 """Exercise Notebook 16 without real test rows or estimator training."""
 import json
 import os
+import sys
 from importlib.util import find_spec
 from pathlib import Path
+from types import ModuleType
 from unittest.mock import Mock
 
 import nbformat
@@ -13,6 +15,15 @@ import pytest
 from hydrosight.modeling import catboost_validation as study
 
 BOOK = Path(__file__).parents[1] / "src/hydrosight/eda/notebooks/validation/16_final_model_validation.ipynb"
+
+
+@pytest.fixture(autouse=True)
+def optional_catboost(monkeypatch):
+    """Allow setup in the lightweight image while keeping strict CI imports real."""
+    if os.getenv("HYDROSIGHT_REQUIRE_RESEARCH_MODELS") != "1" and find_spec("catboost") is None:
+        module = ModuleType("catboost")
+        module.CatBoostClassifier = Mock(side_effect=AssertionError("Unexpected estimator construction"))
+        monkeypatch.setitem(sys.modules, "catboost", module)
 
 
 def cells():

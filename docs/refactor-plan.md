@@ -2557,3 +2557,23 @@ bash scripts/check_candidate_integration.sh --catboost "$HOME/Downloads/catboost
 
 Keep the Docker result pending until verified. Continue independent
 7.5 hosted CI and permissions checks without repeating this exchange.
+
+### 7.5 hosted CI preparation after 2bcd295
+
+The branch had no matching PR or hosted run at the inspected head.
+The lightweight dependencies omit CatBoost. A local Python 3.13.18
+environment without it reproduced two setup import failures in
+test_notebook16.py (review and synthetic run). One test passed.
+The test fixture now supplies an import placeholder only when the
+package is absent outside strict mode. Unexpected construction fails.
+The synthetic test still checks the exact constructor and fake fit.
+No notebook, model or saved result changed.
+
+The three offline tests and the new PR path/permissions test passed
+(4 passed, 13 deselected). A negative control with
+HYDROSIGHT_REQUIRE_RESEARCH_MODELS=1 still failed on the missing
+CatBoost import as intended. Candidate PR paths now cover controller
+and operational changes. Branch push and PR validation use read-only
+permissions with no publication step. The local checks do not establish
+hosted success. Verify both PR workflows, required checks and protections
+before merge. The separate Docker 17 integration result remains pending.
