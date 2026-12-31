@@ -2813,3 +2813,6 @@ The correction makes the test read `git show <NB14_REVISION>:dvc.lock`, matching
 the production reader contract. It does not access R2, change any DVC object,
 rerun a notebook or alter the model. A new protected PR is required for this
 test-only correction before the post-merge preview can be green.
+
+
+The focused correction passed Python bytecode compilation and `git diff --check` locally. Full regression remains delegated to the protected pull-request checks.
