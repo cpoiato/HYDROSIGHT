@@ -16,6 +16,7 @@ from hydrosight.modeling import import_development as exchange
 
 DIGEST = "7640fc6c74c79a9973b01762313d1dda64b3cd347268d574294d99b73d183723"
 CBM_DIGEST = "5f7ac88db36e544fbda6dab642399c61a0762f3deb5eb8be700b5c01d40231c2"
+CBM_MD5 = "c8b06d6f56c3049768af104aa8070ce9"
 URI = "http://127.0.0.1:5000"
 DATABASE = "postgresql+psycopg2://mlflow@db:5432/mlflow"
 
@@ -85,6 +86,9 @@ def check_native_registry(path, root):
         version = import_final_models.registered_version(
             tracker, name, CBM_DIGEST, run_id, source, tags)
         require(version == "1", "Unexpected registry version")
+    require(run.data.tags.get("production_approved") == "false"
+            and client.get_model_version(name, version).tags.get("production_approved") == "false",
+            "Unexpected approval state")
     require(not client.get_registered_model(name).aliases, "Unexpected model alias")
     with tempfile.TemporaryDirectory(dir=root) as target:
         recovered = Path(client.download_artifacts(run_id, "model", target))
@@ -118,7 +122,7 @@ def main(source):
         path = repo / ("catboost.cbm" if native else "evidence.json")
         path.write_bytes(raw)
         run("dvc", "add", path.name, cwd=repo)
-        expected = "c8b06d6f56c3049768af104aa8070ce9" if native else "5296e163da3169ba93b30adbdf5156e9"
+        expected = CBM_MD5 if native else "5296e163da3169ba93b30adbdf5156e9"
         require(expected in path.with_suffix(path.suffix + ".dvc").read_text(),
                 "Unexpected DVC MD5")
         path.unlink()

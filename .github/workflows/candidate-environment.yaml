@@ -8,6 +8,10 @@ on:
       - .python-version
       - docker/Dockerfile.candidate*
       - scripts/verify_environment.py
+      - scripts/check_candidate_integration.sh
+      - scripts/check_candidate_integration.py
+      - tests/ci_native_exchange.py
+      - tests/test_candidate_integration_runner.py
       - scripts/prepare_colab.py
       - scripts/run_colab.py
       - colab/00_HYDROSIGHT.ipynb
@@ -48,3 +52,7 @@ jobs:
             -e HYDROSIGHT_REQUIRE_RESEARCH_MODELS=1 \
             -v "$PWD:/workspace:ro" hydrosight-candidate:ci \
             bash -ec 'python scripts/verify_environment.py && python -m pytest -q -p no:cacheprovider --ignore=tests/test_final_validation.py'
+      - name: Test synthetic native exchange on disposable PostgreSQL 17
+        run: |
+          docker pull postgres:17
+          bash scripts/check_candidate_integration.sh --ci-fixture

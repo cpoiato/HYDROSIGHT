@@ -1,31 +1,40 @@
 #!/usr/bin/env bash
 # Run the locked regression and real development exchange in disposable containers.
 set -euo pipefail
-native=0
-integration_only=0
-if [[ "${1:-}" == --catboost ]]; then
-    native=1
-    shift
-elif [[ "${1:-}" == --integration-only ]]; then
-    integration_only=1
-    shift
-fi
-[[ "$#" == 1 && -f "$1" ]] || { echo "Usage: bash scripts/check_candidate_integration.sh [--integration-only] nb14_mlflow_evidence.json OR --catboost catboost.cbm" >&2; exit 2; }
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-evidence="$(cd "$(dirname "$1")" && pwd -P)/$(basename "$1")"
-digest=7640fc6c74c79a9973b01762313d1dda64b3cd347268d574294d99b73d183723
-if [[ "$native" == 1 ]]; then
-    digest=5f7ac88db36e544fbda6dab642399c61a0762f3deb5eb8be700b5c01d40231c2
+ci_fixture=0
+workspace_image=hydrosight-candidate-workspace:latest
+if [[ "${1:-}" == --ci-fixture ]]; then
+    [[ "$#" == 1 && "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
+    [[ "$(git -C "$root" rev-parse HEAD)" == "${GITHUB_SHA:-}" ]]
+    ci_fixture=1
+    workspace_image=hydrosight-candidate:ci
+else
+    native=0
+    integration_only=0
+    if [[ "${1:-}" == --catboost ]]; then
+        native=1
+        shift
+    elif [[ "${1:-}" == --integration-only ]]; then
+        integration_only=1
+        shift
+    fi
+    [[ "$#" == 1 && -f "$1" ]] || { echo "Usage: bash scripts/check_candidate_integration.sh [--integration-only] nb14_mlflow_evidence.json OR --catboost catboost.cbm" >&2; exit 2; }
+    evidence="$(cd "$(dirname "$1")" && pwd -P)/$(basename "$1")"
+    digest=7640fc6c74c79a9973b01762313d1dda64b3cd347268d574294d99b73d183723
+    if [[ "$native" == 1 ]]; then
+        digest=5f7ac88db36e544fbda6dab642399c61a0762f3deb5eb8be700b5c01d40231c2
+    fi
+    [[ "$(shasum -a 256 "$evidence" | cut -d ' ' -f 1)" == "$digest" ]] || { echo "Wrong evidence file; check the selected mode and pinned input." >&2; exit 1; }
+    [[ "$(git -C "$root" branch --show-current)" == refactor/course-simplification ]]
 fi
-[[ "$(shasum -a 256 "$evidence" | cut -d ' ' -f 1)" == "$digest" ]] || { echo "Wrong evidence file; check the selected mode and pinned input." >&2; exit 1; }
-[[ "$(git -C "$root" branch --show-current)" == refactor/course-simplification ]]
 git -C "$root" diff --quiet HEAD --
 commit="$(git -C "$root" rev-parse HEAD)"
 command -v docker >/dev/null
 [[ -z "${DOCKER_HOST:-}" && "$(docker context inspect --format '{{.Endpoints.docker.Host}}')" == unix:///* ]] || { echo "Select a local Docker context." >&2; exit 1; }
 docker info >/dev/null
 # Use exact local image IDs. Never pull, retag, publish or mutate an image.
-image="$(docker image inspect --format '{{.Id}}' hydrosight-candidate-workspace:latest)"
+image="$(docker image inspect --format '{{.Id}}' "$workspace_image")"
 pg="$(docker image inspect --format '{{.Id}}' postgres:17)"
 [[ "$(docker image inspect --format '{{.Architecture}}' "$image")" == amd64 ]]
 temp="$(mktemp -d)"
@@ -65,18 +74,28 @@ cleanup() {
     exit "$status"
 }
 trap cleanup EXIT
-git -c core.hooksPath=/dev/null clone --no-local --single-branch --branch refactor/course-simplification --depth 1 --no-tags "$root" "$temp/checkout"
-git -C "$temp/checkout" remote remove origin
-[[ "$(git -C "$temp/checkout" rev-parse HEAD)" == "$commit" ]]
-[[ ! -e "$temp/checkout/.dvc/config.local" && ! -e "$temp/checkout/.dvc/cache" ]]
-cp "$evidence" "$temp/evidence.json"
-chmod 444 "$temp/evidence.json"
+if [[ "$ci_fixture" == 1 ]]; then
+    echo "Synthetic CatBoost integration only. No private model input."
+    checkout="$root"
+    exchange=("$image" python -m pytest -q -s -p no:cacheprovider tests/ci_native_exchange.py)
+else
+    git -c core.hooksPath=/dev/null clone --no-local --single-branch --branch refactor/course-simplification --depth 1 --no-tags "$root" "$temp/checkout"
+    git -C "$temp/checkout" remote remove origin
+    [[ "$(git -C "$temp/checkout" rev-parse HEAD)" == "$commit" ]]
+    [[ ! -e "$temp/checkout/.dvc/config.local" && ! -e "$temp/checkout/.dvc/cache" ]]
+    cp "$evidence" "$temp/evidence.json"
+    chmod 444 "$temp/evidence.json"
+    checkout="$temp/checkout"
+    exchange=(-v "$temp/evidence.json:/evidence.json:ro" "$image" python scripts/check_candidate_integration.py /evidence.json)
+fi
 echo "Candidate integration revision: $commit"
 echo "Workspace: $image; PostgreSQL: $pg"
 common=(--rm --pull never --platform linux/amd64 --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,mode=1777 --cap-drop ALL --security-opt no-new-privileges
     -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/workspace
-    -e HYDROSIGHT_REQUIRE_RESEARCH_MODELS=1 -v "$temp/checkout:/workspace:ro")
-if [[ "$native" == 1 ]]; then
+    -e HYDROSIGHT_REQUIRE_RESEARCH_MODELS=1 -v "$checkout:/workspace:ro")
+if [[ "$ci_fixture" == 1 ]]; then
+    echo "Using the candidate image verified by the preceding offline regression."
+elif [[ "$native" == 1 ]]; then
     docker run "${common[@]}" --name "$client" --network none "$image" bash -ec 'python scripts/verify_environment.py && python -m pytest -q -p no:cacheprovider tests/test_operational_catboost.py'
 elif [[ "$integration_only" == 0 ]]; then
     docker run "${common[@]}" --name "$client" --network none "$image" bash -ec 'python scripts/verify_environment.py && python -m pytest -q -p no:cacheprovider --ignore=tests/test_final_validation.py'
@@ -109,6 +128,8 @@ echo "PostgreSQL server_version_num: $server_version"
 docker run "${common[@]}" --name "$client" --network "$network" \
     -e DVC_SITE_CACHE_DIR=/tmp/dvc-site-cache \
     -e PGHOST=db -e PGUSER=mlflow -e PGDATABASE=mlflow -e PGPASSWORD \
-    -v "$temp/evidence.json:/evidence.json:ro" "$image" python scripts/check_candidate_integration.py /evidence.json
+    "${exchange[@]}"
 unset PGPASSWORD
-[[ "$(shasum -a 256 "$evidence" | cut -d ' ' -f 1)" == "$digest" ]]
+if [[ "$ci_fixture" == 0 ]]; then
+    [[ "$(shasum -a 256 "$evidence" | cut -d ' ' -f 1)" == "$digest" ]]
+fi

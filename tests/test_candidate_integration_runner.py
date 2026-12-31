@@ -70,3 +70,21 @@ def test_exchange_and_cleanup(tmp_path, mode, major, exchange, remove, network, 
     assert log.read_text().splitlines() == (["exchange"] if major == 17 else []) + ["database", "network"]
     assert not list(scratch.iterdir())
     assert evidence.read_bytes() == b"fixture"
+
+
+@pytest.mark.parametrize("extra,sha,host", [
+    (["private.cbm"], "fixture", "github-hosted"),
+    ([], "other", "github-hosted"),
+    ([], "fixture", "self-hosted"),
+])
+def test_ci_fixture_rejects_files_wrong_revision_or_runner(tmp_path, extra, sha, host):
+    startup = tmp_path / "commands.bash"
+    startup.write_text(COMMANDS + '\ndocker() { touch "$LOG"; return 99; }\n')
+    log = tmp_path / "docker"
+    result = subprocess.run(
+        ["bash", str(RUNNER), "--ci-fixture", *extra],
+        env=dict(PATH=os.environ["PATH"], BASH_ENV=str(startup), LOG=str(log),
+                 GITHUB_ACTIONS="true", GITHUB_SHA=sha, RUNNER_ENVIRONMENT=host),
+        capture_output=True, text=True, timeout=10,
+    )
+    assert result.returncode != 0 and not log.exists()

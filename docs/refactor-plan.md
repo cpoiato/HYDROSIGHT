@@ -2717,3 +2717,23 @@ order, status propagation, temporary directory removal and fixture
 preservation. These cases did not start Docker, use private evidence
 or repeat the accepted Notebook 14 exchange. The real PostgreSQL 17
 Mac check still requires the pinned CBM and a successful exit.
+
+### 7.4 hosted PostgreSQL 17 integration with a synthetic test model
+
+Base b75ed10. Previous hosted runs 53010640243 and 53010640079
+passed the shell tests but did not exercise a PostgreSQL 17 server.
+The candidate workflow now runs the existing disposable exchange
+after its offline regression. The CI-only mode requires a GitHub-hosted
+checkout matching GITHUB_SHA and accepts no file argument. It uses the
+same Docker network, PostgreSQL version check, DVC recovery, MLflow
+registry, SQL counts and cleanup as the Mac runner.
+
+Only the explicit pytest process substitutes the synthetic fixture's
+hashes. The private Notebook 16 artifact is never sent to CI. The Mac
+mode retains the original SHA-256 and MD5. Verify false approval tags
+on both the run and version. No real training, inference, publication
+or external registry access is part of the integration.
+
+Local Bash syntax, git diff --check and 20 runner and workflow tests
+passed. These include rejection of extra input, wrong revision and
+self-hosted execution. Hosted execution must be checked independently.
