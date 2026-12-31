@@ -1,6 +1,7 @@
 """Offline checks only. Never access a real bucket in this suite."""
 import hashlib
 from io import BytesIO
+import subprocess
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -19,7 +20,11 @@ IDENTITY = {"AWS_ACCESS_KEY_ID": "offline", "AWS_SECRET_ACCESS_KEY": "offline"}
 
 
 def test_lock_allows_only_three_dvc_targets():
-    lock = (reader.ROOT / "dvc.lock").read_text()
+    lock = subprocess.check_output(
+        ["git", "show", f"{reader.NB14_REVISION}:dvc.lock"],
+        cwd=reader.ROOT,
+        text=True,
+    )
     items = tuple(reader.references(lock))
     assert items == (
         ("sector_diameter.parquet", "7c39f48d527b771724c47b30475209b5", 45386),
