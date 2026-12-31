@@ -174,6 +174,13 @@ class TestOperationalBaselines(unittest.TestCase):
                 evaluation.evaluate_operational_baselines(
                     invalid, self.history, self.calendar, n_bootstrap=10)
 
+    def test_reject_multiple_times_in_the_same_sector_month(self):
+        extra = self.history.iloc[:1].copy()
+        extra["month"] += pd.Timedelta(hours=12)
+        history = pd.concat([self.history, extra], ignore_index=True)
+        with self.assertRaisesRegex(ValueError, "Invalid monthly break counts"):
+            baselines.build_operational_baseline_scores(self.validation, history, self.calendar)
+
     def test_undefined_fold_rejected(self):
         invalid = {**self.validation, 1: self.validation[1].assign(**{TARGET: 0})}
         with self.assertRaisesRegex(ValueError, "no positives"):

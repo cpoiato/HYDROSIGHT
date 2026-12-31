@@ -386,9 +386,11 @@ def validate_break_history(history):
     history = history[[config.SECTOR_ID, "month", "break_count"]].copy()
     history["month"] = pd.to_datetime(history["month"], errors="raise")
     counts = history["break_count"]
+    # The lag joins use exact midnight keys. Never truncate or silently drop a count.
+    months = history["month"]
     if (history.isna().any().any()
             or history.duplicated([config.SECTOR_ID, "month"]).any()
-            or not history["month"].dt.is_month_start.all()
+            or not months.dt.is_month_start.all() or not months.eq(months.dt.normalize()).all()
             or not np.isfinite(counts).all() or (counts < 0).any() or (counts % 1 != 0).any()):
         raise ValueError("Invalid monthly break counts.")
     return history

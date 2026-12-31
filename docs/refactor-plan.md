@@ -2670,3 +2670,27 @@ The GitHub connection does not expose Actions settings and the local
 GitHub CLI has no authenticated session. Verify repository-level R2
 secret names and the DVC preview flag from an authorized account.
 Presence alone cannot attest to the permissions of an R2 credential.
+
+### 7.4 monthly count integrity in operational forecasts and baselines
+
+Base 3078e22. Both previous hosted jobs passed (52994032185 and
+52994032170). The independent operational check used only synthetic
+inputs. A first-of-month timestamp at noon passed is_month_start but
+failed to match a midnight lag key. Moving one count to noon changed
+the one-month count from 1 to 0. Moving the month 121 observation
+instead changed the 121–192 month count from 5 to 2. The baseline
+builder also accepted two timestamps in the same sector-month.
+
+Three regression cases reproduced these failures. The shared modeling
+validator now rejects non-midnight monthly keys without rewriting
+timestamps or counts. It applies to the operational CatBoost input
+builder and comparison rules. No changes to source history, EDA,
+feature definitions, ranking, training parameters or saved results.
+This fixture does not establish that any real snapshot had this defect.
+
+Python 3.13.18 with constrained dependencies passed 24 tests and 31
+subtests across the operational calendar, baselines and affected
+CatBoost input checks. A valid synthetic control returned 2,516 rows,
+two keys and 23 inputs, with counts 1 and 5. git diff --check passed.
+No model fit, scoring, reserved evaluation or remote data access.
+This input check does not replace the pending Mac integration evidence.

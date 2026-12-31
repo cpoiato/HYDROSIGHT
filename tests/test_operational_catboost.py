@@ -186,3 +186,14 @@ def test_reject_misaligned_snapshot(snapshot):
                                                                                     temp_mean_c_available_date=pd.NaT)})
     with pytest.raises(ValueError, match="population"):
         prepare_catboost_forecast(**{**snapshot, "sectors": snapshot["sectors"].assign(pipe_length_m=1)})
+
+
+@pytest.mark.parametrize("lag", [1, 121])
+def test_reject_intraday_history_before_monthly_joins(snapshot, lag):
+    from hydrosight.modeling.data_preparation import prepare_catboost_forecast
+
+    history = snapshot["history"]
+    month = snapshot["calendar"].last_observed_month - pd.DateOffset(months=lag)
+    history.loc[history.month.eq(month), "month"] += pd.Timedelta(hours=12)
+    with pytest.raises(ValueError, match="Invalid monthly break counts"):
+        prepare_catboost_forecast(**snapshot)
