@@ -15,7 +15,7 @@ Times are Toronto local. Update this table after each verified change. Check rem
 |4 MLflow|Dec 29 2026 06:49|Validated on isolated MLflow and PostgreSQL|Prefer native MLflow APIs. Keep local Docker/PostgreSQL and one offline Colab exchange path with idempotent import. Preserve historical importers until verified, registry and review controls.|
 |5 Operations and MLOps|Dec 29 2026 08:49|Validated on offline operational contracts|Unify research and operations. Simplify training, approved prediction, monitoring and retraining criteria. Distinguish drift from six-month delayed performance. No model changes or live deployment.|
 |6 CI/CD and Docker|Dec 29 2026 10:49|Validated on offline CI and Docker contracts|Simplify workflows, Docker, dependencies and commands. Separate PR tests, validated data pipeline and approved delivery. Preserve permission boundaries, avoid triggering publication.|
-|7 Full validation|Dec 29 2026 12:49|7.1–7.3 closed, 7.4–7.8 partial, final drift review pending|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
+|7 Full validation|Dec 29 2026 12:49|7.1–7.3 closed, 7.4–7.8 partial, drift calculation checked, operational drift pending|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
 
 ## Phase 1 checkpoint — 2026-12-29
 
@@ -1791,3 +1791,36 @@ remaining regression evidence. Next review the deferred drift
 prerequisites independently, preserving the unresolved 7.4–7.8 gates.
 No release-linked reference or production approval was created.
 Do not start 7.9 or presentation closeout while technical gates remain.
+
+### 2026-12-30 — Deferred drift control after 7.8 (partial)
+
+At 44c3d15, the course-v1 development panel (87213fe) and archived
+XGB E16 scores (b807c52) matched both SHA-256 pins in
+tests/test_development_monitoring_replay.py before and after replay.
+No fitting, new predictions, outcome evaluation or threshold selection
+took place. The three validation folds use separate fitted estimators,
+so the comparison excludes both fold boundaries.
+
+With HYDROSIGHT_DEVELOPMENT_REPLAY pointing to the isolated exports,
+test_within_fold_score_distance checked 2,516 sectors per month and
+11 consecutive month pairs per fold. All 33 Wasserstein distances
+agreed with the mean absolute difference of independently sorted
+probabilities within 1e-12 absolute tolerance. Minimum, median and
+maximum were 0.00009749534, 0.00051916777 and 0.00303734112 in
+probability units. The initial calendar assertion compared index
+representations. Comparing exact timestamp lists resolved it without
+changing data. The distance ignores sector reassignment.
+
+Six new cases passed across targeted runs, including that replay.
+Four invalid inputs (boolean limit or boolean, string or complex
+reference scores) now fail before artifact access. A numeric control
+reached the digest check and rejected an invalid stub before loading.
+The distance formula and inclusive review boundary remain unchanged.
+
+The checked evidence did not identify a reviewed release, its pinned
+sector reference, a reviewed limit and an approved monthly scoring
+batch together. Preserve those inputs and the resulting report for
+the operational check when available. These historical distances
+establish neither CatBoost drift nor model performance. Keep 7.4–7.8
+open and defer 7.9 and presentation closeout. Notebook 16 remains
+under review.

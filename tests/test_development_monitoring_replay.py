@@ -9,7 +9,8 @@ import pytest
 from hydrosight.modeling import config, data_preparation, evaluation, operational, shared_search
 
 
-def test_development_monitoring_replay(tmp_path):
+@pytest.fixture(scope="module")
+def development_exports():
     """No fitting, model files, registry, production approvals or test-period inputs."""
     location = os.getenv("HYDROSIGHT_DEVELOPMENT_REPLAY")
     if not location:
@@ -28,6 +29,11 @@ def test_development_monitoring_replay(tmp_path):
     signature = shared_search.protocol(panel_id, config.N_ITER)
     _, scores, _ = shared_search.read_result(root, "XGB E16", folds.validation, signature)
     frames = evaluation.prepare_prediction_results(folds.validation, scores)
+    return frames, archive_id
+
+
+def test_development_monitoring_replay(tmp_path, development_exports):
+    frames, archive_id = development_exports
     totals = dict(months=0, pending=0, reviews=0, selected=0)
     keys = list(config.ROW_KEY)
     for fold, frame in frames.items():
@@ -103,3 +109,52 @@ def test_unavailable_training_inputs_do_not_create_a_bundle(tmp_path):
     with pytest.raises(FileNotFoundError):
         operational.prepare_operational_run(root, output)
     assert not output.exists()
+
+
+def test_within_fold_score_distance(development_exports):
+    """Check the distance only. No release threshold or drift decision."""
+    import numpy as np
+
+    frames, _ = development_exports
+    assert len(frames) == 3
+    distances = []
+    for frame in frames.values():
+        months = frame.pivot(index=config.SECTOR_ID, columns=config.REFERENCE_DATE,
+                             values="predicted_probability").sort_index(axis=1)
+        assert months.shape == (config.EXPECTED_SECTORS, 12)
+        assert not months.index.hasnans
+        assert list(months.columns) == list(pd.date_range(months.columns[0], periods=12, freq="MS"))
+        scores = months.to_numpy(dtype=float).T
+        assert ((scores >= 0) & (scores <= 1)).all()
+        for previous, current in zip(scores[:-1], scores[1:], strict=True):
+            actual = operational._score_distance(previous, current)
+            expected = np.mean(np.abs(np.sort(previous) - np.sort(current)))
+            assert actual == pytest.approx(expected, abs=1e-12, rel=0)
+            distances.append(actual)
+    assert len(distances) == 33
+    print("Within-fold distance min, median, max", np.quantile(distances, [0, .5, 1]))
+
+
+@pytest.mark.parametrize("limit, value", [(True, .2), (.1, True), (.1, "0.2"), (.1, 1j)])
+def test_invalid_drift_inputs_before_artifact_read(tmp_path, limit, value):
+    ids = range(config.EXPECTED_SECTORS)
+    panel = pd.DataFrame({config.SECTOR_ID: ids, config.REFERENCE_DATE: pd.Timestamp("2020-01-01")})
+    with pytest.raises(ValueError, match="reference scores and drift limit"):
+        operational.predict_approved(
+            panel, tmp_path / "never-read",
+            approval=dict(production_approved=True, candidate=config.FINAL_PRIMARY),
+            reference_scores=pd.Series(value, index=ids), drift_limit=limit,
+        )
+
+
+def test_numeric_drift_inputs_reach_digest_check(tmp_path):
+    ids = range(config.EXPECTED_SECTORS)
+    panel = pd.DataFrame({config.SECTOR_ID: ids, config.REFERENCE_DATE: pd.Timestamp("2020-01-01")})
+    path = tmp_path / "stub"
+    path.write_bytes(b"invalid artifact")
+    with pytest.raises(ValueError, match="differs from the approved artifact"):
+        operational.predict_approved(
+            panel, path, reference_scores=pd.Series(.2, index=ids), drift_limit=.1,
+            approval=dict(production_approved=True, candidate=config.FINAL_PRIMARY,
+                          model_sha256="0" * 64),
+        )
