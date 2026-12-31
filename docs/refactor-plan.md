@@ -2593,3 +2593,17 @@ ownership check and run candidate validation as the checkout owner.
 Local checks passed for 13 shell/schema cases and three workflow and
 Git checks. Hosted confirmation is required on the replacement head.
 No release or changes to model logic.
+
+### 7.5 hosted validation confirmed on PR #112 at 7a46dfc
+
+- [HYDROSIGHT CI](https://github.com/cpoiato/HYDROSIGHT/actions/runs/52976073898)
+  passed in isolated Docker with 534 passed, 21 skipped and 69 subtests passed.
+- [Candidate Python environment](https://github.com/cpoiato/HYDROSIGHT/actions/runs/52976073902)
+  built the image and passed locked verification and offline regression
+  with 569 passed, 2 skipped, 2 warnings and 72 subtests passed.
+
+Both hosted jobs completed successfully. The first-run failures above
+were resolved. These jobs do not demonstrate approval of a delivery,
+branch protection settings or the separate Mac PostgreSQL 17 exchange.
+Keep PR #112 in draft pending the remaining prerequisites and verify
+the final head before merge. No data or publication workflow was requested.
