@@ -2237,3 +2237,34 @@ requirements. No changes to main, backup, original Drive, R2,
 historical MLflow, models, notebooks, data, protocol, caches or
 production. No merge, deployment, promotion, publication, 7.9 or
 phase 8.
+
+### 2026-12-30 — Phase 7.8 Mac regression passed and DVC site cache corrected
+
+The user supplied Mac Docker output for a9b43360e18866e0ba594e8ce9ff0a3131407524.
+The executable test fixtures now worked. Python 3.13.18 verified 238 locked
+distributions. In 102.11 s, 557 tests and 72 subtests passed, with two skips
+and two warnings. PostgreSQL reported 17.11. The integration client stopped
+at dvc init with errno 30 on /var/tmp/dvc before MLflow import.
+
+- Workspace image sha256:b8dabe7639a9392d7d0ee302c79120b66b4437163a404395c83b3ebf631226c2
+- PostgreSQL image sha256:b8faeff7712663c2773a190181e1246e37e364b887611c04658c28b44e2408fe
+
+Reproduced errno 30 locally with locked DVC 3.68.0, UID 1000, read-only
+/var and writable tmpfs /tmp in Bubblewrap. The integration client now
+sets DVC_SITE_CACHE_DIR=/tmp/dvc-site-cache. With that setting, a fresh
+local repository initialized, added the pinned JSON and recovered it
+twice by checkout. Both byte comparisons passed with the MD5 and SHA-256
+recorded in 44c3d15. The root filesystem remains read-only. Shell syntax,
+missing argument and incorrect digest checks passed. No Docker engine
+was available here to validate the combined service path.
+
+The default still includes regression. Resume only the pending Mac check
+with the same local images and unchanged scientific code using:
+
+```bash
+bash scripts/check_candidate_integration.sh --integration-only "$HOME/Downloads/nb14_mlflow_evidence.json"
+```
+
+This verifies locked dependencies again and reports regression separately.
+Keep 7.8 pending until the Docker recovery, MLflow import, readback,
+idempotency and cleanup succeed. No new scientific evaluation.
