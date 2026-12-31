@@ -230,6 +230,17 @@ def _score_distance(reference_scores, scores):
     return float(wasserstein_distance(reference_scores, scores))
 
 
+def _valid_probabilities(scores):
+    """Require a real numeric probability for every sector without coercion."""
+    import pandas as pd
+
+    return (isinstance(scores, pd.Series)
+            and pd.api.types.is_numeric_dtype(scores)
+            and not pd.api.types.is_bool_dtype(scores)
+            and not pd.api.types.is_complex_dtype(scores)
+            and scores.between(0, 1).fillna(False).all())
+
+
 def predict_approved(panel, model_path, *, approval, reference_scores, drift_limit):
     """Score a single unlabeled month against an independently approved local release.
 
@@ -254,11 +265,7 @@ def predict_approved(panel, model_path, *, approval, reference_scores, drift_lim
     if (not panel.columns.is_unique or config.TARGET in panel
             or len(panel) != config.EXPECTED_SECTORS or ids.isna().any()
             or not ids.is_unique or pd.api.types.infer_dtype(ids) not in {"integer", "string"}
-            or not isinstance(reference_scores, pd.Series)
-            or pd.api.types.is_bool_dtype(reference_scores)
-            or not pd.api.types.is_numeric_dtype(reference_scores)
-            or pd.api.types.is_complex_dtype(reference_scores)
-            or not reference_scores.between(0, 1).fillna(False).all()
+            or not _valid_probabilities(reference_scores)
             or not pd.Index(ids).sort_values().equals(reference_scores.index.sort_values())
             or isinstance(drift_limit, bool) or not isinstance(drift_limit, Real)
             or not 0 < drift_limit <= 1):
@@ -309,7 +316,7 @@ def review_performance(predictions, outcomes, *, confirmed_through):
             or not dates.eq(dates.dt.normalize()).all()
             or ids.isna().any() or not ids.is_unique
             or pd.api.types.infer_dtype(ids) not in {"integer", "string"}
-            or not predictions.predicted_probability.between(0, 1).fillna(False).all()
+            or not _valid_probabilities(predictions.predicted_probability)
             or not predictions.model_sha256.str.fullmatch("[a-f0-9]{64}", na=False).all()
             or not predictions.candidate.isin([config.FINAL_PRIMARY, config.FINAL_REFERENCE]).all()
             or dates.nunique() != 1 or not dates.dt.is_month_start.all()

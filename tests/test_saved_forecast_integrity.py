@@ -55,3 +55,24 @@ def test_mature_outcomes_cannot_mask_corrupt_ranks(forecast):
     with pytest.raises(ValueError, match="ranking"):
         operational.review_performance(forecast.assign(rank=1), outcomes,
                                        confirmed_through="2020-06-30")
+
+
+@pytest.mark.parametrize("coverage", [None, "2020-06-30"])
+@pytest.mark.parametrize("kind", ["boolean", "complex", "text", "numeric"])
+def test_saved_probability_type(forecast, coverage, kind):
+    # Preserve every rank and flag so only the score representation changes.
+    scores = forecast.predicted_probability
+    forecast["predicted_probability"] = {
+        "boolean": scores.gt(.5),
+        "complex": scores + .2j,
+        "text": scores.astype(str),
+        "numeric": scores.astype("Float64"),
+    }[kind]
+    labels = forecast[list(config.ROW_KEY)].assign(target_6m=forecast.cell_id.eq(0))
+    if kind != "numeric":
+        with pytest.raises(ValueError, match="prediction batch"):
+            operational.review_performance(forecast, labels, confirmed_through=coverage)
+        return
+    result = operational.review_performance(forecast, labels, confirmed_through=coverage)
+    assert result == dict(status="measured" if coverage else "pending_coverage",
+                          recall_pct=100. if coverage else None, retraining_review=False)

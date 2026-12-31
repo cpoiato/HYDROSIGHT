@@ -2311,3 +2311,29 @@ runner and plan changed between those revisions. No rerun was needed.
 The historical ranking differences, 7.4 and 7.5 dependencies and operational
 drift review remain open before 7.9. No reserved evaluation, full remote
 pipeline replay or production approval is implied.
+
+### 2026-12-30 — Phase 7.4 saved probability quality check
+
+Base bc7d26e. A synthetic batch with valid ranks and a boolean or
+complex score column reached measured recall of 100% after maturity.
+Text scores caused an unhandled comparison error. The saved forecast
+and reference series now share the same real numeric range check
+before coverage or model access. No score conversion, rounding, change
+to ranking, horizon, review threshold or estimator configuration.
+
+With Python 3.13.18, the following new check had six failures and two
+passing controls before the fix. All eight passed after the change.
+
+```bash
+PYTHONPATH=src python -m pytest -q -p no:cacheprovider tests/test_saved_forecast_integrity.py -k probability_type
+```
+
+The new validator also accepted all three float32 score arrays (30,192
+each) in the isolated b807c52 XGB_E16.npz development export. Its
+SHA-256 matched the original 7.4 pin before and after inspection.
+No labels, estimator, reserved data or drift calculation were needed.
+This does not establish corruption in any saved forecast. The Mac
+regression and integration results remain scoped to their tested
+revisions. Real training, approved scoring and operational evidence
+remain subject to the existing 7.4 requirements. Notebook 15 is complete.
+Notebook 16 remains under review.
