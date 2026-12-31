@@ -2009,3 +2009,33 @@ fold percentage and a broken slot budget. No fitting, notebook execution,
 reserved evaluation or cache updates. Keep 7.7 open for historical
 attribution, standalone sources and remaining feature provenance.
 The frozen Notebook 15 decision is unchanged.
+
+### 2026-12-30 — Phase 7.7 standalone source alignment verified
+
+At 1a4247a the Git sources for 02 and 03 still match 87213fe.
+Verified the pre-refactor Git blobs 4859fa7 and 271e2c2 and read
+both independent Drive backup notebooks. Each historical file had
+43 cells versus 49 in its standalone candidate. Before replacing
+either candidate, preserved both exact pre-sync byte streams as JSON
+in one archive in the refactored folder, Drive ID
+`1-OK0pbA6rk533ut4InJAOmn_TB1ulGYT`. Downloaded and verified SHA-256
+`cbd1d0eff838033ec8c1fb2f14fcffd31e9905e3f5a2cb7082d581db501a5da1`.
+It retains 44 and 67 outputs respectively, including the stale weather
+AssertionError. Rechecked each source against its snapshot before writing.
+
+Updated the two existing refactored Drive IDs in place using the clean
+Git notebooks. After stripping outer whitespace, the only source changes
+were NOTEBOOK_ID 1 to 2 in the pipes notebook and ROOT_DIR to candidate_root
+for the weather.py check. Downloaded both files again and verified:
+
+| Notebook | Drive ID | SHA-256 matching Git |
+|---|---|---|
+| 02 | 1IHVt6BAaTFdarGbFR1udRtGvzYdPKH5n | 2cdabb2fdf75c2b7e31d7e06d4e49dd9ad9e125aeb4c5621334aa83d52d61300 |
+| 03 | 1yXvKhSxG1j_7Gz6EYvo0dW_lcy1FbWPb | 6896b1b76225e9a14a1ffc25bd448136430c5cf959635853f250c416f3b71f65 |
+
+All 98 ordered cell types and normalized sources matched after accounting
+for those two corrections. All 74 code cells compiled without execution.
+The folder contains one copy of each notebook. No old outputs are attached
+to corrected code. Original Drive, course-v1 and training caches were
+untouched. This resolves the two source differences. Historical RF
+attribution and full V4 feature provenance remain open under 7.7.
