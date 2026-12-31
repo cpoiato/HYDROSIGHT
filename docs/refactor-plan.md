@@ -15,7 +15,7 @@ Times are Toronto local. Update this table after each verified change. Check rem
 |4 MLflow|Dec 29 2026 06:49|Validated on isolated MLflow and PostgreSQL|Prefer native MLflow APIs. Keep local Docker/PostgreSQL and one offline Colab exchange path with idempotent import. Preserve historical importers until verified, registry and review controls.|
 |5 Operations and MLOps|Dec 29 2026 08:49|Validated on offline operational contracts|Unify research and operations. Simplify training, approved prediction, monitoring and retraining criteria. Distinguish drift from six-month delayed performance. No model changes or live deployment.|
 |6 CI/CD and Docker|Dec 29 2026 10:49|Validated on offline CI and Docker contracts|Simplify workflows, Docker, dependencies and commands. Separate PR tests, validated data pipeline and approved delivery. Preserve permission boundaries, avoid triggering publication.|
-|7 Full validation|Dec 29 2026 12:49|7.1–7.3 closed, 7.6 accepted with reboot waived, 7.4–7.5 and 7.7–7.8 partial, drift calculation checked, operational drift pending|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
+|7 Full validation|Dec 29 2026 12:49|7.1–7.3 closed, 7.6 accepted with reboot waived, 7.7 comparison complete with differences, 7.4–7.5 and 7.8 partial, drift calculation checked, operational drift pending|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
 
 ## Phase 1 checkpoint — 2026-12-29
 
@@ -2039,3 +2039,124 @@ The folder contains one copy of each notebook. No old outputs are attached
 to corrected code. Original Drive, course-v1 and training caches were
 untouched. This resolves the two source differences. Historical RF
 attribution and full V4 feature provenance remain open under 7.7.
+
+### 2026-12-30 — Phase 7.7 comparison complete with documented differences
+
+Base 4919b87. This completes the requested comparison and investigation
+of 01–14, including the earlier source, V1–V3, seed, fold, EBM and ranking
+checks and standalone 02/03 correction. Exact historical result parity
+was **not** achieved. Keep the historical and candidate reports separate.
+No waiver of scientific differences, release approval or 7.9 clearance
+is implied. The previous limits on truncated 07 output still apply.
+
+#### Development feature provenance
+
+Used read-only Drive copies of the locked inputs. No R2 requests.
+Python 3.13.18, pandas 2.2.3, NumPy 2.4.6, PyArrow 26.0.1, SciPy 1.18.1,
+scikit-learn 1.10.0 and joblib 1.6.0. To reproduce on local copies,
+place features_canonical.parquet, history.csv (breaks_by_sector_month.csv),
+grid.geojson, pipes.jsonl, recent.csv (the 2010–2026 weather snapshot)
+and nb14.json (b807c52 development evidence) together. The script checks
+all six digests. Only development forecast rows are read from Parquet.
+
+```bash
+PYTHONPATH=src python scripts/audit_development_provenance.py "$INPUTS"
+PYTHONPATH=src python scripts/audit_nb13_history.py "$HISTORICAL_13" "$COURSE_13"
+```
+
+- Direct interval sums across the grid verified all seven recent lags,
+  both older blocks, both neighbor counts and all six-month targets on
+  228,956 rows. Spatial neighbors came from an independent 500 m
+  Chebyshev distance query. Only Jan 2000–Dec 2023 counts were used.
+  This covers the last six origins that the panel-only check could not.
+- For each of 91 forecast dates, removed all weather records from that
+  date onward before interpolation. All 12 weather values per date
+  matched the reconstruction using the complete development history
+  exactly. An initial direct comparison without the pipeline JSON
+  interchange exposed float differences. With the actual interchange,
+  comparison to stored values found one month each for minimum temperature,
+  precipitation and mean temperature with maximum errors 2.22e-16,
+  1.78e-15 and 4.44e-16 respectively. The audit bounds these observed
+  differences only. No data or scores were rounded.
+- Rebuilt the separate retrospective pipe study from 60,706 pipes,
+  including pre-2000 installations. The 54,335 pre-2016 pipes and 174
+  unmapped sectors reproduce the study context. The two V4 blocks
+  match the Notebook 14 rolling calculation exactly. The reconstructed
+  full study panel reproduces the exported dataset fingerprint
+  67a7616909dfa934e1441afeaf2bc05a73fe44e3c80b7fbb9b16ce87b3de34a0.
+  No inventory columns enter the selected 23-predictor V4 panel.
+- Independently reconstructed the existing Notebook 14 cache keys
+  using only declared settings, training rows, labels and versions.
+  All 21 RF and 24 CatBoost panel/fold lookups matched the 171-name
+  b807c52 inventory. H21 and E13 share RF keys. No joblib file was
+  deserialized. These are provenance checks, not additional fits.
+
+#### Historical versus course Notebook 13 ranking
+
+Read the original nb13_parallel folder and b807c52 export, each with
+development.parquet and eight NPZs. The latter also supplies the six
+reviewed fold_predictions files for RF E16. Original and candidate
+Parquet SHA-256 prefixes fb6ebea3 and a875147d differ, explaining the
+different protocol digests b5e19af7 and 6c980f25. Decoded frames including
+row order and dtypes are identical. All signatures, ordered samples
+(8 × 50) and validation key/label hashes matched their contracts.
+The 16 recomputed winner recalls agreed with their respective saved
+values within 1e-12. Count each replacement once, by sector and month.
+
+| Job | Changed rank positions | Months with changed top 252 | Replacements | Hit change by fold |
+|---|---:|---:|---:|---|
+| RF E00 | 2337 | 2 | 5 | +1, 0, 0 |
+| RF E13 | 0 | 0 | 0 | 0, 0, 0 |
+| RF E16 | 81680 | 36 | 493 | +6, +3, -10 |
+| RF E21 | 5660 | 6 | 7 | 0, 0, 0 |
+| XGB E13 | 3 | 0 | 0 | 0, 0, 0 |
+| XGB E00, E16, E21 | 0 each | 0 each | 0 each | 0, 0, 0 each |
+
+72,071 of 72,576 selected sector-months across jobs were retained.
+The operationally relevant counterexample is RF E21: equal recall
+does not imply identical selection. XGB 3.4.1 and 3.5.0 kept all
+top sets despite probability changes. Seven of eight winners retained
+their settings. RF E16 alone changed from the historical first choice
+to its runner-up. The historical winner ranked third in the new run.
+
+Using the 46bf837 development input with its original index and the
+saved diameter, the two existing RF E16 parameter records matched six
+checkpoint names with two workers per fold. The new winner scores
+agree exactly with the NPZ, and the former winner's current
+scores reproduce all three stored trial recalls. No trial was run.
+
+| RF E16 captured positives | Fold 1 | Fold 2 | Fold 3 | Total |
+|---|---:|---:|---:|---:|
+| Historical winner in original run | 354 | 362 | 422 | 1138 |
+| Same settings in course run | 354 | 358 | 421 | 1133 |
+| Course winner in course run | 360 | 365 | 412 | 1137 |
+
+The same settings changed 26 selections and lost five hits. The change
+of winner then replaced 485 selections and recovered four hits. The
+sets overlap, so the direct difference is 493 replacements and one
+fewer hit. These totals explain the direction of change without
+replacing the equal-fold recall metric. Both runs used scikit-learn
+1.10.0, with arm64 versus x86_64 and different execution paths.
+Architecture alone cannot be isolated. RF E00 used 1.6.1 versus 1.10.0.
+
+#### Interpretation and handoff
+
+For Notebook 14 the earlier 1.8.0 replay matched all seven archived
+RF summaries. The current 1.10.0 cache keys bind the same declared
+balanced RF settings to the reconstructed inputs. Inspection of the
+installed sklearn.ensemble._forest implementations identified a material
+difference. In 1.8.0 uniform bootstrap counts multiply class weights.
+In 1.10.0 expanded balanced weights affect the bootstrap draw itself.
+The same seed therefore does not guarantee the same sampled rows.
+This is a concrete mechanism consistent with the seven differences,
+not proof of the original CSV's runtime or sole cause. It does not
+explain the same-version E16 comparison. The earlier Notebook 14
+conditional bounds remain bounds. Monthly identities cannot be
+recovered from that CSV alone. The eight matching EBM summaries stand.
+
+Both audit scripts ran on the real exports. Negative checks rejected
+missing E16 checkpoints and a mismatched feature digest. No fitting,
+tuning, rescoring with estimators, reserved evaluation or cache edits.
+Preserve the selected CatBoost and all historical evidence. Carry the
+numerical and membership differences into 7.8 regression review.
+Do not treat this comparison as approval of operational equivalence.
