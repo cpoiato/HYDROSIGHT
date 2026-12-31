@@ -2577,3 +2577,19 @@ and operational changes. Branch push and PR validation use read-only
 permissions with no publication step. The local checks do not establish
 hosted success. Verify both PR workflows, required checks and protections
 before merge. The separate Docker 17 integration result remains pending.
+
+### 7.5 draft PR #112 first hosted results at d8b0e9a
+
+GitHub Actions run 52975506633 had 522 passes and 12 failures.
+Run 52975506749 built the locked image and had 556 passes and 13
+failures. Both failed the obsolete CatBoost rejection assertion and
+eleven shell fixture cases with missing command traces. The strict
+image also reported dubious Git ownership at /workspace.
+
+Check the distinct frozen 23-feature CatBoost schema and rejection of
+unknown names. Invoke shell doubles through Bash with a fixture-local
+BASH_ENV so temporary files need no execute permission. Keep the Git
+ownership check and run candidate validation as the checkout owner.
+Local checks passed for 13 shell/schema cases and three workflow and
+Git checks. Hosted confirmation is required on the replacement head.
+No release or changes to model logic.

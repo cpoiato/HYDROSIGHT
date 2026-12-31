@@ -33,9 +33,12 @@ case "$*" in
     *) exit 99 ;;
 esac
 """)
-    docker.chmod(0o700)
+    # Bash can read fixture files on noexec temporary mounts.
+    startup = tmp_path / "fixtures.bash"
+    startup.write_text('docker() { bash "$DOCKER_FIXTURE" "$@"; }\n')
     log = tmp_path / "calls"
-    env = dict(PATH=f"{tmp_path}:{os.environ['PATH']}", HOME=str(tmp_path),
+    env = dict(PATH=os.environ["PATH"], HOME=str(tmp_path),
+               BASH_ENV=str(startup), DOCKER_FIXTURE=str(docker),
                TMPDIR=str(scratch), LOG=str(log), GIT_CONFIG_NOSYSTEM="1",
                RUN_STATUS=str(run_status), DOWN_STATUS=str(down_status))
     for args in (["init", "-b", "fixture"], ["add", "."],

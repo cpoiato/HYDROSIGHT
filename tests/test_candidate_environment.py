@@ -56,6 +56,8 @@ def test_candidate_docker_is_separate_and_offline():
     assert 'rm -rf "$UV_CACHE_DIR"' in docker
     assert "COPY pyproject.toml uv.lock .python-version" in docker
     workflow = (ROOT / ".github/workflows/candidate-environment.yaml").read_text()
+    assert '--user "$(id -u):$(id -g)"' in workflow
+    assert "safe.directory" not in workflow
     assert "--network none --read-only" in workflow
     assert "--ignore=tests/test_final_validation.py" in workflow
     assert "docker push" not in workflow

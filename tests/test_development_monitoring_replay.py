@@ -97,9 +97,13 @@ def test_six_month_review_boundary(february_batch, hits, review):
     assert result == dict(status="measured", recall_pct=20 * hits, retraining_review=review)
 
 
-def test_unreleased_catboost_cannot_enter_legacy_scoring():
+def test_operational_catboost_has_a_distinct_frozen_schema():
+    features = config.final_candidate_features("CatBoost")
+    assert features == (*config.NOTEBOOK13_BASE_FEATURES, *config.NOTEBOOK13_SPATIAL, *config.V4_BLOCKS)
+    assert len(features) == len(set(features)) == 23
+    assert features != config.final_candidate_features(config.FINAL_PRIMARY)
     with pytest.raises(ValueError, match="Unknown final candidate"):
-        config.final_candidate_features("CatBoost")
+        config.final_candidate_features("CatBoost unknown")
 
 
 def test_unavailable_training_inputs_do_not_create_a_bundle(tmp_path):

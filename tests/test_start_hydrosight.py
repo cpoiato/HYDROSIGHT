@@ -69,14 +69,20 @@ esac
 def launch(tmp_path):
     tools = tmp_path / "Mac tools"
     tools.mkdir()
-    for name in "git id uname security open sleep curl docker".split():
+    # Run doubles through Bash even on noexec temporary mounts.
+    commands = "git id uname security open sleep curl docker".split()
+    startup = tmp_path / "fixtures.bash"
+    startup.write_text("".join(
+        f'{name}() {{ bash "$TOOLS/{name}" "$@"; }}\n' for name in commands
+    ))
+    for name in commands:
         path = tools / name
         path.write_text(COMMAND)
-        path.chmod(0o700)
     log = tmp_path / "calls"
 
     def run(failure=""):
-        env = dict(PATH=f"{tools}:/usr/bin:/bin", LOG=str(log), FAIL=failure,
+        env = dict(PATH="/usr/bin:/bin", BASH_ENV=str(startup), TOOLS=str(tools),
+                   LOG=str(log), FAIL=failure,
                    MLFLOW_DB_PASSWORD="historical-marker", HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY="unused")
         result = subprocess.run(["bash", str(START)], cwd=tmp_path, env=env, text=True,
                                 capture_output=True, timeout=10)
