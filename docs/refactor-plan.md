@@ -2160,3 +2160,80 @@ tuning, rescoring with estimators, reserved evaluation or cache edits.
 Preserve the selected CatBoost and all historical evidence. Carry the
 numerical and membership differences into 7.8 regression review.
 Do not treat this comparison as approval of operational equivalence.
+
+### 2026-12-30 — Phase 7.8 locked regression passed; Docker integration handoff
+
+Base a4262e1a21dad3bdd41025ba721e7903da99963d. Confirmed the
+remote candidate HEAD and used a new local clone with its origin
+removed, empty HOME, no local DVC configuration or cache, and a
+separate Python 3.13.18 environment. Installed the exact uv.lock
+with uv 0.13.15 (261 resolved, 238 installed). The offline-only
+installation attempt lacked pyasn1-modules in the package cache;
+the subsequent locked installation succeeded. No application or
+scientific dependencies changed.
+
+The strict environment verifier and uv pip check passed. The
+candidate workflow's regression selection passed **557 tests and
+72 subtests, with 2 skips, 2 warnings, and no failures** in 147.26 s.
+The two skipped tests are the optional development monitoring and
+within-fold drift replays, whose prior evidence is preserved. The
+reserved-evaluation module tests/test_final_validation.py was
+explicitly excluded. Notebook review and estimator tests used
+isolated fixtures, not actual training, additional hyperparameter
+searches or reserved outcomes. The warnings concern IPython's
+SQLite adapter and pandas fillna downcasting in the Notebook 09
+fixture. No defect requiring a scientific code change was found.
+The tested clone remained clean.
+
+The real local DVC/MLflow/PostgreSQL evidence from 44c3d15 stands.
+The RF ranking differences and historical non-equivalence documented
+in 7.7 remain unchanged; a passing test suite does not establish
+historical equivalence, operational approval or release eligibility.
+
+Added a dedicated Mac integration runner for the remaining Docker
+check. It uses the existing local candidate AMD64 image and local
+PostgreSQL 17 image by immutable IDs, a read-only committed checkout,
+a new internal network and disposable database/artifact storage.
+It runs the candidate regression with networking disabled, then
+tracks and recovers the pinned course-v1 JSON in a new local DVC
+repository, imports into a new loopback MLflow server with PostgreSQL,
+checks all 64 runs, 1,664 metrics, 2,016 parameters, tags and JSON
+artifacts, and repeats the recovery/import to verify stable run IDs
+and no registered models or versions. No existing credentials,
+ports, services, caches, DVC remotes or persistent volumes are
+used. A fresh temporary database password is generated automatically.
+Only the disposable containers and network are removed. The pinned
+export remains read-only and is verified again at the end.
+
+Shell syntax, Python syntax, the actual pinned export's schema,
+digest, counts and independent inventory classification passed.
+Negative checks rejected an incorrect evidence digest and a missing
+disposable database context. The Docker executable and daemon socket
+are absent in this execution environment, so the new runner's live
+container path is **not yet verified**. Do not close 7.8 from its
+preflight checks or the local regression alone.
+
+On the Mac, download the existing b807c52 course-v1 JSON (Drive file
+ID 1VwOoyK-rP3-1E72QhG2KNfLjJM3jvERm) outside the checkout as
+~/Downloads/nb14_mlflow_evidence.json. From the candidate checkout:
+
+```bash
+git pull --ff-only origin refactor/course-simplification
+bash scripts/check_candidate_integration.sh "$HOME/Downloads/nb14_mlflow_evidence.json"
+```
+
+The file must match the SHA-256 pinned in the 44c3d15 checkpoint.
+Return the complete terminal output including revision, test counts,
+PostgreSQL version and recovery/import PASS lines. A digest failure
+must stop the check, not lead to a new notebook execution. Do not
+use the real-data Docker runner, which accesses the historical DVC
+remote beyond the narrow authorization. No reboot is needed.
+
+7.8 remains open for the actual Docker integration. Full real-data
+container pipeline replay is not authorized by this check; the 7.2
+accepted comparison and historical DVC lock are preserved. 7.4,
+7.5 and the operational drift gate retain their previous outstanding
+requirements. No changes to main, backup, original Drive, R2,
+historical MLflow, models, notebooks, data, protocol, caches or
+production. No merge, deployment, promotion, publication, 7.9 or
+phase 8.

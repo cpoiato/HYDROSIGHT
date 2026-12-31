@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Run the locked regression and real development exchange in disposable containers.
+set -euo pipefail
+[[ "$#" == 1 && -f "$1" ]] || { echo "Usage: bash scripts/check_candidate_integration.sh /path/to/nb14_mlflow_evidence.json" >&2; exit 2; }
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+evidence="$(cd "$(dirname "$1")" && pwd -P)/$(basename "$1")"
+digest=7640fc6c74c79a9973b01762313d1dda64b3cd347268d574294d99b73d183723
+[[ "$(shasum -a 256 "$evidence" | cut -d ' ' -f 1)" == "$digest" ]] || { echo "Wrong evidence file; download the pinned course-v1 export." >&2; exit 1; }
+[[ "$(git -C "$root" branch --show-current)" == refactor/course-simplification ]]
+git -C "$root" diff --quiet HEAD --
+commit="$(git -C "$root" rev-parse HEAD)"
+command -v docker >/dev/null
+[[ -z "${DOCKER_HOST:-}" && "$(docker context inspect --format '{{.Endpoints.docker.Host}}')" == unix:///* ]] || { echo "Select a local Docker context." >&2; exit 1; }
+docker info >/dev/null
+# Use exact local image IDs. Never pull, retag, publish or mutate an image.
+image="$(docker image inspect --format '{{.Id}}' hydrosight-candidate-workspace:latest)"
+pg="$(docker image inspect --format '{{.Id}}' postgres:17)"
+[[ "$(docker image inspect --format '{{.Architecture}}' "$image")" == amd64 ]]
+temp="$(mktemp -d)"
+temp="$(cd "$temp" && pwd -P)"
+project="hydrosight-integration-$$-$RANDOM-$RANDOM"
+network="$project"
+db="$project-db"
+client="$project-client"
+if docker container inspect "$client" >/dev/null 2>&1 || docker container inspect "$db" >/dev/null 2>&1 || docker network inspect "$network" >/dev/null 2>&1; then
+    rmdir "$temp"
+    echo "Disposable name collision; retry." >&2
+    exit 1
+fi
+network_created=0
+db_created=0
+cleanup() {
+    local status=$?
+    trap - EXIT
+    # Remove only the explicitly named disposable client, if still present.
+    if docker container inspect "$client" >/dev/null 2>&1; then
+        docker rm -f -v "$client" >/dev/null || status=1
+    fi
+    if [[ "$db_created" == 1 ]]; then
+        docker rm -f -v "$db" >/dev/null || status=1
+    fi
+    if [[ "$network_created" == 1 ]]; then
+        docker network rm "$network" >/dev/null || status=1
+    fi
+    rm -rf -- "$temp"
+    exit "$status"
+}
+trap cleanup EXIT
+git -c core.hooksPath=/dev/null clone --no-local --single-branch --branch refactor/course-simplification --depth 1 --no-tags "$root" "$temp/checkout"
+git -C "$temp/checkout" remote remove origin
+[[ "$(git -C "$temp/checkout" rev-parse HEAD)" == "$commit" ]]
+[[ ! -e "$temp/checkout/.dvc/config.local" && ! -e "$temp/checkout/.dvc/cache" ]]
+cp "$evidence" "$temp/evidence.json"
+chmod 444 "$temp/evidence.json"
+echo "Phase 7.8 revision: $commit"
+echo "Workspace: $image; PostgreSQL: $pg"
+common=(--rm --pull never --platform linux/amd64 --read-only --tmpfs /tmp:mode=1777 --cap-drop ALL --security-opt no-new-privileges
+    -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/workspace
+    -e HYDROSIGHT_REQUIRE_RESEARCH_MODELS=1 -v "$temp/checkout:/workspace:ro")
+docker run "${common[@]}" --name "$client" --network none "$image" bash -ec 'python scripts/verify_environment.py && python -m pytest -q -p no:cacheprovider --ignore=tests/test_final_validation.py'
+# Unique network, no published ports, no persistent volumes, no user credentials.
+docker network create --internal "$network" >/dev/null
+network_created=1
+export PGPASSWORD="$(openssl rand -hex 32)"
+export POSTGRES_PASSWORD="$PGPASSWORD"
+docker run -d --pull never --name "$db" --network "$network" --network-alias db \
+    -e POSTGRES_USER=mlflow -e POSTGRES_DB=mlflow -e POSTGRES_PASSWORD \
+    --tmpfs /var/lib/postgresql/data "$pg" >/dev/null
+db_created=1
+unset POSTGRES_PASSWORD
+ready=0
+for ((i=0; i<120; i++)); do
+    if docker exec "$db" pg_isready -h 127.0.0.1 -U mlflow -d mlflow >/dev/null 2>&1; then
+        ready=1
+        break
+    fi
+    sleep 1
+done
+[[ "$ready" == 1 ]] || { echo "Disposable PostgreSQL did not become ready." >&2; exit 1; }
+docker exec "$db" postgres --version
+docker run "${common[@]}" --name "$client" --network "$network" \
+    -e PGHOST=db -e PGUSER=mlflow -e PGDATABASE=mlflow -e PGPASSWORD \
+    -v "$temp/evidence.json:/evidence.json:ro" "$image" python scripts/check_candidate_integration.py /evidence.json
+unset PGPASSWORD
+[[ "$(shasum -a 256 "$evidence" | cut -d ' ' -f 1)" == "$digest" ]]
+echo "PASS: candidate Docker regression and disposable DVC/MLflow/PostgreSQL integration."
