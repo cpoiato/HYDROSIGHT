@@ -15,7 +15,7 @@ Times are Toronto local. Update this table after each verified change. Check rem
 |4 MLflow|Dec 29 2026 06:49|Validated on isolated MLflow and PostgreSQL|Prefer native MLflow APIs. Keep local Docker/PostgreSQL and one offline Colab exchange path with idempotent import. Preserve historical importers until verified, registry and review controls.|
 |5 Operations and MLOps|Dec 29 2026 08:49|Validated on offline operational contracts|Unify research and operations. Simplify training, approved prediction, monitoring and retraining criteria. Distinguish drift from six-month delayed performance. No model changes or live deployment.|
 |6 CI/CD and Docker|Dec 29 2026 10:49|Validated on offline CI and Docker contracts|Simplify workflows, Docker, dependencies and commands. Separate PR tests, validated data pipeline and approved delivery. Preserve permission boundaries, avoid triggering publication.|
-|7 Full validation|Dec 29 2026 12:49|7.1–7.3 closed, 7.4–7.8 partial, drift calculation checked, operational drift pending|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
+|7 Full validation|Dec 29 2026 12:49|7.1–7.3 closed, 7.6 accepted with reboot waived, 7.4–7.5 and 7.7–7.8 partial, drift calculation checked, operational drift pending|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
 
 ## Phase 1 checkpoint — 2026-12-29
 
@@ -1958,3 +1958,54 @@ boot time or launcher message indicating a Docker Desktop start appeared.
 Keep 7.6 pending for a post-reboot launch without manual Docker startup.
 Record whether Docker was already running at login or the launcher started
 it. No need to recreate credentials, repeat warm checks or reset volumes.
+
+### 2026-12-30 — Phase 7.6 accepted with reboot waived
+
+The user explicitly accepted the existing Mac startup evidence and
+waived the reboot check. Close 7.6 by acceptance. Post-reboot startup
+and automatic launch of Docker Desktop on this Mac remain unobserved.
+
+### 2026-12-30 — Phase 7.7 RF historical discrepancy analysis (partial)
+
+At 180c5bc, compared the Notebook 14 CSV from fc4c2fa (blob 88241f6)
+with the pinned b807c52 course-v1 export, also previously matched to
+87213fe apart from revision. Run the following on a local read-only copy.
+
+```bash
+python scripts/audit_nb14_rf.py /path/to/nb14_mlflow_evidence.json
+```
+
+All seven rows share the same exported RF settings including seed 42.
+Both notebook sources call the frozen RF reference with one worker.
+H21 and E13 have identical ordered predictors, parameters and metrics
+in the export. Count them once when interpreting independent evidence.
+Each archived percentage admits exactly one integer hit count at its
+published precision with 921, 930 and 965 positives. Fold hit sums
+agree with disjoint cohort totals for both sources. No inputs changed.
+
+| RF panel | Change in hits by fold, Drive minus Git | Net | Conditional minimum replaced slots |
+|---|---|---:|---:|
+| H21 | -5, +7, +4 | +6 | 37 |
+| E13 | -5, +7, +4 | +6 | 37 |
+| C22 | -6, +2, +5 | +1 | 95 |
+| PIPE | -10, -1, +1 | -10 | 127 |
+| H120 | -2, -2, +8 | +4 | 50 |
+| LONG | -2, -7, -5 | -14 | 37 |
+| BOTH | -3, +2, +24 | +23 | 245 |
+
+For BOTH, recurrent hits rose from 865 to 903 while sparse hits fell
+from 303 to 288. The net gain masks this tradeoff. Under identical
+sector-month labels and cohort membership, at least 245 of 9,072
+selected slots changed. The bound takes the larger of absolute fold
+hit changes summed across folds and total positive changes in six
+disjoint counts (zero, one, recurrent crossed with hit or miss).
+No assumption of equal sector membership can be verified from these
+aggregates alone. These differences exceed display precision. Their
+cause remains unresolved. Exact attribution needs historical keyed
+scores, cohort inputs and runtime provenance for the same folds.
+
+Three negative checks rejected an unexpected export digest, an impossible
+fold percentage and a broken slot budget. No fitting, notebook execution,
+reserved evaluation or cache updates. Keep 7.7 open for historical
+attribution, standalone sources and remaining feature provenance.
+The frozen Notebook 15 decision is unchanged.
