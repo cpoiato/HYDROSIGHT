@@ -15,7 +15,7 @@ Times are Toronto local. Update this table after each verified change. Check rem
 |4 MLflow|Dec 29 2026 06:49|Validated on isolated MLflow and PostgreSQL|Prefer native MLflow APIs. Keep local Docker/PostgreSQL and one offline Colab exchange path with idempotent import. Preserve historical importers until verified, registry and review controls.|
 |5 Operations and MLOps|Dec 29 2026 08:49|Validated on offline operational contracts|Unify research and operations. Simplify training, approved prediction, monitoring and retraining criteria. Distinguish drift from six-month delayed performance. No model changes or live deployment.|
 |6 CI/CD and Docker|Dec 29 2026 10:49|Validated on offline CI and Docker contracts|Simplify workflows, Docker, dependencies and commands. Separate PR tests, validated data pipeline and approved delivery. Preserve permission boundaries, avoid triggering publication.|
-|7 Full validation|Dec 29 2026 12:49|7.1–7.3 closed, 7.6 accepted with reboot waived, 7.7 comparison complete with differences, 7.4–7.5 partial, 7.8 closed for authorized regression and Docker integration, drift calculation checked, operational drift pending|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
+|7 Full validation|Dec 31 2026|7.1–7.8 closed within the authorized scope, including native CatBoost operational compatibility, hosted CI, Docker/DVC/MLflow disposable integration, and the supplied Mac evidence. Drift is explicitly excluded and remains neither measured nor declared valid. 7.9 documentation and PR closeout are in progress.|Record only supported evidence, preserve prior gates and limits, update project records before merge, and do not trigger deployment, publication or model promotion.|
 
 ## Phase 1 checkpoint — 2026-12-29
 
@@ -2755,3 +2755,46 @@ comparisons and cleanup passed. This verifies the hosted container
 path. The original private CBM was verified separately on PostgreSQL
 16.2 at 2bcd295. No claim of Mac execution or private CBM on version
 17 follows from either check. No merge or promotion occurred.
+
+### 2026-12-31 — final scope reconciliation before 7.9
+
+The user supplied the following Mac evidence after the latest branch update.
+It is recorded as supplied evidence, not independently replayed here:
+
+- `git pull --ff-only` reached `4e98aa2` on
+  `refactor/course-simplification`.
+- `scripts/check_candidate_integration.sh --catboost .../catboost.cbm`
+  passed the candidate integration checks: Python 3.13.18, 238 locked
+  distributions, 8 tests, PostgreSQL `170011`, offline DVC recovery, native
+  MLflow registration followed by idempotent `SKIP`, exact CBM and metadata
+  reload, no aliases, and disposable cleanup.
+- GitHub CLI showed `HYDROSIGHT_DVC_ENABLED=true` and the four R2 secret names
+  configured for the repository. Secret values were not displayed or recorded.
+
+The supplied logs cover the disposable local exchange and the repository
+configuration checks. They do not prove a new real-data pull, a new training
+run, a reserved evaluation, deployment, publication, promotion, or drift
+measurement. Notebook 13, 15 and 16 were not rerun during this reconciliation.
+The saved Notebook 16 result remains the reviewed source for the operational
+compatibility work. The user-excluded drift control is intentionally not
+measured, changed, or declared valid.
+
+The operational path is now documented against the existing CatBoost artifact
+and its six-month delayed-performance contract. The existing horizon,
+ordering, pre-2000 rupture handling, feature contract, isolated prediction,
+quality checks and conditional retraining review remain unchanged. No
+production approval is inferred.
+
+### 2026-12-31 — 7.9 documentation closeout and merge gate
+
+The README and candidate environment guide point to the locked Docker and
+Colab workflow. The course demonstration route is recorded in
+`docs/course-demonstration.md`. Jira HYD-6 and HYD-7 and the relevant
+Confluence pages were read before this closeout. Their statuses remain
+`En cours` because the project record still describes future deployment and
+release work and PR #112 is not merged. No false completion status was written.
+
+The remaining repository action is procedural: update PR #112 with this
+evidence, make it ready for review, verify the required checks and branch
+protection, then merge only if GitHub accepts the protected PR. Drift remains
+outside this action and outside the merge claim.
