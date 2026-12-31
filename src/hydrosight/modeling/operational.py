@@ -298,8 +298,17 @@ def review_performance(predictions, outcomes, *, confirmed_through):
 
     from . import config, evaluation
 
+    required = {*config.ROW_KEY, "rank", "selected", "predicted_probability",
+                "candidate", "model_sha256"}
+    if not predictions.columns.is_unique or not required.issubset(predictions.columns):
+        raise ValueError("Incomplete saved ranking.")
     dates = predictions[config.REFERENCE_DATE]
+    ids = predictions[config.SECTOR_ID]
     if (len(predictions) != config.EXPECTED_SECTORS or dates.isna().any()
+            or not pd.api.types.is_datetime64_dtype(dates)
+            or not dates.eq(dates.dt.normalize()).all()
+            or ids.isna().any() or not ids.is_unique
+            or pd.api.types.infer_dtype(ids) not in {"integer", "string"}
             or not predictions.predicted_probability.between(0, 1).fillna(False).all()
             or not predictions.model_sha256.str.fullmatch("[a-f0-9]{64}", na=False).all()
             or not predictions.candidate.isin([config.FINAL_PRIMARY, config.FINAL_REFERENCE]).all()
@@ -307,6 +316,16 @@ def review_performance(predictions, outcomes, *, confirmed_through):
             or predictions["model_sha256"].nunique(dropna=False) != 1
             or predictions["candidate"].nunique(dropna=False) != 1):
         raise ValueError("Expected one complete monthly prediction batch.")
+    # Reconstruct from scores alone, even when outcome coverage is still pending.
+    rows = predictions.reset_index(drop=True)
+    expected = evaluation._rank_rows(
+        rows[[*config.ROW_KEY, "predicted_probability"]], [config.REFERENCE_DATE],
+        config.SELECTION_BUDGET, "predicted_probability",
+    ).sort_index()
+    for field in ("rank", "selected"):
+        if rows[field].isna().any() or not rows[field].eq(expected[field]).all():
+            raise ValueError("Saved ranking or selection differs from monthly scores.")
+
     end = dates.iloc[0] + pd.DateOffset(months=config.FORECAST_HORIZON) - pd.Timedelta(days=1)
     pending = {"recall_pct": None, "retraining_review": False}
     # Empty strings and textual NaT become missing only after timestamp parsing.

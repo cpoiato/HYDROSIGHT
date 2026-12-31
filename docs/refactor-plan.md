@@ -1824,3 +1824,30 @@ the operational check when available. These historical distances
 establish neither CatBoost drift nor model performance. Keep 7.4–7.8
 open and defer 7.9 and presentation closeout. Notebook 16 remains
 under review.
+
+### 2026-12-30 — Phase 7.4 follow-up on saved forecast quality (partial)
+
+At f9e3d62, a synthetic January batch with all 2,516 ranks set to
+one and correct selection flags produced a measured recall and a
+retraining review when coverage was confirmed through June 30.
+The existing membership check could not detect corrupted positions
+within the same selection. No evidence of corruption in actual saved
+forecasts was established.
+
+Before looking at coverage or joining outcomes, review_performance
+now checks the monthly keys and reconstructs every rank and flag from
+the saved probabilities using the existing cutoff and sector tie order.
+It compares by row position independently of the persisted DataFrame
+index. The recall formula, 40% threshold and six-month horizon remain
+unchanged. This checks internal consistency only. It cannot authenticate
+the original scores or establish release approval.
+
+Python 3.13.18 with targeted locked dependencies, ten new cases passed
+across targeted runs in tests/test_saved_forecast_integrity.py.
+Before the fix eight negative cases failed and the valid control passed.
+Afterward the eight invalid batches were rejected before coverage,
+the reversed batch with duplicate index labels preserved 50% recall,
+and the additional mature all-first-place case was rejected.
+All inputs were synthetic. No training, real scoring, reserved
+evaluation, cache changes or publication. The real evidence requirements
+recorded under 7.4 remain open.
