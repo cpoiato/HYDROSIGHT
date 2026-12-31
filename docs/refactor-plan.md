@@ -15,7 +15,7 @@ Times are Toronto local. Update this table after each verified change. Check rem
 |4 MLflow|Dec 29 2026 06:49|Validated on isolated MLflow and PostgreSQL|Prefer native MLflow APIs. Keep local Docker/PostgreSQL and one offline Colab exchange path with idempotent import. Preserve historical importers until verified, registry and review controls.|
 |5 Operations and MLOps|Dec 29 2026 08:49|Validated on offline operational contracts|Unify research and operations. Simplify training, approved prediction, monitoring and retraining criteria. Distinguish drift from six-month delayed performance. No model changes or live deployment.|
 |6 CI/CD and Docker|Dec 29 2026 10:49|Validated on offline CI and Docker contracts|Simplify workflows, Docker, dependencies and commands. Separate PR tests, validated data pipeline and approved delivery. Preserve permission boundaries, avoid triggering publication.|
-|7 Full validation|Dec 29 2026 12:49|7.1–7.3 closed, 7.6 accepted with reboot waived, 7.7 comparison complete with differences, 7.4–7.5 and 7.8 partial, drift calculation checked, operational drift pending|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
+|7 Full validation|Dec 29 2026 12:49|7.1–7.3 closed, 7.6 accepted with reboot waived, 7.7 comparison complete with differences, 7.4–7.5 partial, 7.8 regression and Docker integration passed with cleanup confirmation pending, drift calculation checked, operational drift pending|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
 
 ## Phase 1 checkpoint — 2026-12-29
 
@@ -2268,3 +2268,24 @@ bash scripts/check_candidate_integration.sh --integration-only "$HOME/Downloads/
 This verifies locked dependencies again and reports regression separately.
 Keep 7.8 pending until the Docker recovery, MLflow import, readback,
 idempotency and cleanup succeed. No new scientific evaluation.
+
+### 2026-12-30 — Phase 7.8 Docker integration passed on Mac
+
+User-supplied terminal transcript SHA-256
+9c968341d9ca55b49d2cd592709114d1dbf515bca68c8e185e0906e6fd634cb6.
+The integration-only run at f729772f6a7b91cfeed7806455a031e382bce4ed
+used the same two image IDs as the successful a9b4336 regression.
+Python 3.13.18 verified 238 locked distributions and PostgreSQL reported
+17.11. Retain the earlier test counts separately.
+
+Offline DVC recovery and SHA-256 passed. The transcript contains 64
+distinct run IDs and 128 completed artifact downloads. The importer
+created 64 runs and reused all 64 after a second checkout. The success
+path requires unchanged IDs, matching JSON, metrics, parameters and
+checked tags, 1,664 metric rows, 2,016 parameter rows and zero registered
+models or versions. No scientific evaluation or release approval.
+
+No cleanup error appears in the transcript. The shell prints PASS before
+the EXIT trap and the transcript omits the exit status. Confirm that no
+hydrosight-integration-* containers or networks remain on the Mac before
+closing 7.8. No regression or import rerun needed.
