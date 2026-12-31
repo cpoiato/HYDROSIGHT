@@ -1918,3 +1918,25 @@ manual run on this branch. Hosted job recovery, permission and secret
 enforcement, authenticated image consumption and reviewed delivery
 remain open. No workflow was triggered. Continue with the independent
 Mac startup check in 7.6 without repeating the local recovery test.
+
+### 2026-12-30 — Phase 7.6 first successful Mac launch (partial)
+
+User-provided Mac logs showed no matching candidate volumes, Keychain
+item or injected candidate credential in the initial checks. The user
+then confirmed candidate Keychain creation and readback. The last
+reported checkout was c24c9f3. Only this plan changed through faa483e.
+The startup output did not print a revision or a database version.
+
+The user ran bash scripts/start_hydrosight.sh with Docker already
+available. It resolved 261 packages in 33 ms, verified Python 3.13.18
+and 238 locked distributions and reached Candidate ready. At this
+revision that success requires the workspace revision check, the
+mounted secret comparison inside MLflow, PostgreSQL authentication
+and SELECT 1, plus HTTP 200 from Jupyter /login on 8888 and MLflow
+/health on 5051. These checks are inferred from the successful script
+path. No credential values were collected.
+
+Pending Mac evidence: start from a reboot without manually launching
+Docker Desktop, verify the running PostgreSQL major version and named
+volume mounts, then repeat the launcher with services running to check
+warm startup. Preserve the candidate volumes and existing Keychain item.
