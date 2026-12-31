@@ -2737,3 +2737,21 @@ or external registry access is part of the integration.
 Local Bash syntax, git diff --check and 20 runner and workflow tests
 passed. These include rejection of extra input, wrong revision and
 self-hosted execution. Hosted execution must be checked independently.
+
+### 7.4 hosted exchange verified on PR #112 at 29f05e0
+
+The [candidate job](https://github.com/cpoiato/HYDROSIGHT/actions/runs/53019800862/job/164169918043)
+tested GitHub's temporary PR merge revision bd7725a9bc6d1aea2255b1a09d3718ccc069a7b6.
+Regression passed 591 tests and 72 subtests with two skips and two warnings.
+The [lightweight job](https://github.com/cpoiato/HYDROSIGHT/actions/runs/53019800873/job/164169918193)
+passed 556 tests and 69 subtests with 21 skips.
+
+The separate integration test passed in 31.50 seconds. Docker ran
+PostgreSQL 17.12 (170012). Local DVC restored the synthetic native CBM.
+MLflow returned REGISTERED then SKIP for version 1. SQL counts verified
+one run, one registered model and one version. Approval tags remained
+false and there were no aliases. Native reload, feature order, byte
+comparisons and cleanup passed. This verifies the hosted container
+path. The original private CBM was verified separately on PostgreSQL
+16.2 at 2bcd295. No claim of Mac execution or private CBM on version
+17 follows from either check. No merge or promotion occurred.
