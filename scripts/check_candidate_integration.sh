@@ -54,7 +54,7 @@ cp "$evidence" "$temp/evidence.json"
 chmod 444 "$temp/evidence.json"
 echo "Phase 7.8 revision: $commit"
 echo "Workspace: $image; PostgreSQL: $pg"
-common=(--rm --pull never --platform linux/amd64 --read-only --tmpfs /tmp:mode=1777 --cap-drop ALL --security-opt no-new-privileges
+common=(--rm --pull never --platform linux/amd64 --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,mode=1777 --cap-drop ALL --security-opt no-new-privileges
     -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/workspace
     -e HYDROSIGHT_REQUIRE_RESEARCH_MODELS=1 -v "$temp/checkout:/workspace:ro")
 docker run "${common[@]}" --name "$client" --network none "$image" bash -ec 'python scripts/verify_environment.py && python -m pytest -q -p no:cacheprovider --ignore=tests/test_final_validation.py'
