@@ -1900,3 +1900,21 @@ Bash syntax and YAML isolation checks passed. A local Docker substitute
 exercised success, an unexpected exit and a residual container. Without
 Docker the script stopped before creating resources. Real recovery and
 the earlier hosted and approved delivery checks remain pending.
+
+### 2026-12-30 — Phase 7.5 Mac Compose recovery verified
+
+The user supplied the terminal output for check_candidate_recovery.sh
+after fast-forwarding to c24c9f3. Docker Compose v5.8.1 started a probe
+in hydrosight-recovery-10900-16878-9940. Docker wait and container
+inspection agreed on the deliberate exit 23, then on exit 0 after
+recreation. Both teardown checks found zero remaining project containers.
+The running workspace retained its ID and start time. The workspace
+image b0b9f8a6 and local candidate tag 711ebf88 match the prior log.
+This completes the local recovery check. The probe did not test Jupyter
+HTTP readiness or recovery from a Docker daemon outage.
+
+At c24c9f3 the GitHub query returned no matching push, pull request or
+manual run on this branch. Hosted job recovery, permission and secret
+enforcement, authenticated image consumption and reviewed delivery
+remain open. No workflow was triggered. Continue with the independent
+Mac startup check in 7.6 without repeating the local recovery test.
