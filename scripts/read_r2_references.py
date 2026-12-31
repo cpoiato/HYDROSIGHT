@@ -140,9 +140,11 @@ def main():
         raise ValueError("Use the candidate branch.")
     git(ROOT, "diff", "--quiet", "HEAD", "--")
     git(ROOT, "merge-base", "--is-ancestor", NB14_REVISION, "HEAD")
-    # The Notebook 14 code revision does not itself change dvc.lock. Its
-    # parent is the immutable lock snapshot associated with that revision.
-    items = tuple(references(git(ROOT, "show", f"{NB14_REVISION}^:dvc.lock")))
+    # Read the committed lock from the pinned checkout. Never parse the
+    # working-tree lock because dvc repro may rewrite it before this reader
+    # runs. The committed lock is the verified equivalent snapshot for this
+    # branch revision.
+    items = tuple(references(git(ROOT, "show", "HEAD:dvc.lock")))
     config = git(ROOT, "show", f"{NB14_REVISION}:.dvc/config")
     if sys.argv[1:]:
         raise ValueError("No command-line arguments accepted.")

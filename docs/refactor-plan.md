@@ -2809,9 +2809,9 @@ immutable Notebook 14 revision `cc2b794ec49b633cd46a77f39e291c8072fac882`.
 The test therefore reported a false missing-reference error for
 `features.parquet`.
 
-The correction first exposed that `cc2b794` is a code revision and does not
-contain `dvc.lock`; its parent is the immutable lock snapshot associated with
-that Notebook 14 revision. The reader and test now use
-`git show <NB14_REVISION>^:dvc.lock`. This does not access R2, change any DVC
-object, rerun a notebook or alter the model. The protected correction PR must
-pass before the post-merge preview can be green.
+The correction first exposed that the code revision is not a reliable lock
+locator in a squash-merged checkout. The reader and test now use
+`git show HEAD:dvc.lock` from the pinned, clean checkout, rather than the
+mutable working-tree lock after `dvc repro`. This does not access R2, change
+any DVC object, rerun a notebook or alter the model. The protected correction
+PR must pass before the post-merge preview can be green.
