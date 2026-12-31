@@ -1,16 +1,23 @@
 #!/usr/bin/env bash
 # Run the locked regression and real development exchange in disposable containers.
 set -euo pipefail
+native=0
 integration_only=0
-if [[ "${1:-}" == --integration-only ]]; then
+if [[ "${1:-}" == --catboost ]]; then
+    native=1
+    shift
+elif [[ "${1:-}" == --integration-only ]]; then
     integration_only=1
     shift
 fi
-[[ "$#" == 1 && -f "$1" ]] || { echo "Usage: bash scripts/check_candidate_integration.sh [--integration-only] /path/to/nb14_mlflow_evidence.json" >&2; exit 2; }
+[[ "$#" == 1 && -f "$1" ]] || { echo "Usage: bash scripts/check_candidate_integration.sh [--integration-only] nb14_mlflow_evidence.json OR --catboost catboost.cbm" >&2; exit 2; }
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 evidence="$(cd "$(dirname "$1")" && pwd -P)/$(basename "$1")"
 digest=7640fc6c74c79a9973b01762313d1dda64b3cd347268d574294d99b73d183723
-[[ "$(shasum -a 256 "$evidence" | cut -d ' ' -f 1)" == "$digest" ]] || { echo "Wrong evidence file; download the pinned course-v1 export." >&2; exit 1; }
+if [[ "$native" == 1 ]]; then
+    digest=5f7ac88db36e544fbda6dab642399c61a0762f3deb5eb8be700b5c01d40231c2
+fi
+[[ "$(shasum -a 256 "$evidence" | cut -d ' ' -f 1)" == "$digest" ]] || { echo "Wrong evidence file; check the selected mode and pinned input." >&2; exit 1; }
 [[ "$(git -C "$root" branch --show-current)" == refactor/course-simplification ]]
 git -C "$root" diff --quiet HEAD --
 commit="$(git -C "$root" rev-parse HEAD)"
@@ -57,12 +64,14 @@ git -C "$temp/checkout" remote remove origin
 [[ ! -e "$temp/checkout/.dvc/config.local" && ! -e "$temp/checkout/.dvc/cache" ]]
 cp "$evidence" "$temp/evidence.json"
 chmod 444 "$temp/evidence.json"
-echo "Phase 7.8 revision: $commit"
+echo "Candidate integration revision: $commit"
 echo "Workspace: $image; PostgreSQL: $pg"
 common=(--rm --pull never --platform linux/amd64 --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,mode=1777 --cap-drop ALL --security-opt no-new-privileges
     -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/workspace
     -e HYDROSIGHT_REQUIRE_RESEARCH_MODELS=1 -v "$temp/checkout:/workspace:ro")
-if [[ "$integration_only" == 0 ]]; then
+if [[ "$native" == 1 ]]; then
+    docker run "${common[@]}" --name "$client" --network none "$image" bash -ec 'python scripts/verify_environment.py && python -m pytest -q -p no:cacheprovider tests/test_operational_catboost.py'
+elif [[ "$integration_only" == 0 ]]; then
     docker run "${common[@]}" --name "$client" --network none "$image" bash -ec 'python scripts/verify_environment.py && python -m pytest -q -p no:cacheprovider --ignore=tests/test_final_validation.py'
 else
     echo "Integration only. Regression was not run in this invocation."

@@ -2520,3 +2520,40 @@ Docker CLI and socket were absent. Next check the affected path in the
 isolated candidate container and verify the native package against a
 disposable PostgreSQL-backed MLflow instance. The legacy DVC comparison
 and previous acceptance evidence remain scoped to their original inputs.
+
+### 2026-12-31 — 7.4 real native model exchange with disposable PostgreSQL
+
+Base f6b020f. Added --catboost to the existing isolated integration check.
+The mode accepts only the pinned Notebook 16 CBM, runs the focused
+operational tests in Docker and reuses the disposable database lifecycle.
+It does not replay the Notebook 14 import. The original JSON modes retain
+their separate digest and 64-run checks.
+
+Executed the Python integration path with Python 3.13.18, DVC 3.68.0,
+CatBoost 1.2.10, MLflow 3.19.0 and psycopg2-binary 2.9.13. The database
+was an empty local PostgreSQL 16.2 cluster with SCRAM and loopback only
+(PGHOSTADDR=127.0.0.1). Local DVC add, removal of the temporary working
+copy and checkout recovered the original bytes, MD5
+c8b06d6f56c3049768af104aa8070ce9. Input SHA-256 before and after matched
+5f7ac88db36e544fbda6dab642399c61a0762f3deb5eb8be700b5c01d40231c2.
+
+Disposable run ab7ba6a761b7428d8e0822e6dc793fd6 finished. Registry
+returned REGISTERED then SKIP for version 1. SQL confirmed one run,
+one registered model and one version. The approval tag remained false
+and there were no aliases. Downloaded CBM and MLmodel matched the local
+package byte for byte. Native reload verified all 23 ordered features.
+Both services stopped. No training, inference, external artifact upload,
+R2 access, historical tracking access, release or promotion.
+
+Bash syntax, Python compilation, git diff --check and wrong-digest
+rejection in all three shell modes passed. Docker CLI and socket were
+absent. The remaining Mac check uses local images and PostgreSQL 17
+and requires a successful exit after disposable cleanup. Run from the
+clean candidate checkout with the original private Drive CBM in Downloads.
+
+```bash
+bash scripts/check_candidate_integration.sh --catboost "$HOME/Downloads/catboost.cbm"
+```
+
+Keep the Docker result pending until verified. Continue independent
+7.5 hosted CI and permissions checks without repeating this exchange.

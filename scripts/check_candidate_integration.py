@@ -1,4 +1,4 @@
-"""Verify the pinned development exchange inside a disposable Docker project."""
+"""Check pinned development evidence or native CatBoost in disposable services."""
 import hashlib
 import json
 import os
@@ -15,6 +15,7 @@ import psycopg2
 from hydrosight.modeling import import_development as exchange
 
 DIGEST = "7640fc6c74c79a9973b01762313d1dda64b3cd347268d574294d99b73d183723"
+CBM_DIGEST = "5f7ac88db36e544fbda6dab642399c61a0762f3deb5eb8be700b5c01d40231c2"
 URI = "http://127.0.0.1:5000"
 DATABASE = "postgresql+psycopg2://mlflow@db:5432/mlflow"
 
@@ -63,25 +64,62 @@ def readback(client, root, bundle):
     return {r.info.run_id for r in runs}
 
 
+def check_native_registry(path, root):
+    """Register the reviewed bytes locally, then replay the registry call."""
+    import mlflow.catboost
+    from hydrosight.modeling import config, import_final_models, operational, tracking
+
+    package = root / "model"
+    operational.package_catboost(path, package, expected_sha256=CBM_DIGEST)
+    tracker = tracking.Tracking(URI)
+    name = "HYDROSIGHT-disposable-CatBoost"
+    tags = {import_final_models.IMPORT_TAG: CBM_DIGEST, "production_approved": "false"}
+    experiment = tracker.get_or_create_experiment(name)
+    with tracker.run(experiment, "Notebook 16 compatibility", tags=tags) as run_id:
+        tracker.log_artifacts(run_id, package, artifact_path="model")
+    client = tracker.client
+    run = client.get_run(run_id)
+    require(run.info.status == "FINISHED", "Incomplete artifact run")
+    source = run.info.artifact_uri.rstrip("/") + "/model"
+    for _ in range(2):
+        version = import_final_models.registered_version(
+            tracker, name, CBM_DIGEST, run_id, source, tags)
+        require(version == "1", "Unexpected registry version")
+    require(not client.get_registered_model(name).aliases, "Unexpected model alias")
+    with tempfile.TemporaryDirectory(dir=root) as target:
+        recovered = Path(client.download_artifacts(run_id, "model", target))
+        for filename in ("catboost.cbm", "MLmodel"):
+            require((recovered / filename).read_bytes() == (package / filename).read_bytes(),
+                    f"Registry artifact mismatch: {filename}")
+        model = mlflow.catboost.load_model(str(recovered))
+        features = config.final_candidate_features(config.OPERATIONAL_CATBOOST)
+        require(model.feature_names_ == list(features), "Unexpected predictor order")
+    print("PASS: exact CBM and metadata, native reload, one registry version, no aliases", flush=True)
+
+
 def main(source):
     require(os.environ.get("PGHOST") == "db" and os.environ.get("PGUSER") == "mlflow"
             and os.environ.get("PGDATABASE") == "mlflow" and os.environ.get("PGPASSWORD"),
             "Expected only the disposable Compose database")
     source = Path(source)
     raw = source.read_bytes()
-    require(hashlib.sha256(raw).hexdigest() == DIGEST, "Unexpected course-v1 evidence digest")
-    bundle = json.loads(raw)
-    exchange.validate(bundle)
+    digest = hashlib.sha256(raw).hexdigest()
+    require(digest in (DIGEST, CBM_DIGEST), "Unexpected evidence digest")
+    native = digest == CBM_DIGEST
+    if not native:
+        bundle = json.loads(raw)
+        exchange.validate(bundle)
     with tempfile.TemporaryDirectory(prefix="hydrosight-78-") as temp:
         root = Path(temp)
         repo = root / "dvc"
         repo.mkdir()
         run("git", "init", "-q", cwd=repo)
         run("dvc", "init", cwd=repo)
-        path = repo / "evidence.json"
+        path = repo / ("catboost.cbm" if native else "evidence.json")
         path.write_bytes(raw)
         run("dvc", "add", path.name, cwd=repo)
-        require("5296e163da3169ba93b30adbdf5156e9" in (repo / "evidence.json.dvc").read_text(),
+        expected = "c8b06d6f56c3049768af104aa8070ce9" if native else "5296e163da3169ba93b30adbdf5156e9"
+        require(expected in path.with_suffix(path.suffix + ".dvc").read_text(),
                 "Unexpected DVC MD5")
         path.unlink()
         run("dvc", "checkout", cwd=repo)
@@ -111,20 +149,26 @@ def main(source):
                     time.sleep(1)
                 else:
                     raise RuntimeError("Disposable MLflow did not become healthy")
-                require(exchange.import_bundle(path, DIGEST) == (64, 0), "First import failed")
-                client = MlflowClient(tracking_uri=URI, registry_uri=URI)
-                ids = readback(client, root, bundle)
-                path.unlink()
-                run("dvc", "checkout", cwd=repo)
-                require(path.read_bytes() == raw, "Second recovery mismatch")
-                require(exchange.import_bundle(path, DIGEST) == (0, 64), "Import was not idempotent")
-                require(readback(client, root, bundle) == ids, "Run IDs changed")
+                if native:
+                    check_native_registry(path, root)
+                    counts = {"runs": 1, "registered_models": 1, "model_versions": 1}
+                else:
+                    require(exchange.import_bundle(path, DIGEST) == (64, 0), "First import failed")
+                    client = MlflowClient(tracking_uri=URI, registry_uri=URI)
+                    ids = readback(client, root, bundle)
+                    path.unlink()
+                    run("dvc", "checkout", cwd=repo)
+                    require(path.read_bytes() == raw, "Second recovery mismatch")
+                    require(exchange.import_bundle(path, DIGEST) == (0, 64), "Import was not idempotent")
+                    require(readback(client, root, bundle) == ids, "Run IDs changed")
+                    counts = {"runs": 64, "metrics": 1664, "params": 2016,
+                              "registered_models": 0, "model_versions": 0}
                 with psycopg2.connect() as connection, connection.cursor() as cursor:
-                    for table, expected in (("runs", 64), ("metrics", 1664), ("params", 2016),
-                                            ("registered_models", 0), ("model_versions", 0)):
+                    for table, expected in counts.items():
                         cursor.execute(f"SELECT count(*) FROM {table}")
                         require(cursor.fetchone()[0] == expected, f"Unexpected row count: {table}")
-                print("PASS: 64 created, 64 reused, all metrics, parameters, tags and artifacts verified; no registration or promotion", flush=True)
+                if not native:
+                    print("PASS: 64 created, 64 reused, all metrics, parameters, tags and artifacts verified; no registration or promotion", flush=True)
             finally:
                 server.terminate()
                 try:
@@ -137,5 +181,5 @@ def main(source):
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        raise SystemExit("Usage: check_candidate_integration.py /evidence.json")
+        raise SystemExit("Usage: check_candidate_integration.py EVIDENCE")
     main(sys.argv[1])
