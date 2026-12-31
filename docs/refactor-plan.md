@@ -15,7 +15,7 @@ Times are Toronto local. Update this table after each verified change. Check rem
 |4 MLflow|Dec 29 2026 06:49|Validated on isolated MLflow and PostgreSQL|Prefer native MLflow APIs. Keep local Docker/PostgreSQL and one offline Colab exchange path with idempotent import. Preserve historical importers until verified, registry and review controls.|
 |5 Operations and MLOps|Dec 29 2026 08:49|Validated on offline operational contracts|Unify research and operations. Simplify training, approved prediction, monitoring and retraining criteria. Distinguish drift from six-month delayed performance. No model changes or live deployment.|
 |6 CI/CD and Docker|Dec 29 2026 10:49|Validated on offline CI and Docker contracts|Simplify workflows, Docker, dependencies and commands. Separate PR tests, validated data pipeline and approved delivery. Preserve permission boundaries, avoid triggering publication.|
-|7 Full validation|Dec 31 2026|7.1–7.8 closed within the authorized scope, including native CatBoost operational compatibility, hosted CI, Docker/DVC/MLflow disposable integration, and the supplied Mac evidence. Drift is explicitly excluded and remains neither measured nor declared valid. 7.9 documentation and PR closeout are in progress.|Record only supported evidence, preserve prior gates and limits, update project records before merge, and do not trigger deployment, publication or model promotion.|
+|7 Full validation|Dec 31 2026|7.1–7.9 closed within the authorized offline scope. Native CatBoost operational compatibility, hosted CI, Docker/DVC/MLflow disposable integration, supplied Mac evidence, documentation and protected merge are recorded. Drift is explicitly excluded and remains neither measured nor declared valid.|Record only supported evidence, preserve prior gates and limits, and do not trigger deployment, publication or model promotion.|
 
 ## Phase 1 checkpoint — 2026-12-29
 
@@ -2792,12 +2792,11 @@ Colab workflow. The course demonstration route is recorded in
 `docs/course-demonstration.md`. Jira HYD-6 and HYD-7 and the relevant
 Confluence pages were read before this closeout. Their statuses remain
 `En cours` because the project record still describes future deployment and
-release work and PR #112 is not merged. No false completion status was written.
+release work. PR #112 was merged as `eb8c414e` and the protected correction PR
+#113 was merged as `b032b116`. No false completion status was written.
 
-The remaining repository action is procedural: update PR #112 with this
-evidence, make it ready for review, verify the required checks and branch
-protection, then merge only if GitHub accepts the protected PR. Drift remains
-outside this action and outside the merge claim.
+The repository merge action is complete. Drift remains outside this action and
+outside the merge claim.
 
 ### 2026-12-31 — post-merge DVC preview defect
 
@@ -2814,4 +2813,12 @@ locator in a squash-merged checkout. The reader and test now use
 `git show HEAD:dvc.lock` from the pinned, clean checkout, rather than the
 mutable working-tree lock after `dvc repro`. This does not access R2, change
 any DVC object, rerun a notebook or alter the model. The protected correction
-PR must pass before the post-merge preview can be green.
+PR passed protected CI and merged as `b032b116f580d7f731d1573b572445fc54c12bb8`.
+
+### 2026-12-31 — final closeout
+
+PR #112 and PR #113 are merged into `main`. The final post-merge CI run 644
+passed. The earlier read-only DVC preview failure is retained as evidence of
+the discovered test defect and its correction. No R2 write, publication,
+deployment, model promotion, reserved evaluation or notebook rerun occurred.
+Drift remains explicitly excluded from this closeout.
