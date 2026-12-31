@@ -10,6 +10,7 @@ from botocore.awsrequest import AWSResponse
 from botocore.exceptions import ClientError
 
 from scripts import read_r2_references as reader
+from hydrosight.eda.candidate_notebook import NB14_REVISION
 
 CONFIG = """['remote "r2"']
 url = s3://example-test/dvc
@@ -21,7 +22,7 @@ IDENTITY = {"AWS_ACCESS_KEY_ID": "offline", "AWS_SECRET_ACCESS_KEY": "offline"}
 
 def test_lock_allows_only_three_dvc_targets():
     lock = subprocess.check_output(
-        ["git", "show", f"{reader.NB14_REVISION}:dvc.lock"],
+        ["git", "show", f"{NB14_REVISION}:dvc.lock"],
         cwd=reader.ROOT,
         text=True,
     )
