@@ -1457,9 +1457,8 @@ and a persistent isolated workspace. See section 3 of the notebook.
 Fit once on Jan 2016–Jul 2023 references, then freeze for 19 monthly
 rankings from Jan 2024 through Jul 2025 (252 of 2,516 sectors).
 Report pooled sector-month recall and precision by month, reference
-year and overall. The 2025 reference year is partial. Notebook 13
-previously examined this interval for other models. Interpret this as
-retrospective evidence. No 2026 outcomes, tuning or release decision.
+year and overall. The 2025 reference year is partial. The current Notebook 13 rerun excluded this interval.
+The final check measures temporal generalization of the frozen choice. No 2026 outcomes, tuning or release decision.
 
 Python 3.13.18, pytest -q tests/test_notebook16.py: five passed.
 Validated notebook structure and unarmed execution, CatBoost settings,
@@ -2337,3 +2336,24 @@ regression and integration results remain scoped to their tested
 revisions. Real training, approved scoring and operational evidence
 remain subject to the existing 7.4 requirements. Notebook 15 is complete.
 Notebook 16 remains under review.
+
+### 2026-12-30 — 7.4 standalone Notebook 16 correction
+
+Base 5b90c63. Checked the Git backup at 70ca11f and saved the previous
+Drive bytes locally (SHA-256 53f524609828aaa5fc8d650ce3246081f8fec76eb4815e48d705a65ef31c3578).
+All seven cell sources matched Git. The saved output only showed review mode.
+The user confirmed that the Notebook 13 rerun excluded the reserved interval.
+The standalone Colab worker now checks the original six Notebook 15 outputs,
+asks for VALIDATE interactively and reopens verified completed results.
+It stops on partial evidence. No R2 access. The previous manual environment
+instructions are superseded by the notebook.
+
+Locked Python 3.13.18, tests/test_notebook16.py, eight passed including
+synthetic ranking and mocked fit. The review command independently verified
+the Drive completion marker and ordered cell hash recorded above, reading
+44.771% and 44.046% from the actual development table. No real fit,
+reserved scoring, hosted Colab execution or production decision.
+The verified features.parquet must be available in an existing candidate
+snapshot or in My Drive/hydrosight-candidate/nb16-inputs. The inspected
+Drive DVC archive contained the break history but lacked the 5b directory.
+Phase 7.4 still requires the separately authorized real run.

@@ -111,7 +111,7 @@ def run(pipeline, destination, *, approval, revision):
     output = Path(destination) / "nb16-cat-v1"
     if output.exists():
         raise FileExistsError("Review existing Notebook 16 evidence before any further action.")
-    paths = [Path(pipeline) / name for name in INPUTS]
+    paths = find_inputs(pipeline) if isinstance(pipeline, list) else [Path(pipeline) / name for name in INPUTS]
     for path, expected in zip(paths, INPUTS.values(), strict=True):
         if digest(path, "md5") != expected:
             raise ValueError(f"Snapshot mismatch for {path.name}")
@@ -122,8 +122,10 @@ def run(pipeline, destination, *, approval, revision):
                     features=columns, parameters=model.get_params(), status="retrospective_only",
                     horizon_months=6, monthly_budget=252, baseline=baselines.COMPARISON_RULES["B05"])
     (output / "protocol.json").write_text(json.dumps(manifest, indent=2))
+    print("Training once on development rows", dev.shape, flush=True)
     model.fit(dev[columns], dev[config.TARGET])
     model.save_model(str(output / "catboost.cbm"))
+    print("Ranking 19 months against B05", flush=True)
     ranked, reports = compare(test, history, training.positive_probability(model, test[columns]))
     ranked.to_parquet(output / "ranking.parquet", index=False)
     hashes = {name: digest(output / name) for name in ("protocol.json", "catboost.cbm", "ranking.parquet")}
@@ -131,3 +133,95 @@ def run(pipeline, destination, *, approval, revision):
     with (output / "complete.json").open("x") as stream:
         json.dump(report, stream, indent=2, allow_nan=False)
     return report
+
+
+def reopen(destination):
+    """Reuse only a complete, intact result. Never retry a partial fit."""
+    folder = Path(destination) / "nb16-cat-v1"
+    if not folder.exists():
+        return None
+    if not (folder / "complete.json").is_file():
+        raise FileExistsError("Incomplete run. Preserve the folder and review before retrying.")
+    report = json.loads((folder / "complete.json").read_text())
+    hashes = {name: digest(folder / name)
+              for name in ("protocol.json", "catboost.cbm", "ranking.parquet")}
+    protocol = json.loads((folder / "protocol.json").read_text())
+    if (report["sha256"] != hashes or protocol["development"] != DEVELOPMENT
+            or protocol["inputs_md5"] != INPUTS
+            or any(protocol["parameters"].get(k) != v for k, v in PARAMETERS.items())):
+        raise ValueError("Saved evidence mismatch.")
+    ranked = pd.read_parquet(folder / "ranking.parquet")
+    for label in ("CatBoost", "B05"):
+        rows = ranked.loc[ranked.candidate == label]
+        if summarize(rows) != report["metrics"][label]:
+            raise ValueError("Saved metrics mismatch.")
+    return report
+
+
+def verify_selection(folder):
+    """Check the six original controller outputs and extract the winning settings."""
+    import ast
+    import re
+
+    folder = Path(folder)
+    cells = [(folder / f"cell-{i:05}.json").read_bytes() for i in range(1, 7)]
+    signature = hashlib.sha256(b"".join(cells)).hexdigest()
+    if (signature != DEVELOPMENT["cells_sha256"]
+            or signature != json.loads((folder / "complete.json").read_text())):
+        raise ValueError("Notebook 15 evidence mismatch.")
+    lines = json.loads(cells[-1])
+    if (lines[2].strip() != "Leading development configuration: CatBoost"
+            or ast.literal_eval(lines[3].removeprefix("Best parameters: ")) != PARAMETERS):
+        raise ValueError("Winner mismatch.")
+    table = json.loads(lines[5].removeprefix("HYDROSIGHT_DISPLAY "))["text/html"]
+    rows = [re.findall(r"<td>(.*?)</td>", row) for row in table.split("</tr>")]
+    results = [dict(model=r[0], features=r[1], folds=list(map(float, r[2:5])),
+                    mean=float(r[5])) for r in rows if r]
+    if (len(results) != 2 or results[0]["folds"] != DEVELOPMENT["fold_recall_pct"]
+            or results[0]["mean"] != DEVELOPMENT["mean_recall_pct"]
+            or results[0]["mean"] <= results[1]["mean"]):
+        raise ValueError("Development scores mismatch.")
+    return results
+
+
+def find_inputs(roots):
+    """Resolve verified local or Drive files, without fetching or changing DVC objects."""
+    paths = []
+    for name, expected in INPUTS.items():
+        candidates = []
+        for root in roots:
+            root = Path(root)
+            candidates.extend([root / name, root / Path(name).name,
+                               root / "files/md5" / expected[:2] / expected[2:]])
+            candidates.extend(root.glob("phase-7.2/*/" + Path(name).name))
+            if Path(name).name == "features.parquet":
+                candidates.append(root / "features_canonical.parquet")
+            candidates.extend(root.glob("*/snapshots/*/data/pipeline/" + name))
+        match = next((p for p in candidates if p.is_file() and digest(p, "md5") == expected), None)
+        if match is None:
+            raise FileNotFoundError(f"Place the verified {Path(name).name} in {roots[0]} (MD5 {expected}).")
+        paths.append(match)
+    return paths
+
+
+def main(action, revision, source, destination, *roots):
+    import sys
+    if sys.version_info[:3] != (3, 13, 18):
+        raise RuntimeError("Use the locked Python 3.13.18 worker.")
+    results = verify_selection(source)
+    if action == "review":
+        print(pd.DataFrame(results).to_string(index=False))
+        print("Frozen CatBoost", PARAMETERS)
+        print("Reserved references", len(calendar()))
+    elif action == "validate":
+        run(list(roots), destination, approval=APPROVAL, revision=revision)
+    elif action == "reopen":
+        if reopen(destination) is None:
+            raise FileNotFoundError("No completed validation.")
+    else:
+        raise ValueError("Unknown action.")
+
+
+if __name__ == "__main__":
+    import sys
+    main(*sys.argv[1:])

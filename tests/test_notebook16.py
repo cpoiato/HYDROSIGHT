@@ -75,7 +75,7 @@ def test_synthetic_run(tmp_path, monkeypatch):
     for path in (features, counts):
         monkeypatch.setitem(study.INPUTS, path.relative_to(tmp_path).as_posix(), study.digest(path, "md5"))
     fake = Mock(classes_=[0, 1])
-    fake.get_params.return_value = {}
+    fake.get_params.return_value = study.PARAMETERS
     fake.predict_proba.side_effect = lambda x: np.full((len(x), 2), .5)
     fake.save_model.side_effect = lambda path: Path(path).write_bytes(b"stub")
     monkeypatch.setattr(study, "estimator", lambda: fake)
@@ -87,6 +87,7 @@ def test_synthetic_run(tmp_path, monkeypatch):
     assert "target_6m" not in predictors
     output = tmp_path / "nb16-cat-v1"
     assert json.loads((output / "complete.json").read_text()) == report
+    assert study.reopen(tmp_path) == report
     assert report["metrics"]["B05"] == report["metrics"]["CatBoost"]
     rows = report["metrics"]["CatBoost"]
     assert len(rows) == 22 and rows[18]["recall_pct"] is None
@@ -95,3 +96,22 @@ def test_synthetic_run(tmp_path, monkeypatch):
     with pytest.raises(FileExistsError):
         study.run(tmp_path, tmp_path, approval=study.APPROVAL, revision="synthetic")
     fake.fit.assert_called_once()
+
+
+def test_incomplete_or_missing(tmp_path):
+    assert study.reopen(tmp_path) is None
+    (tmp_path / "nb16-cat-v1").mkdir()
+    with pytest.raises(FileExistsError):
+        study.reopen(tmp_path)
+    with pytest.raises(FileNotFoundError, match="features.parquet"):
+        study.find_inputs([tmp_path])
+
+
+def test_drive_resolution(tmp_path, monkeypatch):
+    sample = tmp_path / "features_canonical.parquet"
+    sample.write_bytes(b"sample")
+    monkeypatch.setattr(study, "INPUTS", {"a/features.parquet": study.digest(sample, "md5")})
+    assert study.find_inputs([tmp_path]) == [sample]
+    sample.write_bytes(b"invalid")
+    with pytest.raises(FileNotFoundError):
+        study.find_inputs([tmp_path])
