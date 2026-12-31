@@ -49,10 +49,17 @@ compose() {
 }
 
 cleanup() {
-    status=$?
+    local status=$? cleanup_status
     trap - EXIT
     if [[ -f "$checkout/compose.yaml" ]]; then
-        compose down --remove-orphans --volumes >/dev/null 2>&1 || true
+        compose down --remove-orphans --volumes >/dev/null 2>&1 || {
+            cleanup_status=$?
+            echo "Compose cleanup failed for $project (exit $cleanup_status)." >&2
+            # Keep the initial failure when both validation and teardown fail.
+            if [[ "$status" == 0 ]]; then
+                status=$cleanup_status
+            fi
+        }
     fi
     rm -rf -- "$temporary"
     exit "$status"

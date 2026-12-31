@@ -1851,3 +1851,26 @@ and the additional mature all-first-place case was rejected.
 All inputs were synthetic. No training, real scoring, reserved
 evaluation, cache changes or publication. The real evidence requirements
 recorded under 7.4 remain open.
+
+### 2026-12-30 — Phase 7.5 follow-up on Docker test recovery (partial)
+
+At 53a5b8c, the branch had no matching push, pull request or manual
+Actions run at that revision. The EXIT trap in run_docker_tests.sh
+discarded Compose teardown errors. A successful test command followed
+by teardown exit 19 returned success. When both commands failed the
+runner kept the test failure but gave no cleanup warning.
+
+The runner now reports the generated project name and cleanup status
+without forwarding raw Compose diagnostics. It returns the cleanup
+failure after successful validation and preserves the original failure
+if both fail. It still removes only the disposable test checkout and
+requests teardown for the generated Compose project.
+
+Bash syntax passed. Python 3.13.18 and pytest 9.2.0 ran four new cases
+in tests/test_docker_runner_cleanup.py. Two failed before the fix.
+All four passed after it, including successful retries after both
+teardown failure scenarios. Real local Git clones and Bash traps
+were exercised with a Docker test double and stub image selection.
+No credential, registry, R2 or workflow dispatch was used. This proves
+exit handling and local file cleanup only. Actual Docker resource
+removal and hosted recovery remain unverified. Keep 7.5 open.
