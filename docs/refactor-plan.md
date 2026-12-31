@@ -15,7 +15,7 @@ Times are Toronto local. Update this table after each verified change. Check rem
 |4 MLflow|Dec 29 2026 06:49|Validated on isolated MLflow and PostgreSQL|Prefer native MLflow APIs. Keep local Docker/PostgreSQL and one offline Colab exchange path with idempotent import. Preserve historical importers until verified, registry and review controls.|
 |5 Operations and MLOps|Dec 29 2026 08:49|Validated on offline operational contracts|Unify research and operations. Simplify training, approved prediction, monitoring and retraining criteria. Distinguish drift from six-month delayed performance. No model changes or live deployment.|
 |6 CI/CD and Docker|Dec 29 2026 10:49|Validated on offline CI and Docker contracts|Simplify workflows, Docker, dependencies and commands. Separate PR tests, validated data pipeline and approved delivery. Preserve permission boundaries, avoid triggering publication.|
-|7 Full validation|Dec 29 2026 12:49|7.1–7.3 closed, 7.6 accepted with reboot waived, 7.7 comparison complete with differences, 7.4–7.5 partial, 7.8 regression and Docker integration passed with cleanup confirmation pending, drift calculation checked, operational drift pending|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
+|7 Full validation|Dec 29 2026 12:49|7.1–7.3 closed, 7.6 accepted with reboot waived, 7.7 comparison complete with differences, 7.4–7.5 partial, 7.8 closed for authorized regression and Docker integration, drift calculation checked, operational drift pending|Run regression tests, compare real data, notebook results and DVC hashes against baseline, validate operational and MLflow behavior safely. Report gaps, no unsupported parity claims. Only after successful validation, check relevant HYDROSIGHT Confluence docs and Jira HYD tickets, update only if necessary with evidence and branch status, no false closure. Record closeout.|
 
 ## Phase 1 checkpoint — 2026-12-29
 
@@ -2289,3 +2289,25 @@ No cleanup error appears in the transcript. The shell prints PASS before
 the EXIT trap and the transcript omits the exit status. Confirm that no
 hydrosight-integration-* containers or networks remain on the Mac before
 closing 7.8. No regression or import rerun needed.
+
+### 2026-12-30 — Phase 7.8 closed for authorized regression and Docker integration
+
+After the f729772 integration, the user supplied the following read-only
+checks from the Mac. Both returned to the prompt without names or errors.
+
+```bash
+docker ps -a --filter "name=hydrosight-integration-" --format '{{.Names}}'
+docker network ls --filter "name=hydrosight-integration-" --format '{{.Name}}'
+```
+
+The prefix covers the client, database and network created by the runner.
+No matching running or stopped containers or networks remained at inspection.
+This resolves the cleanup check recorded in 0bc7e24.
+
+Retain the a9b4336 regression (557 passed, 72 subtests passed, two skips
+and two warnings) and the f729772 DVC recovery and PostgreSQL-backed
+MLflow exchange (64 created, 64 reused with unchanged IDs). Only the
+runner and plan changed between those revisions. No rerun was needed.
+The historical ranking differences, 7.4 and 7.5 dependencies and operational
+drift review remain open before 7.9. No reserved evaluation, full remote
+pipeline replay or production approval is implied.
