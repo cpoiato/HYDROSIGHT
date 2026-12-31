@@ -315,6 +315,64 @@ def load_operational_data(feature_path, report_path=None):
     return panel, build_operational_calendar(panel, report)
 
 
+def load_catboost_forecast():
+    """Read the current checkout's processed snapshot for predict_approved."""
+    from hydrosight.features import feature_engineering as features
+
+    pipeline = features.PROJECT_ROOT / "data/pipeline"
+    mature, calendar = load_operational_data(pipeline / "feature_engineering/features.parquet")
+    history = pd.read_csv(pipeline / "break_history/breaks_by_sector_month.csv", parse_dates=["month"])
+    return prepare_catboost_forecast(
+        calendar, history, features.load_processed_data("weather"),
+        features.load_sector_summary(), features.load_spatial_grid(),
+        expected_ids=set(mature[config.SECTOR_ID]),
+    )
+
+
+def prepare_catboost_forecast(calendar, history, weather, sectors, grid, *, expected_ids):
+    """Build the unlabeled month immediately after the validated observation cutoff.
+
+    Supply the OperationalCalendar and processed inputs from the same snapshot.
+    Coverage remains provisional. The forecast does not confirm future outcomes.
+    """
+    from hydrosight.features import feature_engineering as features
+    from hydrosight.features.feature_engineering_v4 import build_v4
+
+    if (calendar.horizon_months != config.FORECAST_HORIZON
+            or calendar.sector_count != config.EXPECTED_SECTORS
+            or calendar.observation_end_month != calendar.last_valid_reference
+            + pd.DateOffset(months=config.FORECAST_HORIZON - 1)):
+        raise ValueError("Forecast calendar differs from the validated protocol.")
+    reference = calendar.observation_end_month + pd.offsets.MonthBegin()
+    ids = features.select_pipe_sectors(sectors, grid)
+    if len(ids) != calendar.sector_count or ids != expected_ids:
+        raise ValueError("Forecast population differs from the operational calendar.")
+    keys = pd.DataFrame({config.SECTOR_ID: sorted(ids), config.REFERENCE_DATE: reference})
+
+    dates = pd.to_datetime(history["month"], errors="raise")
+    if dates.isna().any() or dates.max() != calendar.last_observed_month:
+        raise ValueError("Break history does not match the calendar's last observed month.")
+    past = validate_break_history(history.loc[
+        dates.between(features.BREAK_HISTORY_FLOOR, reference, inclusive="left")
+    ])
+    if not past.cell_id.isin(grid.cell_id).all():
+        raise ValueError("Break history contains sectors outside the grid.")
+
+    daily = pd.to_datetime(weather["date"], errors="raise")
+    window = daily.between(reference - pd.Timedelta(days=config.WEATHER_DAYS),
+                           reference, inclusive="left")
+    climate = features.aggregate_weather_features(weather.loc[window], [reference])
+    if not np.isfinite(climate[list(config.WEATHER_GROUP)].to_numpy()).all():
+        raise ValueError("Incomplete weather predictors for the forecast month.")
+    temporal = features.build_temporal_features(past, keys)
+    neighbors = features.build_neighbor_features(past, keys, grid)
+    panel = features.build_feature_dataframe(keys, temporal, climate)
+    panel = features.append_neighbor_features(panel, neighbors)
+    enriched = build_v4(panel, past)
+    columns = config.final_candidate_features(config.OPERATIONAL_CATBOOST)
+    return enriched.loc[:, [*config.ROW_KEY, *columns]]
+
+
 def prepare_operational_folds(df_feature, calendar):
     """Return the existing twelve-item fold contract on the operational calendar."""
     months = _validate_operational_panel(df_feature, calendar)

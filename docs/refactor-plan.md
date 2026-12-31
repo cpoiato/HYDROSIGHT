@@ -2478,3 +2478,45 @@ container checks. The historical DVC comparison still uses its original
 two estimators. This registry check does not establish PostgreSQL or
 Docker compatibility for the new path. Docker was unavailable here.
 No live performance or production approval is claimed.
+
+### 2026-12-31 — 7.4 operational V4 forecast inputs
+
+Base 149de87. The saved-result audit at 905ade6 and native CBM checks
+at 149de87 stand. No hosted workflow run was recorded for 149de87.
+The approved scoring API previously required a fully assembled panel.
+data_preparation.load_catboost_forecast() now reads the local processed
+snapshot, validates its mature panel and adjacent report, and returns
+the unlabeled input for operational.predict_approved. Use the first
+month after the provisional observation cutoff. Outcome confirmation
+still comes separately at the end of the six-month horizon.
+
+The loader checks sector identities against the mature panel, uses
+positive pipe length regardless of installation year and keeps the
+entire grid for neighboring counts. It excludes pre-2000 and forecast
+month events before constructing predictors. Existing feature builders
+apply the weather availability rule and the V4 history blocks. The
+returned columns are the two row keys plus 23 ordered CatBoost inputs.
+No changes to notebooks, model parameters or approval requirements.
+
+Locked Python 3.13.18. Two new tests passed. The integration fixture
+wrote temporary Parquet, JSON, GeoJSON, JSONL and CSV inputs and passed
+the resulting 2,516-row panel to the approved prediction API using a
+test-only estimator and approval. Exactly 252 rows were selected.
+Checks covered lags 1, 60, 61, 120, 121, 192 and 193, future data,
+late weather observations, non-eligible neighbors, old pipes, swapped
+sector membership, incomplete weather and stale history. Distance
+calculation was bypassed in the test only. The affected feature and
+calendar suites passed 41 tests plus 34 subtests.
+
+```bash
+PYTHONPATH=src python -m pytest -q tests/test_operational_catboost.py -k 'unlabeled or misaligned'
+PYTHONPATH=src python -m pytest -q tests/test_modeling_operational_calendar.py \
+  tests/test_feature_engineering_v4.py tests/test_feature_neighbors.py \
+  tests/test_feature_temporal.py tests/test_feature_weather.py
+```
+
+No real training, reserved inference, new model approval or live forecast.
+Docker CLI and socket were absent. Next check the affected path in the
+isolated candidate container and verify the native package against a
+disposable PostgreSQL-backed MLflow instance. The legacy DVC comparison
+and previous acceptance evidence remain scoped to their original inputs.
