@@ -22,7 +22,7 @@ IDENTITY = {"AWS_ACCESS_KEY_ID": "offline", "AWS_SECRET_ACCESS_KEY": "offline"}
 
 def test_lock_allows_only_three_dvc_targets():
     lock = subprocess.check_output(
-        ["git", "show", f"{NB14_REVISION}:dvc.lock"],
+        ["git", "show", f"{NB14_REVISION}^:dvc.lock"],
         cwd=reader.ROOT,
         text=True,
     )
