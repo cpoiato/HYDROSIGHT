@@ -1874,3 +1874,29 @@ were exercised with a Docker test double and stub image selection.
 No credential, registry, R2 or workflow dispatch was used. This proves
 exit handling and local file cleanup only. Actual Docker resource
 removal and hosted recovery remain unverified. Keep 7.5 open.
+
+### 2026-12-30 — Phase 7.5 Mac evidence and disposable recovery check (partial)
+
+The user supplied a Mac terminal log at 1f4a4bd after a fast-forward
+from 74dcca3. Compose completed the cached candidate build in 1.7 s.
+The existing workspace was up for 11 hours on 127.0.0.1:8888.
+Inside it, test_docker_runner_cleanup.py and test_docker_registry_contract.py
+passed all 11 cases in 4.02 s. This confirms execution in a real container.
+The tests still substitute Docker calls for cleanup and registry failures.
+
+The earlier and current build logs show different manifest lists
+(b0b9f8a6 and 711ebf88) but matching platform manifest 8d249af4
+and config 7b3d35d2. The build inputs and candidate Compose file were
+unchanged between the revisions. No workspace recreation was observed.
+No matching branch Actions run was returned at 1f4a4bd for push,
+pull_request or workflow_dispatch. No workflow was dispatched.
+
+Run bash scripts/check_candidate_recovery.sh on the Mac with the existing
+candidate workspace running. A separate Compose project uses the local
+candidate image without pulls, builds, network, mounts or credentials.
+Confirm deliberate exit 23 followed by exit 0, cleanup after each and
+unchanged workspace container ID and start time. No model or data needed.
+Bash syntax and YAML isolation checks passed. A local Docker substitute
+exercised success, an unexpected exit and a residual container. Without
+Docker the script stopped before creating resources. Real recovery and
+the earlier hosted and approved delivery checks remain pending.
