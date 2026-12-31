@@ -42,19 +42,26 @@ fi
 network_created=0
 db_created=0
 cleanup() {
-    local status=$?
+    local status=$? cleanup_failed=0
     trap - EXIT
     # Remove only the explicitly named disposable client, if still present.
     if docker container inspect "$client" >/dev/null 2>&1; then
-        docker rm -f -v "$client" >/dev/null || status=1
+        docker rm -f -v "$client" >/dev/null || cleanup_failed=1
     fi
     if [[ "$db_created" == 1 ]]; then
-        docker rm -f -v "$db" >/dev/null || status=1
+        docker rm -f -v "$db" >/dev/null || cleanup_failed=1
     fi
     if [[ "$network_created" == 1 ]]; then
-        docker network rm "$network" >/dev/null || status=1
+        docker network rm "$network" >/dev/null || cleanup_failed=1
     fi
-    rm -rf -- "$temp"
+    rm -rf -- "$temp" || cleanup_failed=1
+    if [[ "$cleanup_failed" == 1 ]]; then
+        echo "Disposable cleanup failed for $project." >&2
+        if [[ "$status" == 0 ]]; then status=1; fi
+    fi
+    if [[ "$status" == 0 ]]; then
+        echo "PASS: disposable Docker DVC/MLflow/PostgreSQL integration and cleanup."
+    fi
     exit "$status"
 }
 trap cleanup EXIT
@@ -96,11 +103,12 @@ for ((i=0; i<120; i++)); do
     sleep 1
 done
 [[ "$ready" == 1 ]] || { echo "Disposable PostgreSQL did not become ready." >&2; exit 1; }
-docker exec "$db" postgres --version
+server_version="$(docker exec "$db" psql -X -w -U mlflow -d mlflow -Atqc 'SHOW server_version_num')"
+[[ "$server_version" =~ ^17[0-9]{4}$ ]] || { echo "Expected PostgreSQL 17 server." >&2; exit 1; }
+echo "PostgreSQL server_version_num: $server_version"
 docker run "${common[@]}" --name "$client" --network "$network" \
     -e DVC_SITE_CACHE_DIR=/tmp/dvc-site-cache \
     -e PGHOST=db -e PGUSER=mlflow -e PGDATABASE=mlflow -e PGPASSWORD \
     -v "$temp/evidence.json:/evidence.json:ro" "$image" python scripts/check_candidate_integration.py /evidence.json
 unset PGPASSWORD
 [[ "$(shasum -a 256 "$evidence" | cut -d ' ' -f 1)" == "$digest" ]]
-echo "PASS: disposable Docker DVC/MLflow/PostgreSQL integration."

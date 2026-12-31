@@ -2694,3 +2694,26 @@ CatBoost input checks. A valid synthetic control returned 2,516 rows,
 two keys and 23 inputs, with counts 1 and 5. git diff --check passed.
 No model fit, scoring, reserved evaluation or remote data access.
 This input check does not replace the pending Mac integration evidence.
+
+### 7.4 disposable PostgreSQL version and cleanup evidence
+
+Base 90702b0. Hosted checks 53002638329 and 53002638297 passed.
+Before the Mac exchange, shell fault injection reproduced four
+failures in the native runner. A simulated version 16 passed, a
+database or network removal failure left a misleading final PASS,
+and combined failure replaced the exchange exit code 23 with 1.
+
+The runner now reads server_version_num from the running disposable
+database and requires major 17 before exchange. The final success
+message follows cleanup. Cleanup failure is reported separately,
+fails an otherwise successful run and preserves an earlier error code.
+The expected final line is
+`PASS: disposable Docker DVC/MLflow/PostgreSQL integration and cleanup.`
+
+Bash syntax and git diff --check passed. Python 3.13.18 ran 15
+shell regression cases across the three modes with simulated commands,
+including five native cases. They checked version rejection, cleanup
+order, status propagation, temporary directory removal and fixture
+preservation. These cases did not start Docker, use private evidence
+or repeat the accepted Notebook 14 exchange. The real PostgreSQL 17
+Mac check still requires the pinned CBM and a successful exit.
