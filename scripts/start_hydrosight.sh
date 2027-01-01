@@ -8,8 +8,8 @@ fail() { printf 'HYDROSIGHT: %s\n' "$1" >&2; exit 1; }
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 cd "$root"
 [[ "$(id -u)" != 0 ]] || fail "Use a non-root account."
-[[ "$(git branch --show-current)" == refactor/course-simplification ]] ||
-    fail "Use the isolated refactor/course-simplification checkout."
+[[ "$(git branch --show-current)" == main ]] ||
+    fail "Start the isolated services from main."
 git diff --quiet HEAD -- compose.candidate.yaml compose.mlflow{,.candidate}.yaml \
     docker/Dockerfile.candidate{,.dockerignore} scripts/verify_environment.py \
     pyproject.toml uv.lock .python-version || fail "Startup inputs differ from HEAD."

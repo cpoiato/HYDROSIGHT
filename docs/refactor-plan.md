@@ -2822,3 +2822,17 @@ passed. The earlier read-only DVC preview failure is retained as evidence of
 the discovered test defect and its correction. No R2 write, publication,
 deployment, model promotion, reserved evaluation or notebook rerun occurred.
 Drift remains explicitly excluded from this closeout.
+
+### 2027-01-01 — Return to the main checkout
+
+Read-only DVC preview 53175922957 passed on 4a86a789. The Mac owner
+confirmed a clean main checkout at that revision, stopped the three candidate
+containers and retained their named volumes. Both historical services stayed healthy.
+
+Use main for startup, local integration and notebooks 00–14. Keep isolated
+Compose names, credentials, historical snapshot pins and cache namespaces.
+All 17 notebook files were compared against 4a86a789. Only the branch literal
+changed in 00–14. No training or reserved evaluation was run. Local Python 3.12
+launcher, integration runner and controller tests passed (33 tests with test
+doubles). Bash syntax and git diff checks passed. Real Mac remount and startup
+still require confirmation before retiring the old checkout.

@@ -10,7 +10,7 @@ RUNNER = Path(__file__).resolve().parents[1] / "scripts/check_candidate_integrat
 COMMANDS = r"""
 git() {
     case "$*" in
-        *branch\ --show-current) echo refactor/course-simplification ;;
+        *branch\ --show-current) echo main ;;
         *rev-parse\ HEAD) echo fixture ;;
         *clone*) mkdir "${!#}" ;;
         *diff*|*remote\ remove\ origin) return 0 ;;

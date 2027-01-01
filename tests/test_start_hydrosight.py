@@ -17,7 +17,7 @@ printf '%s %s\n' "$cmd" "$*" >> "$LOG"
 case "$cmd" in
   git)
     case "$1" in
-      branch) echo refactor/course-simplification ;;
+      branch) if [[ "$FAIL" == branch ]]; then echo other; else echo main; fi ;;
       rev-parse) if [[ "$2" == --git-path ]]; then echo "$LOG.lock"; else echo fixture-revision; fi ;;
       diff) exit 0 ;;
       *) exit 91 ;;
@@ -130,3 +130,9 @@ def test_candidate_secret_contract():
     assert "postgresql+psycopg2://mlflow@postgres:5432/mlflow" in tracking["command"]
     assert "MLFLOW_DB_PASSWORD" not in str(tracking)
     compile(tracking["entrypoint"][-1], "mlflow-entrypoint", "exec")
+
+
+def test_wrong_branch_stops_before_credentials_and_docker(launch):
+    result, trace = launch("branch")
+    assert result.returncode and "from main" in result.stderr
+    assert "security " not in trace and "docker " not in trace

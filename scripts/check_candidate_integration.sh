@@ -26,7 +26,7 @@ else
         digest=5f7ac88db36e544fbda6dab642399c61a0762f3deb5eb8be700b5c01d40231c2
     fi
     [[ "$(shasum -a 256 "$evidence" | cut -d ' ' -f 1)" == "$digest" ]] || { echo "Wrong evidence file; check the selected mode and pinned input." >&2; exit 1; }
-    [[ "$(git -C "$root" branch --show-current)" == refactor/course-simplification ]]
+    [[ "$(git -C "$root" branch --show-current)" == main ]]
 fi
 git -C "$root" diff --quiet HEAD --
 commit="$(git -C "$root" rev-parse HEAD)"
@@ -79,7 +79,7 @@ if [[ "$ci_fixture" == 1 ]]; then
     checkout="$root"
     exchange=("$image" python -m pytest -q -s -p no:cacheprovider tests/ci_native_exchange.py)
 else
-    git -c core.hooksPath=/dev/null clone --no-local --single-branch --branch refactor/course-simplification --depth 1 --no-tags "$root" "$temp/checkout"
+    git -c core.hooksPath=/dev/null clone --no-local --single-branch --branch main --depth 1 --no-tags "$root" "$temp/checkout"
     git -C "$temp/checkout" remote remove origin
     [[ "$(git -C "$temp/checkout" rev-parse HEAD)" == "$commit" ]]
     [[ ! -e "$temp/checkout/.dvc/config.local" && ! -e "$temp/checkout/.dvc/cache" ]]
