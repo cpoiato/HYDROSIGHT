@@ -2836,3 +2836,10 @@ changed in 00–14. No training or reserved evaluation was run. Local Python 3.1
 launcher, integration runner and controller tests passed (33 tests with test
 doubles). Bash syntax and git diff checks passed. Real Mac remount and startup
 still require confirmation before retiring the old checkout.
+
+### 2027-01-01 — Industrialization package 1 (HYD-18 / HYD-55)
+
+Scientific experimentation closed. The next operational work is separate from
+the historical refactor. See [source refresh implementation and evidence](industrialization-source-refresh.md)
+for the isolated acquisition, verified comparisons and explicit review gates.
+The main branch, historical data and research artifacts stay unchanged.
