@@ -2854,3 +2854,39 @@ DVC weather replay passed local checks. HYD-21 remains closed. No operational
 input or lock changed. Next verify point-in-time availability, key coverage
 and label maturity in isolation. A real changed-period reproduction still
 needs reviewed inputs. Check hosted CI for this revision before acceptance.
+
+### 2027-01-01 — HYD-60 data readiness before manual training
+
+[Hosted CI 53206218638](https://github.com/cpoiato/HYDROSIGHT/actions/runs/53206218638)
+passed on a580682. The read-only entry point for a checkout with materialized,
+reviewed data is `PYTHONPATH=src python -m hydrosight.modeling.readiness`.
+It never runs DVC, trains, registers, scores or promotes a model. Do not use
+the historical DVC training stage as a shortcut for a first operational fit.
+
+The gate verifies acquisition bytes, run-time snapshot bounds, grid identity
+and eligible sectors, both panel reports, sector-month uniqueness and the
+ordered finite CatBoost schema. It reuses canonical builders to compare
+six-month labels, lag and neighbor counts, weather availability and both
+long-history blocks exactly. Pre-2000 breaks stay in history only. Older
+pipes remain eligible. An input PASS retains provisional coverage. Snapshot
+time bounds when a file was available to the job. It cannot prove original
+publication times for individual historical reports or certify outcomes.
+
+Local Python 3.13.5, 43 tests and 34 subtests passed across operational
+readiness, V4 features, the operational calendar, temporal and neighborhood
+features. A disposable file-based test exercised actual GeoJSON, JSONL, CSV,
+Parquet, YAML and report loading. It rejected changed grid bytes, changed
+grid metadata and incompatible inventory settings. No fit or inference.
+The six committed source selections resolved. The committed grid manifest
+(version 189e648512e59325) and grid pointer matched the six-stage lock.
+The clean checkout correctly stopped on missing raw break bytes. No remote
+fetch, real changed-input replay, Docker acceptance or source approval is
+claimed. Keep HYD-60 open for reviewed data and batch integration. HYD-21
+remains closed. Preserve the quarantined school capture.
+
+Next independent work is HYD-28 after checking CI. Only Christiano initiates
+the first real fit. Its eventual command ends at staging and challenger.
+A separate detector must act only on a new manual champion assignment by
+Christiano in MLflow, never a pre-existing alias or a training completion.
+No live alias, deployment or production changes are authorized in CI or
+industrialization cycles.
