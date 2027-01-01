@@ -285,3 +285,126 @@ def test_invalid_facility_geometry_is_retained_but_quarantined(tmp_path, monkeyp
     result = acquisition.download_arcgis("School", "schools", "schools", "20270101T000000Z", capture=True)
     assert result["status"] == "PARTIAL" and result["invalid_geometries"] == 1
     assert (tmp_path / result["filename"]).is_file()
+
+
+@pytest.mark.parametrize("source,intermediate", [
+    ("water_breaks", ["break_history", "spatial_relationships"]),
+    ("pipes", ["spatial_relationships"]),
+    ("weather", []), ("weather_history", []), ("schools", []), ("hospitals", []),
+])
+def test_data_stage_candidates_follow_preprocessed_dependencies(source, intermediate):
+    from scripts.plan_source_refresh import candidate_stages
+
+    assert candidate_stages([source]) == [
+        "preprocess", *intermediate, "feature_engineering", "feature_engineering_v4"
+    ]
+
+
+def test_review_gate_separates_pinned_bytes_from_capture_deltas(tmp_path):
+    from scripts.plan_source_refresh import plan
+
+    rows = [row("a", "2020-01-01")]
+    before, _ = capture(tmp_path, "20270101T000000Z", rows)
+    same, _ = capture(tmp_path, "20270102T000000Z", rows)
+    report = plan(before, same)
+    assert report["candidate_stages"] == []
+    assert report["approved_input_comparison"]["water_breaks"]["relation"] == "DIFFERENT_BYTES"
+    assert report["execution_authorized"] is False
+    changed, path = capture(tmp_path, "20270103T000000Z", [row("a", "2020-02-01")])
+    report = plan(before, changed)
+    assert report["comparison"]["sources"]["water_breaks"]["affected_dates"] == [
+        "2020-01-01", "2020-02-01"]
+    assert report["candidate_stages"][0] == "preprocess"
+    assert "operational_training" not in report["candidate_stages"]
+    assert report["execution_authorized"] is False
+    assert report["approved_input_comparison"]["water_breaks"]["candidate_sha256"] == (
+        hashlib.sha256(path.read_bytes()).hexdigest())
+    ambiguous, _ = capture(tmp_path, "20270104T000000Z", [row("b", "2021-01-01")])
+    assert plan(before, ambiguous)["candidate_stages"] == []
+    partial, _ = capture(tmp_path, "20270105T000000Z", rows, status="PARTIAL")
+    with pytest.raises(ValueError, match="Incomplete"):
+        plan(before, partial)
+
+
+def test_stage_plan_is_independent_of_yaml_order(tmp_path):
+    import yaml
+    from scripts.plan_source_refresh import candidate_stages
+
+    graph = yaml.safe_load((Path(__file__).resolve().parents[1] / "dvc.yaml").read_text())
+    (tmp_path / "dvc.yaml").write_text(yaml.safe_dump(graph, sort_keys=True))
+    assert candidate_stages(["pipes", "weather", "water_breaks"], tmp_path) == [
+        "preprocess", "break_history", "spatial_relationships",
+        "feature_engineering", "feature_engineering_v4",
+    ]
+
+
+def test_review_report_never_overwrites_evidence(tmp_path, monkeypatch):
+    import sys
+    from scripts.plan_source_refresh import main
+
+    rows = [row("a", "2020-01-01")]
+    first, _ = capture(tmp_path, "20270101T000000Z", rows)
+    second, _ = capture(tmp_path, "20270102T000000Z", rows)
+    output = tmp_path / "plan.json"
+    monkeypatch.setattr(sys, "argv", ["plan", str(first), str(second), "--output", str(output)])
+    main()
+    original = output.read_bytes()
+    assert json.loads(original)["candidate_stages"] == []
+    with pytest.raises(FileExistsError):
+        main()
+    assert output.read_bytes() == original
+
+
+def test_native_dvc_weather_only_replay(tmp_path):
+    """Exercise real DVC invalidation using only disposable test inputs and outputs."""
+    import os
+    import re
+    import subprocess
+    import sys
+    import yaml
+    from scripts.plan_source_refresh import candidate_stages
+
+    pytest.importorskip("dvc")
+    env = dict(os.environ, HOME=str(tmp_path), DVC_NO_ANALYTICS="1",
+               DVC_SITE_CACHE_DIR=str(tmp_path / "site-cache"))
+
+    def dvc(*args):
+        return subprocess.run([sys.executable, "-m", "dvc", *args], env=env, cwd=tmp_path,
+                              text=True, capture_output=True, check=True).stdout
+
+    dvc("init", "--no-scm")
+    original = yaml.safe_load((Path(__file__).resolve().parents[1] / "dvc.yaml").read_text())
+    stages = original["stages"]
+    for name, spec in stages.items():
+        if name == "operational_training":
+            spec["cmd"] = "exit 1"
+            continue
+        inputs = [dep for dep in spec["deps"] if dep.startswith("data/pipeline/")]
+        if name == "preprocess":
+            inputs = ["weather.txt"]
+        spec["deps"] = inputs
+        spec["cmd"] = f"{sys.executable} fixture.py {name}"
+    (tmp_path / "dvc.yaml").write_text(yaml.safe_dump(original))
+    (tmp_path / "fixture.py").write_text("""
+from pathlib import Path
+import sys
+import yaml
+stages = yaml.safe_load(Path("dvc.yaml").read_text())["stages"]
+stage = stages[sys.argv[1]]
+out = Path(stage["outs"][0])
+out.mkdir(parents=True)
+for target in stages.values():
+    for dep in target["deps"]:
+        if Path(dep).parent == out:
+            value = "fixed"
+            if sys.argv[1] != "preprocess" or dep.endswith("/weather.jsonl"):
+                value = Path("weather.txt").read_text()
+            Path(dep).write_text(value)
+""")
+    weather = tmp_path / "weather.txt"
+    weather.write_text("first")
+    dvc("repro", "feature_engineering_v4")
+    weather.write_text("corrected")
+    log = dvc("repro", "feature_engineering_v4")
+    assert re.findall(r"Running stage '([^']+)'", log) == candidate_stages(["weather"])
+    assert "Running stage" not in dvc("repro", "feature_engineering_v4")

@@ -200,6 +200,8 @@ def compare_captures(before_manifest: Path, after_manifest: Path):
     if before_stamp >= after_stamp or before.keys() != after.keys():
         raise ValueError("Expected two chronological captures of the same source set")
     reports = {name: compare_source(name, before[name], after[name]) for name in sorted(before)}
+    for name, (entry, _) in after.items():
+        reports[name]["candidate_sha256"] = entry.get("sha256", entry.get("combined_sha256"))
     review = any(r["status"] == "REVIEW_REQUIRED" for r in reports.values())
     changed = any(r["status"] == "CHANGED" for r in reports.values())
     status = "REVIEW_REQUIRED" if review else "CHANGED" if changed else "UNCHANGED"

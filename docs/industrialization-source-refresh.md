@@ -169,3 +169,55 @@ second complete capture for either source.
   and explicitly review which new captures may become DVC inputs. Continue
   independent data-readiness checks only; do not turn a quarantined capture
   into an approved input or replay the scientific notebooks.
+
+## Review handoff to HYD-60 · 1 January 2027
+
+[CI 53200291971](https://github.com/cpoiato/HYDROSIGHT/actions/runs/53200291971)
+passed for 84d1826. To inspect a pair of complete, dated acquisition manifests
+from the repository root, use a new output path in a private review directory.
+
+```bash
+PYTHONPATH=src python -m scripts.plan_source_refresh \
+  "$BEFORE_MANIFEST" "$AFTER_MANIFEST" --output "$NEW_REVIEW_REPORT"
+```
+
+The report verifies both captures, records the DVC lock fingerprint, and
+distinguishes changes between captures from byte identity with the current
+DVC selection. No source is selected by this command. Review-required comparisons
+return exit 2 and no stage candidates. Invalid or partial inputs fail before
+writing the report. A no-change pair never requests processing. Differences
+from an older pin remain visible for separate reconciliation. A missing
+acquisition SHA-256 is reported as UNKNOWN. Do not infer event changes from
+a difference in byte hashes or row counts alone.
+
+For changed content, the planner follows the existing preprocessing filenames
+and DVC dependency graph. Candidate stages are an upper bound. DVC must still
+check actual changed outputs on reviewed inputs. The report never authorizes
+execution, training, scoring or a lock update.
+
+- The second standalone hospital capture (20270101T215634Z, manifest SHA-256
+  `d5cf5639001322f4639a1c1e556982a0411b2d9806d3539dc2b77c9c67046bc3`)
+  matched the five earlier records and approved bytes.
+- Prior break and weather pairs yielded zero candidate stages. Break bytes
+  differ from the October pin. The combined weather pin lacks an acquisition
+  SHA-256. Neither comparison establishes a reviewed replacement.
+- The retained school file passed its recorded SHA-256 check. OBJECTID 255
+  (SAIT - MAIN CAMPUS - CAMPUS CENTRE) lacks geometry. The partial manifest
+  was rejected and the 506-record selection retained. Do not impute a point.
+- 51 targeted tests passed locally. The one skipped native check was then
+  run successfully in a separate DVC 3.68.0 environment. One additional
+  automated test used the repository graph with disposable fixture commands
+  and real DVC reproduction. A weather-only correction ran preprocess,
+  feature_engineering and feature_engineering_v4. Repeating identical input
+  ran zero stages. These 53 distinct checks on Python 3.12.16 do not prove
+  real changed-input parity or deployment. No persistent acquisition job
+  was installed.
+- The second pipe capture (20270101T215653Z, manifest SHA-256
+  `0e61a3ad162120db9f958655787b54dc7ab48f9fc5efbc120153cd65117ed5fb`)
+  had 60,740 records and zero added, corrected or removed rows. The raw
+  SHA-256 differs from the October pin. An independent streaming check removed
+  only the acquisition-only Socrata `:id` field in memory, kept row and field
+  order and used the downloader's compact UTF-8 JSONL serialization. The
+  resulting SHA-256 exactly matched the approved pipe file
+  `5811f0c8c308b87a4e1e36bfc170473ab1d62ff37dc16834f0df96fc02a82967`.
+  The generic report conservatively records the original byte difference.

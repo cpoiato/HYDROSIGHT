@@ -2843,3 +2843,14 @@ Scientific experimentation closed. The next operational work is separate from
 the historical refactor. See [source refresh implementation and evidence](industrialization-source-refresh.md)
 for the isolated acquisition, verified comparisons and explicit review gates.
 The main branch, historical data and research artifacts stay unchanged.
+
+### 2027-01-01 — Source review and HYD-60 input handoff
+
+[Evidence and commands](industrialization-source-refresh.md#review-handoff-to-hyd-60--1-january-2027).
+PR #117 at 84d1826 passed hosted CI 53200291971. New hospital and pipe
+comparisons produced no downstream work. Keep the approved school selection
+and the partial capture separate. The new read-only stage plan and disposable
+DVC weather replay passed local checks. HYD-21 remains closed. No operational
+input or lock changed. Next verify point-in-time availability, key coverage
+and label maturity in isolation. A real changed-period reproduction still
+needs reviewed inputs. Check hosted CI for this revision before acceptance.
