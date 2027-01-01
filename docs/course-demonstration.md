@@ -6,11 +6,11 @@ data or promote a model.
 
 ## 1. Start from a restarted Mac
 
-In the isolated candidate checkout:
+In the full-history HYDROSIGHT checkout:
 
 ```sh
-git switch refactor/course-simplification
-git pull --ff-only origin refactor/course-simplification
+git switch main
+git pull --ff-only origin main
 bash scripts/start_hydrosight.sh
 ```
 

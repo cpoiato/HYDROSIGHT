@@ -16,16 +16,17 @@ approved XGBoost artifact remains tied to its original environment.
 
 ## PyCharm on macOS: Docker is the development interpreter
 
-Keep the historical local venv untouched. Use a separate, **full-history**
-checkout of `refactor/course-simplification` (not a shallow clone; the
-notebooks require the immutable ancestor commits). Docker Desktop must be running.
+Keep the historical local venv untouched. Use a full-history checkout of `main`.
+The notebooks require the immutable ancestor commits. Save Jupyter work before
+changing the mounted checkout. Stop and remove only the previous candidate
+containers, retaining the named volumes and Keychain entry. Keep the historical
+tracking services separate. Start Docker Desktop and run the following commands.
 
 ```sh
-git clone --single-branch --branch refactor/course-simplification \
-  https://github.com/cpoiato/HYDROSIGHT.git HYDROSIGHT-candidate
-cd HYDROSIGHT-candidate
-docker compose --env-file /dev/null -f compose.candidate.yaml up -d --build
-docker compose --env-file /dev/null -f compose.candidate.yaml exec workspace python scripts/verify_environment.py
+cd ~/Documents/GitHub/HYDROSIGHT
+git switch main
+git pull --ff-only origin main
+bash scripts/start_hydrosight.sh
 ```
 
 The service is Linux AMD64 to match the Colab CPU architecture and candidate

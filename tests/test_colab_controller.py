@@ -66,8 +66,8 @@ def test_controller_reuses_checkout_and_leaves_host_untouched(tmp_path, monkeypa
 
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(subprocess, "check_output", Mock(side_effect=[
-        revision + "\trefs/heads/refactor/course-simplification",
-        "refactor/course-simplification", "https://github.com/cpoiato/HYDROSIGHT.git",
+        revision + "\trefs/heads/main",
+        "main", "https://github.com/cpoiato/HYDROSIGHT.git",
         "", revision] * 2))
     process = Mock()
     process.stdout = ["first test-HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY\n",
@@ -255,7 +255,7 @@ def test_menu_switches_revisions_without_restarting_or_modifying_old_checkout(tm
     source = "".join(json.loads(CONTROLLER.read_text())["cells"][1]["source"])
     home = tmp_path / "course"
     repo = tmp_path / "remote"
-    branch = "refactor/course-simplification"
+    branch = "main"
     subprocess.run(["git", "init", "-q", "-b", branch, str(repo)], check=True)
     colab = ModuleType("google.colab")
     colab.userdata = Mock()

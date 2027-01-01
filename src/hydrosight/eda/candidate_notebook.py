@@ -10,7 +10,7 @@ import sys
 from hydrosight.eda.notebook_checkout import NOTEBOOK_REVISIONS
 from hydrosight.eda.notebook_runtime import assert_checkout
 
-BRANCH = "refactor/course-simplification"
+BRANCH = "main"
 # Notebook 14's actual historical data checkout is distinct from the older V3 selector.
 NB14_REVISION = "cc2b794ec49b633cd46a77f39e291c8072fac882"
 
