@@ -29,12 +29,13 @@ def optional_catboost(monkeypatch):
 def cells():
     book = nbformat.read(BOOK, 4)
     nbformat.validate(book)
-    return [cell.source for cell in book.cells if cell.cell_type == "code"]
+    return [cell.source for cell in book.cells if cell.cell_type == "code"
+            and not cell.source.startswith("# Initialize the HYDROSIGHT checkout")]
 
 
 def test_review(monkeypatch):
     monkeypatch.delenv("NB16_OUTPUT", raising=False)
-    with pytest.raises(RuntimeError, match="controller 00"):
+    with pytest.raises(RuntimeError, match="Explicit final evaluation authorization"):
         exec(cells()[0], {})
     assert "randomized_search" not in BOOK.read_text()
 

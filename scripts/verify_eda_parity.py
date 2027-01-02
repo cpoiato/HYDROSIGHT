@@ -137,13 +137,17 @@ def run_notebook(path: Path, approved, commit: str) -> dict:
         "datetime": datetime, "timezone": timezone, "display": display,
     }
     notebook = json.loads(path.read_text(encoding="utf-8"))
-    bootstrap = preparation = executed = 0
+    bootstrap = scientific_setup = preparation = executed = 0
     for index, cell in enumerate(notebook["cells"]):
         if cell["cell_type"] != "code":
             continue
         source = "".join(cell["source"])
         if source.startswith("# Initialize the HYDROSIGHT checkout"):
             bootstrap += 1
+            continue
+        if source.startswith("from hydrosight.eda.candidate_notebook import"):
+            # The worker setup is now separate from the standalone host bootstrap.
+            scientific_setup += 1
             continue
         if source.startswith("# Retrieve and validate the selected DVC inputs"):
             preparation += 1
@@ -154,7 +158,7 @@ def run_notebook(path: Path, approved, commit: str) -> dict:
         finally:
             plt.close("all")
         executed += 1
-    assert bootstrap == preparation == 1, "Unexpected notebook initialization contract"
+    assert bootstrap == scientific_setup == preparation == 1, "Unexpected notebook initialization contract"
     new = set(directory.glob("*.jsonl")) - before
     if len(new) != 1:
         raise AssertionError(f"{path.name}: expected exactly one new export, found {len(new)}")

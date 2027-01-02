@@ -277,3 +277,77 @@ def test_menu_switches_revisions_without_restarting_or_modifying_old_checkout(tm
     assert (old / "mode").read_text() == "COLAB"
     assert (current / "mode").read_text() == "ALL"
     assert namespace["checkout"]()[1] == current
+
+
+def test_direct_session_runs_editable_cells_in_real_isolated_worker(tmp_path, monkeypatch, capsys):
+    """Use a real worker process with synthetic Python cells; never load notebook data."""
+    import os
+    from IPython.core.interactiveshell import InteractiveShell
+
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    colab = ModuleType("google.colab")
+    colab.userdata = Mock()
+    monkeypatch.setitem(sys.modules, "google.colab", colab)
+    import importlib
+    course = importlib.import_module("colab_course")
+    monkeypatch.setattr(course, "open_store", lambda selection: (tmp_path, ROOT, tmp_path))
+    attempt = tmp_path / "interactive"
+    attempt.mkdir()
+    env = {**os.environ, "HYDROSIGHT_R2_READ_ACCESS_KEY_ID": "synthetic-reader",
+           "HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY": "synthetic-secret", "MPLBACKEND": "Agg"}
+    monkeypatch.setattr(course, "prepare_run", lambda number, **kw: (
+        [sys.executable, "-u", str(ROOT / "scripts/run_colab.py"), str(number)],
+        env, attempt, attempt / "previous-cache"))
+    shell = InteractiveShell.instance()
+    session = course.DirectSession(1, (tmp_path, ROOT, "fixture"))
+    try:
+        course.attach_direct_session(shell, session)
+        # The host never receives the variable. Edits and repeated cells share
+        # the worker namespace and display outputs, without running other cells.
+        shell.run_cell("fixture_value = 40").raise_error()
+        shell.run_cell("fixture_value += 2\nprint(fixture_value)").raise_error()
+        assert "fixture_value" not in shell.user_ns
+        assert "42" in capsys.readouterr().out
+        shell.run_cell("print('synthetic-secret')").raise_error()
+        assert "[redacted]" in capsys.readouterr().out
+        assert "synthetic-secret" not in (attempt / "cell-00003.json").read_text()
+        with pytest.raises(ValueError, match="Cell failed"):
+            session.run_cell("raise RuntimeError('fixture failure')")
+        session.run_cell("print(fixture_value + 1)")
+        assert "43" in capsys.readouterr().out
+        assert not (attempt / "complete.json").exists()
+    finally:
+        course.stop_direct_session(shell)
+    assert session.process.poll() is not None
+    # Reserved evaluation still requires an explicit opt-in before environment setup.
+    with pytest.raises(RuntimeError, match="Confirm final evaluation"):
+        course.DirectSession(16, (tmp_path, ROOT, "fixture"))
+
+
+def test_embedded_course_and_numbered_bootstraps_are_generated():
+    from scripts.sync_notebook_bootstrap import HOST, bootstrap
+    source = "".join(json.loads(CONTROLLER.read_text())["cells"][1]["source"])
+    assert source == HOST.read_text().split("\nclass DirectSession:", 1)[0].rstrip()
+    for path in (ROOT / "src/hydrosight/eda/notebooks").rglob("*.ipynb"):
+        number = int(path.name.split("_", 1)[0])
+        first = next(c for c in json.loads(path.read_text())["cells"] if c["cell_type"] == "code")
+        assert "".join(first["source"]) == bootstrap(number)
+
+
+def test_all_direct_docker_bootstraps_without_data_access(monkeypatch):
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.setenv("HYDROSIGHT_CONTAINER", "1")
+    monkeypatch.setenv("HYDROSIGHT_ROOT", str(ROOT))
+    for path in (ROOT / "src/hydrosight/eda/notebooks").rglob("*.ipynb"):
+        number = int(path.name.split("_", 1)[0])
+        source = "".join(next(c for c in json.loads(path.read_text())["cells"]
+                              if c["cell_type"] == "code")["source"])
+        scope = {}
+        if number == 16:
+            with pytest.raises(RuntimeError, match="Confirm final evaluation"):
+                exec(source, scope)
+        else:
+            exec(source, scope)
+            assert scope["candidate_root"] == ROOT
+            assert scope["NOTEBOOK_ID"] == number
+            assert scope["in_colab"] is False

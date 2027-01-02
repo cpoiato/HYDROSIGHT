@@ -124,14 +124,17 @@ def test_notebook_snapshot_assignments():
         starts = [c for c in code if c.startswith("# Initialize the HYDROSIGHT checkout")]
         assert len(starts) == 1, path.name
         assert f"NOTEBOOK_ID = {notebook_id}\n" in starts[0]
-        assert "ROOT_DIR, repo_commit = initialize(candidate_root, NOTEBOOK_ID)" in starts[0]
-        assert "from hydrosight.eda.candidate_notebook import" in starts[0]
+        scientific = [c for c in code if c.startswith("from hydrosight.eda.candidate_notebook import")]
+        assert len(scientific) == 1
+        setup = scientific[0]
+        assert "ROOT_DIR, repo_commit = initialize(candidate_root, NOTEBOOK_ID)" in setup
+        assert "course.DirectSession(" in starts[0]
         body = "\n".join(code)
         assert "pip install" not in body and "from notebook_init import" not in body
         assert "origin/main" not in body
         if notebook_id == 14:
-            assert "root = ROOT_DIR" in starts[0]
-            assert "revision = repo_commit" in starts[0]
+            assert "root = ROOT_DIR" in setup
+            assert "revision = repo_commit" in setup
             assert "retrieve_data(root, revision, [" in body
             assert 'history.month.between("2000-01-01", config.OUTCOMES_END)' in body
             assert 'assert df_features.reference_date.max() == pd.Timestamp("2023-07-01")' in body
@@ -420,7 +423,7 @@ def test_notebook13_searches_every_panel_independently():
 
     calls.clear()
     scope["in_colab"] = True
-    exec("LOCAL = " + code[0].split("\nLOCAL = ")[1], scope)
+    exec("LOCAL = " + next(s for s in code if "\nLOCAL = " in s).split("\nLOCAL = ")[1], scope)
     assert scope["RUN_MODE"] == "ALL"
     scope["jobs"] = shared.MODES[scope["RUN_MODE"]]
     exec(loop, scope)
