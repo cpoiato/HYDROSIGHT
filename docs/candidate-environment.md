@@ -183,62 +183,54 @@ external basemap tiles, retaining plotted data and local exports. Notebook
 The runner does not publish results. Individual notebooks retain their
 interactive setup for users who want to edit cells directly.
 
-### Direct interactive mode
+### Direct interactive mode (01–16)
 
-Use a disposable **clean** Colab runtime and a separate checkout. The
-previous candidate lock passed the project version check but caused 21
-reported global dependency conflicts. The common lock now constrains the
-packages required by the observed Colab runtime (including its notebook
-transport and native pandas version) and the other reported constraints.
-The next Colab pilot exposed one additional MoviePy requirement; the lock
-now selects decorator 4.4.2 without changing the scientific stack.
-Docker uses the same lock. This is a compatibility candidate, not evidence
-of scientific equivalence or of every possible Colab runtime.
+Open any numbered notebook in hosted Colab without running 00 first. Grant
+that notebook access to the existing read-only GitHub and R2 secrets. Run the
+first cell, allow the private Drive mount, and then run or edit the remaining
+cells individually as usual, or use Run all. Set GPU detection and optional RF
+parallelism in the first cell. Notebook 15 requires the same reviewed Notebook
+14 evidence export as 00; Notebook 16 requires explicit confirmation and
+refuses an existing final-validation output.
 
-Run the first code cell in any numbered notebook (01–14) in the Colab UI.
-Allow the notebook to use the existing secrets `HYDROSIGHT_GITHUB_TOKEN`,
-`HYDROSIGHT_R2_READ_ACCESS_KEY_ID` and `HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY`.
-The first cell clones the refactor branch when absent. An older clean checkout
-without the kernel helper can fast-forward on the same branch. An existing
-compatible checkout is reused. Docker uses its mounted source and skips
-Colab installation.
+The first cell checks out the current main revision and starts the **same
+locked Python worker** used by 00. A notebook-local IPython input transformer
+sends subsequent cells verbatim to that persistent worker. Variables and
+imports live in the worker, not in the Colab host kernel. Plots, table displays
+and errors return to the current notebook cell. The host is not upgraded and
+no global requirements are installed. Rerun the first cell to replace a
+stopped worker; do not run two instances of the same notebook concurrently.
+A cell starting with `# HYDROSIGHT host` runs in the host (for example,
+`_hydrosight_stop()` to close the worker). Running 00 or a new numbered setup
+closes the previous direct worker in the same kernel.
 
-The shared helper verifies Python, exports the locked requirements and
-installs hashed packages only when versions differ. It checks the full
-environment with `pip check`. Changes to files already imported by a fresh
-Colab kernel trigger a restart request. Save other work before setup.
-A restart clears in-memory variables and interrupts Run all. After reconnection
-run all cells again in the same VM. Do not delete the runtime. If HYDROSIGHT
-is already imported and a restart is needed, save work and restart manually.
-An expired VM needs fresh setup. A timed-out Colab R2 secret request is
-retried once. If it persists, check notebook secret access and rerun the
-data cell in the connected Colab UI.
+The existing course cache namespace is shared for the same revision, lock,
+mode and notebook ID. No direct startup deletes or forces a cache. Earlier
+revision directories remain untouched. Interactive attempts and cell output
+checkpoints live under `course-v1/<revision>/<lock>/<mode>/interactive/<number>`;
+they are not falsely marked as completed 00 runs. Notebook 14 writes its
+export into its own attempt. The 15 evidence digest and the 16 one-time
+output protection are unchanged.
 
-Notebook 11 uses CPU by default. To enable the optional GPU detection
-profile, set `os.environ["HYDROSIGHT_GPU_DETECTION"] = "1"` before setup.
-The local Docker workspace is CPU-only.
+Docker continues to run the cells natively in its locked workspace; the first
+cell sets the project source path without launching a second interpreter.
+For direct Docker use of 15, provide the reviewed export via
+`NB14_EXPORT_PATH` (or the existing local file fallback). For 16, the first
+cell requires explicit confirmation and a new `NB16_OUTPUT` directory.
+Do not rerun the completed scientific validation just to test setup.
 
-The setup uses branch source code and separate local Git clones at the
-original V1, V2, V3 and Notebook 14 data revisions. It never switches the
-code checkout or reads the original Drive bootstrap. Historical data
-targets, DVC lock checks, model configurations and scientific cells are
-retained. Only the numbered branch copies are changed; use the verified
-historical backups for exact original-runtime reproduction.
+`scripts/colab_course.py` is the shared launcher; `python
+scripts/sync_notebook_bootstrap.py` regenerates the controller setup and the
+16 numbered host bootstrap cells. All remaining scientific cells, pinned
+data snapshots, feature contracts, model settings and reserved-period
+protections are retained.
 
-Candidate data and caches are isolated by the full code commit and lock
-SHA-256. By default the Docker service persists its dedicated volume;
-direct Colab mode uses a disposable local candidate directory. For explicitly reviewed
-parallel/resume work across runtimes, manually mount a separate candidate
-cache directory named `hydrosight-candidate` (never the historical
-`HYDROSIGHT` Drive directory) and set
-`HYDROSIGHT_CANDIDATE_CACHE_DIR` to that directory before setup.
-Use the same code revision and lock and avoid running the same job
-concurrently. A local Notebook 13 worker may now prepare its pinned panel
-directly rather than depending on an old Mac/Drive cache.
-
-No archived output is presented as a candidate result. Full real-input
-replay still requires the missing locked artifacts and scientific review.
-Notebook 15 and the reserved evaluation remain out of scope.
+The standalone path was exercised with a real persistent subprocess and
+synthetic cells (including edits, state reuse, errors and output redaction).
+52 local tests passed on Python 3.13.5 and IPython 7.34.0 across the controller,
+notebook contracts and synthetic validation tests. A new hosted Colab session and locked Docker CI still provide the
+real environment acceptance. Do not trigger new training, source retrieval,
+production publication or reserved evaluation for this startup-only test.
 
 ## Docker (Linux)
 

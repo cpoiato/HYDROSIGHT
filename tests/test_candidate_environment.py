@@ -208,15 +208,16 @@ def test_colab_restart_only_for_replaced_loaded_files(tmp_path, monkeypatch, sta
 
 def test_all_notebooks_prepare_before_project_import():
     import json
-    import re
-    setups = set()
-    for path in (ROOT / "src/hydrosight/eda/notebooks").glob("*.ipynb"):
+    from scripts.sync_notebook_bootstrap import bootstrap
+    paths = sorted((ROOT / "src/hydrosight/eda/notebooks").rglob("*.ipynb"))
+    assert len(paths) == 16
+    for path in paths:
+        number = int(path.name.split("_", 1)[0])
         cells = json.loads(path.read_text())["cells"]
         code = "".join(next(c["source"] for c in cells if c["cell_type"] == "code"))
-        assert code.index("checkout()") < code.index("prepare_kernel()") < code.index("from hydrosight.")
-        assert "--single-branch" in code and "--ff-only" in code
-        setups.add(re.sub(r"NOTEBOOK_ID = [0-9]+", "NOTEBOOK_ID", code.split("repo_path =")[0]))
-    assert len(setups) == 1
+        assert code == bootstrap(number)
+        assert "course.DirectSession(" in code and "course.attach_direct_session(" in code
+        assert "--single-branch" in code and "prepare_kernel()" not in code
 
 
 def test_colab_read_secret_timeout_retries_once(monkeypatch):
