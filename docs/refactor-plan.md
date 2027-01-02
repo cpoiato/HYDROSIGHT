@@ -2836,3 +2836,148 @@ changed in 00–14. No training or reserved evaluation was run. Local Python 3.1
 launcher, integration runner and controller tests passed (33 tests with test
 doubles). Bash syntax and git diff checks passed. Real Mac remount and startup
 still require confirmation before retiring the old checkout.
+
+### 2027-01-01 — Industrialization package 1 (HYD-18 / HYD-55)
+
+Scientific experimentation closed. The next operational work is separate from
+the historical refactor. See [source refresh implementation and evidence](industrialization-source-refresh.md)
+for the isolated acquisition, verified comparisons and explicit review gates.
+The main branch, historical data and research artifacts stay unchanged.
+
+### 2027-01-01 — Source review and HYD-60 input handoff
+
+[Evidence and commands](industrialization-source-refresh.md#review-handoff-to-hyd-60--1-january-2027).
+PR #117 at 84d1826 passed hosted CI 53200291971. New hospital and pipe
+comparisons produced no downstream work. Keep the approved school selection
+and the partial capture separate. The new read-only stage plan and disposable
+DVC weather replay passed local checks. HYD-21 remains closed. No operational
+input or lock changed. Next verify point-in-time availability, key coverage
+and label maturity in isolation. A real changed-period reproduction still
+needs reviewed inputs. Check hosted CI for this revision before acceptance.
+
+### 2027-01-01 — HYD-60 data readiness before manual training
+
+[Hosted CI 53206218638](https://github.com/cpoiato/HYDROSIGHT/actions/runs/53206218638)
+passed on a580682. The read-only entry point for a checkout with materialized,
+reviewed data is `PYTHONPATH=src python -m hydrosight.modeling.readiness`.
+It never runs DVC, trains, registers, scores or promotes a model. Do not use
+the historical DVC training stage as a shortcut for a first operational fit.
+
+The gate verifies acquisition bytes, run-time snapshot bounds, grid identity
+and eligible sectors, both panel reports, sector-month uniqueness and the
+ordered finite CatBoost schema. It reuses canonical builders to compare
+six-month labels, lag and neighbor counts, weather availability and both
+long-history blocks exactly. Pre-2000 breaks stay in history only. Older
+pipes remain eligible. An input PASS retains provisional coverage. Snapshot
+time bounds when a file was available to the job. It cannot prove original
+publication times for individual historical reports or certify outcomes.
+
+Local Python 3.13.5, 43 tests and 34 subtests passed across operational
+readiness, V4 features, the operational calendar, temporal and neighborhood
+features. A disposable file-based test exercised actual GeoJSON, JSONL, CSV,
+Parquet, YAML and report loading. It rejected changed grid bytes, changed
+grid metadata and incompatible inventory settings. No fit or inference.
+The six committed source selections resolved. The committed grid manifest
+(version 189e648512e59325) and grid pointer matched the six-stage lock.
+The clean checkout correctly stopped on missing raw break bytes. No remote
+fetch, real changed-input replay, Docker acceptance or source approval is
+claimed. Keep HYD-60 open for reviewed data and batch integration. HYD-21
+remains closed. Preserve the quarantined school capture.
+
+Next independent work is HYD-28 after checking CI. Only Christiano initiates
+the first real fit. Its eventual command ends at staging and challenger.
+A separate detector must act only on a new manual champion assignment by
+Christiano in MLflow, never a pre-existing alias or a training completion.
+No live alias, deployment or production changes are authorized in CI or
+industrialization cycles.
+
+### 2027-01-01 — HYD-28 manual native training checkpoint
+
+[Hosted CI 53213916861](https://github.com/cpoiato/HYDROSIGHT/actions/runs/53213916861)
+passed on 42afc74. Continue the independent native model package in PR #117;
+HYD-60 still requires reviewed real data. See
+[manual training contract](industrialization-manual-training.md).
+
+Added a manual-only Python entry point reusing the frozen 23-predictor CPU
+CatBoost estimator, canonical readiness and native reload validation. It
+selects available mature references in the trailing 192-month interval,
+retains the distinct 192-month history feature contract, fits once and writes
+a new atomic CBM/manifest bundle outside the checkout. Direct DVC file pins,
+actual input hashes, code/lock identity, selected coverage, schema and
+environment are recorded and checked before completion. In-sample log loss
+and exact native reload parity are diagnostics, not independent evaluation.
+The command refuses CI/non-container execution and checks locked dependencies.
+It neither registers nor promotes. Staging and registration remain pending;
+do not start the first real fit until the full manual workflow is ready.
+
+Local Python 3.13.5 / CatBoost 1.2.10: 27 tests passed across the native fit
+contract and prior readiness gate. Synthetic tests covered window selection,
+maturity and malformed inputs, a single native fit, reload parity, digest,
+DVC dependency checks, failure cleanup, CI and container guards. No real
+input acquisition, fitting, reserved evaluation, alias, deployment or drift.
+The real Docker environment and end-to-end staging acceptance remain pending.
+
+### 2027-01-01 — HYD-28 / HYD-58 native registry staging checkpoint
+
+Hosted CI 53233337439 and push CI 53233332981 succeeded on d13b366. The
+standalone notebook fix (#118) has independently reached main (15099a4);
+this package does not modify notebooks, research results, or the main branch.
+
+The manual training CLI now preflights the explicit local registry before
+the single fit and ends after verified staging and challenger assignment.
+A resume-staging action reuses the immutable completed native bundle without
+refitting. The existing native package, tracking and recovery functions
+are reused. Registration binds one run and version to the fit identity,
+checks exact remote CBM and manifest bytes, and records staging evidence.
+The explicit client resolves the registry version download URI, avoiding
+MLflow's process-global registry fallback. It never promotes champion,
+sets an active version, publishes data or deploys.
+
+57 targeted local tests passed on Python 3.13.5. Real MLflow 3.19.0 HTTP
+integration against a disposable test-only SQLite backend passed using
+only synthetic fixtures: interrupted challenger assignment and recovery,
+idempotent replay, two distinct fit identities, preservation of a fixture
+champion, rejection of remote corruption. The isolated PostgreSQL 17 CI
+now includes these scenarios; its results remain pending. Telemetry was
+disabled; no remote or historical registry was used. See
+[manual training and staging](industrialization-manual-training.md).
+
+HYD-28 and HYD-58 still require the complete local Mac workflow, reviewed
+real inputs, independent approval/activation gate and hosted integration.
+The next package is application persistence and the separate promotion
+detector, after confirming the new CI. The first operational fit remains
+manual by Christiano only. No drift work or real evaluation was performed.
+
+### 2027-01-01 — HYD-32 immutable application forecast storage checkpoint
+
+Hosted [CI 53240520068](https://github.com/cpoiato/HYDROSIGHT/actions/runs/53240520068),
+[locked Docker/PostgreSQL integration 53240520064](https://github.com/cpoiato/HYDROSIGHT/actions/runs/53240520064)
+and push CI 53240512922 passed on d6385e3. No repeat of the preceding
+registry tests was required locally. Main 15099a4 remains unchanged.
+
+Added isolated PostgreSQL/PostGIS application schema and transactional
+persistence for precomputed forecasts, using canonical sector eligibility
+and monthly rank. A complete batch freezes its geometry, reference,
+source/model/grid/processing identity, scores and selection; retries are
+idempotent, corrections require the expected predecessor and preserve
+as-issued history. A header seal and constraints reject incomplete or
+incorrectly ranked writes. No inference, activation or promotion is included.
+See [application forecast storage](industrialization-forecast-store.md).
+
+48 targeted local checks passed (Python 3.13.5, locked direct dependencies).
+A new candidate CI step reuses the disposable Docker integration runner
+with a separate PostgreSQL 17/PostGIS 3.7 database, synthetic fixtures and
+no published ports; the actual database integration is pending hosted CI.
+No Docker/PostGIS server is available locally. HYD-32 is in progress.
+No real data, service, role or production artifact has been provisioned.
+Continue with the scoring/activation boundary only after hosted checks,
+and keep the open real input/readiness gates. The first manual operational
+fit is not yet ready for Christiano; no drift work was performed.
+
+Follow-up on the same package: general CI 53245749507 and 53245743379
+failed during collection on 2c3a30e because the immutable historical
+development image lacks psycopg2-binary. Moved driver imports to explicit
+database operations without skipping pure tests or changing the approved
+image. All 48 focused tests passed both with and without the driver in the
+isolated local environment. The candidate real database integration remains
+mandatory. Recheck both general and candidate hosted CI on the follow-up.

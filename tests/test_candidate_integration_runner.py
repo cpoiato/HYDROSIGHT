@@ -28,6 +28,9 @@ docker() {
         'container inspect '*|'network inspect '*) return 1 ;;
         'network create '*|'run -d '*|'exec '*pg_isready*) return 0 ;;
         'exec '*server_version_num*) echo "${MAJOR}0001" ;;
+        'run '*tests/ci_forecast_store.py*)
+            [[ "$*" == *"PGDATABASE=hydrosight_application"* && "$*" == *"PGUSER=forecast_fixture"* ]] || return 92
+            echo forecast >> "$LOG"; return "$EXCHANGE" ;;
         'run '*check_candidate_integration.py*)
             echo exchange >> "$LOG"
             return "$EXCHANGE" ;;
@@ -72,19 +75,35 @@ def test_exchange_and_cleanup(tmp_path, mode, major, exchange, remove, network, 
     assert evidence.read_bytes() == b"fixture"
 
 
+@pytest.mark.parametrize("mode", ["--ci-fixture", "--ci-forecast"])
 @pytest.mark.parametrize("extra,sha,host", [
     (["private.cbm"], "fixture", "github-hosted"),
     ([], "other", "github-hosted"),
     ([], "fixture", "self-hosted"),
 ])
-def test_ci_fixture_rejects_files_wrong_revision_or_runner(tmp_path, extra, sha, host):
+def test_ci_fixture_rejects_files_wrong_revision_or_runner(tmp_path, mode, extra, sha, host):
     startup = tmp_path / "commands.bash"
     startup.write_text(COMMANDS + '\ndocker() { touch "$LOG"; return 99; }\n')
     log = tmp_path / "docker"
     result = subprocess.run(
-        ["bash", str(RUNNER), "--ci-fixture", *extra],
+        ["bash", str(RUNNER), mode, *extra],
         env=dict(PATH=os.environ["PATH"], BASH_ENV=str(startup), LOG=str(log),
                  GITHUB_ACTIONS="true", GITHUB_SHA=sha, RUNNER_ENVIRONMENT=host),
         capture_output=True, text=True, timeout=10,
     )
     assert result.returncode != 0 and not log.exists()
+
+def test_forecast_fixture_uses_separate_disposable_database(tmp_path):
+    startup = tmp_path / "commands.bash"
+    startup.write_text(COMMANDS)
+    log = tmp_path / "calls"
+    result = subprocess.run(
+        ["bash", str(RUNNER), "--ci-forecast"],
+        env=dict(PATH=os.environ["PATH"], BASH_ENV=str(startup), LOG=str(log),
+                 MAJOR="17", EXCHANGE="0", REMOVE="0", NETWORK="0",
+                 GITHUB_ACTIONS="true", GITHUB_SHA="fixture", RUNNER_ENVIRONMENT="github-hosted"),
+        capture_output=True, text=True, timeout=10,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "application PostgreSQL/PostGIS integration and cleanup" in result.stdout
+    assert log.read_text().splitlines() == ["forecast", "database", "network"]

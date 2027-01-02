@@ -101,7 +101,7 @@ def check_native_registry(path, root):
     print("PASS: exact CBM and metadata, native reload, one registry version, no aliases", flush=True)
 
 
-def main(source):
+def main(source, *, after_native_registry=None):
     require(os.environ.get("PGHOST") == "db" and os.environ.get("PGUSER") == "mlflow"
             and os.environ.get("PGDATABASE") == "mlflow" and os.environ.get("PGPASSWORD"),
             "Expected only the disposable Compose database")
@@ -171,6 +171,8 @@ def main(source):
                     for table, expected in counts.items():
                         cursor.execute(f"SELECT count(*) FROM {table}")
                         require(cursor.fetchone()[0] == expected, f"Unexpected row count: {table}")
+                if native and after_native_registry is not None:
+                    after_native_registry(URI, root)
                 if not native:
                     print("PASS: 64 created, 64 reused, all metrics, parameters, tags and artifacts verified; no registration or promotion", flush=True)
             finally:

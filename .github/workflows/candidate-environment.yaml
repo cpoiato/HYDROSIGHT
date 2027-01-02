@@ -11,6 +11,13 @@ on:
       - scripts/check_candidate_integration.sh
       - scripts/check_candidate_integration.py
       - tests/ci_native_exchange.py
+      - tests/ci_forecast_store.py
+      - tests/test_forecast_store.py
+      - src/hydrosight/application/**
+      - tests/test_manual_registry.py
+      - tests/test_manual_training.py
+      - src/hydrosight/modeling/manual_registry.py
+      - src/hydrosight/modeling/manual_training.py
       - tests/test_candidate_integration_runner.py
       - scripts/prepare_colab.py
       - scripts/run_colab.py
@@ -56,3 +63,7 @@ jobs:
         run: |
           docker pull postgres:17
           bash scripts/check_candidate_integration.sh --ci-fixture
+      - name: Test immutable application forecasts on disposable PostgreSQL 17/PostGIS
+        run: |
+          docker pull postgis/postgis:17-3.7
+          bash scripts/check_candidate_integration.sh --ci-forecast
