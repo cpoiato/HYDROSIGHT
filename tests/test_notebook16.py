@@ -55,6 +55,7 @@ def test_synthetic_run(tmp_path, monkeypatch):
     from hydrosight.modeling import data_preparation as data
     output = tmp_path / "nb16-cat-v1"
     monkeypatch.setenv("NB16_OUTPUT", str(output))
+    monkeypatch.setenv("NB16_CONFIRM_FINAL_EVALUATION", "1")
     monkeypatch.setattr(candidate_notebook, "initialize", lambda project, n: (project, "synthetic"))
     monkeypatch.setattr(candidate_notebook, "retrieve_data", Mock())
     scope = {"candidate_root": tmp_path}
@@ -106,3 +107,38 @@ def test_synthetic_run(tmp_path, monkeypatch):
     with pytest.raises(FileExistsError):
         exec(fit, scope)
     fake.fit.assert_called_once()
+
+
+def test_saved_review_never_retrieves_or_scores(tmp_path, monkeypatch):
+    from hydrosight.eda import candidate_notebook
+    output = tmp_path / "saved"
+    output.mkdir()
+    for name in ("catboost.cbm", "ranking.parquet"):
+        (output / name).write_bytes(b"fixture")
+    protocol = dict(status="retrospective_only", inputs_md5=study.INPUTS,
+                    development=study.DEVELOPMENT, horizon_months=6, monthly_budget=252)
+    (output / "protocol.json").write_text(json.dumps(protocol))
+    periods = [*pd.date_range("2024-01", "2025-07", freq="MS").strftime("%Y-%m"),
+               "2024", "2025", "Overall"]
+    metrics = {name: [dict(period=p, recall_pct=42.0, precision_pct=12.0,
+                            selected=252, positives=100, hits=42) for p in periods]
+               for name in ("CatBoost", "B05")}
+    marker = output / "complete.json"
+    marker.write_text(json.dumps(dict(metrics=metrics, sha256={
+        p.name: study.digest(p) for p in output.iterdir()})))
+    before = {p.name: study.digest(p) for p in output.iterdir()}
+    monkeypatch.setenv("NB16_OUTPUT", str(output))
+    monkeypatch.setenv("NB16_CONFIRM_FINAL_EVALUATION", "0")
+    monkeypatch.setattr(candidate_notebook, "retrieve_data", Mock(side_effect=AssertionError("Retrieval")))
+    monkeypatch.setattr(candidate_notebook, "initialize", Mock(side_effect=AssertionError("Initialize")))
+    scope = {}
+    for source in cells():
+        exec(source, scope)
+    assert scope["review_saved"] and scope["metrics"] == metrics
+    assert before == {p.name: study.digest(p) for p in output.iterdir()}
+    (output / "ranking.parquet").write_bytes(b"damaged")
+    with pytest.raises(ValueError, match="hash mismatch"):
+        exec(cells()[0], {})
+    marker.unlink()
+    with pytest.raises(ValueError, match="Incomplete"):
+        exec(cells()[0], {})

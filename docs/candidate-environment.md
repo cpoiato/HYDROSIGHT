@@ -102,21 +102,22 @@ access to your own read-only GitHub and R2 secrets listed below. Select
 **Runtime → Run all** and authorize the private Drive mount. The controller
 uses the numbered sources from the refactor branch. Each menu startup checks
 the remote revision. It selects a clean checkout under
-`/content/hydrosight-course/<commit>` and prints the verified commit.
+`/content/hydrosight/<commit>` and prints the verified commit.
 An unchanged branch reuses the checkout. A newer commit gets a separate
 directory without modifying older checkouts. Rerun the menu to refresh
 the branch after an update. An open menu stays pinned to its revision.
 
-Click **Executer** beside a notebook (01–14). Start with 01. All buttons
+Click **Executer** beside a notebook (01–16). Start with 01. All buttons
 are disabled while the selected button reads **En execution**. Expand a
 panel to revisit the latest attempt. HTML tables scroll within the panel.
 
 #### Resume or rebuild
 
 Leave **Forcer le réentraînement** unchecked to resume. Check it on a
-single row and click **Executer** to rebuild that notebook. The option
-resets after the attempt. All cells run in either case. Exploratory
-notebooks without fitted models simply recompute their analysis.
+training row and click **Executer** to rebuild that notebook. The option
+resets after the attempt. Exploratory notebooks 01–08 have no retraining
+option and simply recompute their analysis. Notebook 12 includes model
+fitting, so it retains the training option.
 The pinned DVC inputs and environment are still reusable.
 
 Each notebook owns a directory under `training/<number>` in the current
@@ -215,11 +216,14 @@ output protection are unchanged.
 Docker continues to run the cells natively in its locked workspace; the first
 cell sets the project source path without launching a second interpreter.
 For direct Docker use of 15, provide the reviewed export via
-`NB14_EXPORT_PATH` (or the existing local file fallback). For 16, the first
-cell requires explicit confirmation and a new `NB16_OUTPUT` directory.
-Do not rerun the completed scientific validation just to test setup.
+`NB14_EXPORT_PATH` (or the existing local file fallback). For 16, set `NB16_OUTPUT` to the existing completed validation directory.
+The saved report and its artifact hashes are checked before displaying
+metrics and charts. Keep confirmation unchecked in both launch modes.
+An incomplete directory is rejected, and only a first evaluation in a
+new directory is allowed with explicit confirmation. Do not rerun the
+completed scientific validation just to test setup.
 
-`scripts/colab_course.py` is the shared launcher; `python
+`scripts/colab_runner.py` is the shared launcher; `python
 scripts/sync_notebook_bootstrap.py` regenerates the controller setup and the
 16 numbered host bootstrap cells. All remaining scientific cells, pinned
 data snapshots, feature contracts, model settings and reserved-period
