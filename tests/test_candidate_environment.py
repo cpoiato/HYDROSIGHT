@@ -216,7 +216,7 @@ def test_all_notebooks_prepare_before_project_import():
         cells = json.loads(path.read_text())["cells"]
         code = "".join(next(c["source"] for c in cells if c["cell_type"] == "code"))
         assert code == bootstrap(number)
-        assert "course.DirectSession(" in code and "course.attach_direct_session(" in code
+        assert "runner.DirectSession(" in code and "runner.attach_direct_session(" in code
         assert "--single-branch" in code and "prepare_kernel()" not in code
 
 

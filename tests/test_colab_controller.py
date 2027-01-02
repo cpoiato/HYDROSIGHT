@@ -38,7 +38,7 @@ def test_worker_selects_only_course_cells(monkeypatch):
 def test_controller_reuses_checkout_and_leaves_host_untouched(tmp_path, monkeypatch):
     source = "".join(json.loads(CONTROLLER.read_text())["cells"][1]["source"])
     home = tmp_path / "course"
-    source = source.replace("/content/hydrosight-course", str(home))
+    source = source.replace("/content/hydrosight", str(home))
     colab = ModuleType("google.colab")
     colab.userdata = Mock()
     colab.drive = Mock()
@@ -56,6 +56,9 @@ def test_controller_reuses_checkout_and_leaves_host_untouched(tmp_path, monkeypa
             (home / revision).mkdir()
             (home / revision / "uv.lock").write_text("lock")
             (home / revision / ".python-version").write_text("3.13.18")
+            (home / revision / "scripts").mkdir()
+            (home / revision / "scripts/colab_paths.py").write_text(
+                (ROOT / "scripts/colab_paths.py").read_text())
         elif "pip" in args and "install" in args:
             assert "--target" in args
             binary = home / "uv-0.13.15/bin/uv"
@@ -82,7 +85,7 @@ def test_controller_reuses_checkout_and_leaves_host_untouched(tmp_path, monkeypa
     assert not popen.called
     _, _, store = namespace["open_store"]()
     namespace.update(home=home, project=home / revision, store=store)
-    namespace["run_course"](1)
+    namespace["run_notebook"](1)
     attempt, = (store / "01").iterdir()
     assert namespace["replay"](attempt)
     assert "test-HYDROSIGHT" not in (attempt / "cell-00001.json").read_text()
@@ -93,13 +96,13 @@ def test_controller_reuses_checkout_and_leaves_host_untouched(tmp_path, monkeypa
     (home / revision / "uv.lock").write_text("lock")
     process.wait.return_value = 1
     with pytest.raises(RuntimeError, match="stopped"):
-        namespace["run_course"](2)
+        namespace["run_notebook"](2)
     partial, = (store / "02").iterdir()
     assert (partial / "cell-00002.json").exists()
     assert not namespace["replay"](partial)
     assert popen.call_args.kwargs["env"]["HYDROSIGHT_CANDIDATE_CACHE_DIR"] == str(store / "training/02")
     with pytest.raises(ValueError):
-        namespace["run_course"](16, force=True)
+        namespace["run_notebook"](16, force=True)
     assert sum("clone" in args for args in commands) == 1
     assert sum("install" in args for args in commands) == 1
     assert sum("sync" in args and "--locked" in args for args in commands) == 2
@@ -108,40 +111,58 @@ def test_controller_reuses_checkout_and_leaves_host_untouched(tmp_path, monkeypa
 
     process.wait.return_value = 0
     namespace["PARALLEL_RF_FOLDS"] = True
-    namespace["run_course"](13)
+    namespace["run_notebook"](13)
     assert popen.call_args.kwargs["env"]["HYDROSIGHT_PARALLEL_RF_FOLDS"] == "1"
     assert popen.call_args.kwargs["env"]["HYDROSIGHT_CANDIDATE_CACHE_DIR"] == str(store / "training/13")
     other = store / "training/01/keep"
     other.touch()
-    marker = store / "training/02/old.npz"
+    marker = store / "training/13/old.npz"
     marker.touch()
     process.wait.return_value = 0
-    namespace["run_course"](2)
+    namespace["run_notebook"](2)
     assert marker.exists()
-    namespace["run_course"](2, force=True)
+    namespace["run_notebook"](13, force=True)
     assert other.exists() and not marker.exists()
-    assert not list((store / "02").glob("*/previous-cache"))
+    assert not list((store / "13").glob("*/previous-cache"))
     marker.touch()
     process.wait.return_value = 1
     with pytest.raises(RuntimeError, match="stopped"):
-        namespace["run_course"](2, force=True)
+        namespace["run_notebook"](13, force=True)
     assert other.exists() and not marker.exists()
-    assert len(list((store / "02").glob("*/previous-cache/old.npz"))) == 1
+    assert len(list((store / "13").glob("*/previous-cache/old.npz"))) == 1
 
 
     process.wait.return_value = 0
     with pytest.raises(FileNotFoundError, match="reviewed Notebook 14"):
-        namespace["run_course"](15)
+        namespace["run_notebook"](15)
     export = store.parents[2] / "nb14_mlflow_evidence.json"
     export.touch()
     colab.userdata.get.reset_mock()
-    namespace["run_course"](15)
+    namespace["run_notebook"](15)
     assert {call.args[0] for call in colab.userdata.get.call_args_list} == {
         "HYDROSIGHT_R2_READ_ACCESS_KEY_ID", "HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY"}
     env = popen.call_args.kwargs["env"]
     assert env["NB14_EXPORT_PATH"] == str(export)
     assert env["HYDROSIGHT_CANDIDATE_CACHE_DIR"] == str(store / "training/15")
     assert (store / "training/15").is_dir()
+
+    output = store.parents[3] / "nb16-cat-v1"
+    with pytest.raises(RuntimeError, match="Explicit final evaluation authorization"):
+        namespace["run_notebook"](16)
+    output.mkdir()
+    with pytest.raises(RuntimeError, match="Incomplete final validation"):
+        namespace["run_notebook"](16)
+    (output / "complete.json").write_text("{}")
+    colab.userdata.get.reset_mock()
+    namespace["run_notebook"](16)
+    assert not colab.userdata.get.called
+    env = popen.call_args.kwargs["env"]
+    assert env["NB16_OUTPUT"] == str(output)
+    assert env["NB16_CONFIRM_FINAL_EVALUATION"] == "0"
+    assert "HYDROSIGHT_R2_READ_SECRET_ACCESS_KEY" not in env
+    with pytest.raises(ValueError, match="restricted"):
+        namespace["run_notebook"](1, force=True)
+
 
 
 def test_menu_dispatches_one_notebook_per_click(monkeypatch, tmp_path):
@@ -155,9 +176,10 @@ def test_menu_dispatches_one_notebook_per_click(monkeypatch, tmp_path):
     monkeypatch.setitem(sys.modules, "ipywidgets", widgets)
     calls = []
 
-    def run(number, *, force):
-        assert all(b.disabled for b in buttons + options)
-        assert force == (number in (2, 3, 13))
+    def run(number, **kwargs):
+        assert all(b.disabled for b in buttons + [o for o in options if o is not None])
+        assert kwargs == ({"confirm": False} if number == 16 else
+                          {"force": number == 13} if number >= 9 else {})
         assert results.children[results.selected_index] is panels[number]
         assert panels[number].__enter__.called
         assert buttons[number - 1].description == "En execution"
@@ -169,14 +191,14 @@ def test_menu_dispatches_one_notebook_per_click(monkeypatch, tmp_path):
         if number == 3:
             raise KeyboardInterrupt
 
-    namespace = {"run_course": run, "display": Mock(), "open_store": lambda: (None, None, tmp_path)}
+    namespace = {"run_notebook": run, "display": Mock(), "open_store": lambda: (None, None, tmp_path), "TRAINING_NOTEBOOKS": frozenset(range(9, 16))}
     exec("".join(json.loads(CONTROLLER.read_text())["cells"][2]["source"]), namespace)
     buttons = namespace["buttons"]
     checks = namespace["checks"]
     options = namespace["retrain"]
-    assert len(options) == 16 and not any(o.value for o in options)
-    for number in (2, 3, 13):
-        options[number - 1].value = True
+    assert len(options) == 16 and all(o is None for o in options[:8])
+    assert not any(o.value for o in options[8:])
+    options[12].value = True
     panels = namespace["panels"]
     results = namespace["results"]
     assert not calls and len(buttons) == 16
@@ -184,16 +206,12 @@ def test_menu_dispatches_one_notebook_per_click(monkeypatch, tmp_path):
     for number, button in enumerate(buttons, 1):
         assert button.description == "Executer"
         assert button.tooltip.startswith(f"Run {number:02} ")
-        if number == 16:
-            namespace["execute"](button)
-            assert len(calls) == 15
-            options[-1].value = True
         button.on_click.call_args.args[0](button)
         assert calls == list(range(1, number + 1))
         expected = {2: "Failed", 3: "Interrupted"}.get(number, "Completed")
         assert expected in namespace["status"].value
-        assert not any(b.disabled for b in buttons + options)
-        assert not options[number - 1].value
+        assert not any(b.disabled for b in buttons + [o for o in options if o is not None])
+        assert options[number - 1] is None or not options[number - 1].value
         assert all(b.description == "Executer" for b in buttons)
         assert ("✓" in checks[number - 1].value) == (expected == "Completed")
         assert "✓" in checks[0].value
@@ -262,7 +280,7 @@ def test_menu_switches_revisions_without_restarting_or_modifying_old_checkout(tm
     colab.userdata.get.return_value = "fake"
     monkeypatch.setitem(sys.modules, "google.colab", colab)
     namespace = {}
-    exec(source.replace("/content/hydrosight-course", str(home)).replace(
+    exec(source.replace("/content/hydrosight", str(home)).replace(
         "https://github.com/cpoiato/HYDROSIGHT.git", str(repo)), namespace)
 
     def publish(mode):
@@ -289,7 +307,7 @@ def test_direct_session_runs_editable_cells_in_real_isolated_worker(tmp_path, mo
     colab.userdata = Mock()
     monkeypatch.setitem(sys.modules, "google.colab", colab)
     import importlib
-    course = importlib.import_module("colab_course")
+    course = importlib.import_module("colab_runner")
     monkeypatch.setattr(course, "open_store", lambda selection: (tmp_path, ROOT, tmp_path))
     attempt = tmp_path / "interactive"
     attempt.mkdir()
@@ -319,9 +337,6 @@ def test_direct_session_runs_editable_cells_in_real_isolated_worker(tmp_path, mo
     finally:
         course.stop_direct_session(shell)
     assert session.process.poll() is not None
-    # Reserved evaluation still requires an explicit opt-in before environment setup.
-    with pytest.raises(RuntimeError, match="Confirm final evaluation"):
-        course.DirectSession(16, (tmp_path, ROOT, "fixture"))
 
 
 def test_embedded_course_and_numbered_bootstraps_are_generated():
@@ -344,10 +359,25 @@ def test_all_direct_docker_bootstraps_without_data_access(monkeypatch):
                               if c["cell_type"] == "code")["source"])
         scope = {}
         if number == 16:
-            with pytest.raises(RuntimeError, match="Confirm final evaluation"):
+            with pytest.raises(RuntimeError, match="Set NB16_OUTPUT"):
                 exec(source, scope)
         else:
             exec(source, scope)
             assert scope["candidate_root"] == ROOT
             assert scope["NOTEBOOK_ID"] == number
             assert scope["in_colab"] is False
+
+
+def test_delivered_notebooks_have_neutral_names_and_valid_cells():
+    import nbformat
+
+    paths = [CONTROLLER, *(ROOT / "src/hydrosight/eda/notebooks").rglob("*.ipynb")]
+    assert len(paths) == 17
+    for path in paths:
+        raw = path.read_text()
+        assert "course" not in raw.casefold(), path
+        book = nbformat.read(path, 4)
+        nbformat.validate(book)
+        for cell in book.cells:
+            if cell.cell_type == "code":
+                compile(cell.source, str(path), "exec")

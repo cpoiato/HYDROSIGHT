@@ -128,7 +128,7 @@ def test_notebook_snapshot_assignments():
         assert len(scientific) == 1
         setup = scientific[0]
         assert "ROOT_DIR, repo_commit = initialize(candidate_root, NOTEBOOK_ID)" in setup
-        assert "course.DirectSession(" in starts[0]
+        assert "runner.DirectSession(" in starts[0]
         body = "\n".join(code)
         assert "pip install" not in body and "from notebook_init import" not in body
         assert "origin/main" not in body

@@ -58,3 +58,29 @@ def save_results(output, ranked, reports):
     report = dict(metrics=reports, sha256=hashes)
     with (output / "complete.json").open("x") as stream:
         json.dump(report, stream, indent=2, allow_nan=False)
+
+
+def load_saved_results(output):
+    """Read the completed retrospective report without fitting or rescoring."""
+    marker = output / "complete.json"
+    if not marker.is_file():
+        raise ValueError("Incomplete final validation; preserve the directory for inspection.")
+    report = json.loads(marker.read_text())
+    expected = {"protocol.json", "catboost.cbm", "ranking.parquet"}
+    if set(report["sha256"]) != expected:
+        raise ValueError("Unexpected final validation artifact manifest.")
+    for name in expected:
+        if digest(output / name) != report["sha256"][name]:
+            raise ValueError(f"Final validation artifact hash mismatch: {name}")
+    protocol = json.loads((output / "protocol.json").read_text())
+    if (protocol["status"] != "retrospective_only" or protocol["inputs_md5"] != INPUTS
+            or protocol["development"] != DEVELOPMENT
+            or protocol["horizon_months"] != 6 or protocol["monthly_budget"] != 252):
+        raise ValueError("Unexpected final validation protocol.")
+    metrics = report["metrics"]
+    periods = [*pd.date_range("2024-01", "2025-07", freq="MS").strftime("%Y-%m"),
+               "2024", "2025", "Overall"]
+    if set(metrics) != {"CatBoost", "B05"} or any(
+            [row["period"] for row in rows] != periods for rows in metrics.values()):
+        raise ValueError("Unexpected saved metric periods.")
+    return metrics

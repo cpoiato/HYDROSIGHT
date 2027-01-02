@@ -1,4 +1,4 @@
-"""Generate the small host bootstrap from the common course launcher.
+"""Generate the small host bootstrap from the common notebook launcher.
 
 Only setup cells change. Scientific source, outputs, and metadata are retained.
 """
@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BOOKS = ROOT / "src/hydrosight/eda/notebooks"
-HOST = ROOT / "scripts/colab_course.py"
+HOST = ROOT / "scripts/colab_runner.py"
 MARKER = "# Initialize the HYDROSIGHT checkout"
 
 def bootstrap(number):
@@ -36,25 +36,20 @@ if in_colab:
     from google.colab import userdata
 '''
     text = header + "\n" + "\n".join("    " + line if line else "" for line in checkout.splitlines()) + "\n"
-    if number == 16:
-        text += '''
-    if not CONFIRM_FINAL_EVALUATION:
-        raise RuntimeError("Confirm final evaluation in this cell before continuing.")
-'''
     text += '''
     selection = checkout()
     candidate_root = selection[1]
-    helper = candidate_root / "scripts/colab_course.py"
+    helper = candidate_root / "scripts/colab_runner.py"
     if not helper.is_file():
         raise RuntimeError("The standalone launcher is missing from this revision.")
-    spec = importlib.util.spec_from_file_location("_hydrosight_course_host", helper)
-    course = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(course)
-    course.stop_direct_session(get_ipython())
-    session = course.DirectSession(NOTEBOOK_ID, selection, gpu=GPU_DETECTION,
+    spec = importlib.util.spec_from_file_location("_hydrosight_runner_host", helper)
+    runner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runner)
+    runner.stop_direct_session(get_ipython())
+    session = runner.DirectSession(NOTEBOOK_ID, selection, gpu=GPU_DETECTION,
                                    parallel_rf=PARALLEL_RF_FOLDS,
                                    confirm=globals().get("CONFIRM_FINAL_EVALUATION", False))
-    course.attach_direct_session(get_ipython(), session)
+    runner.attach_direct_session(get_ipython(), session)
 else:
     candidate_root = Path(os.environ.get("HYDROSIGHT_ROOT", "/workspace")).resolve()
     if not (candidate_root / "src/hydrosight").is_dir():
@@ -63,10 +58,9 @@ else:
 '''
     if number == 16:
         text += '''
-    if not CONFIRM_FINAL_EVALUATION or not os.environ.get("NB16_OUTPUT"):
-        raise RuntimeError("Confirm final evaluation and select a new NB16_OUTPUT directory.")
-    if Path(os.environ["NB16_OUTPUT"]).exists():
-        raise FileExistsError("Existing final validation. Review saved results before proceeding.")
+    if not os.environ.get("NB16_OUTPUT"):
+        raise RuntimeError("Set NB16_OUTPUT to the saved final validation directory.")
+    os.environ["NB16_CONFIRM_FINAL_EVALUATION"] = str(int(CONFIRM_FINAL_EVALUATION))
 '''
     return text
 
@@ -82,7 +76,7 @@ def main():
         index = next(i for i, c in enumerate(book["cells"]) if c["cell_type"] == "code")
         cell = book["cells"][index]
         old = "".join(cell["source"])
-        if old.startswith(MARKER) and "course.attach_direct_session" in old:
+        if old.startswith(MARKER) and ("runner.attach_direct_session" in old or "course.attach_direct_session" in old):
             cell["source"] = bootstrap(number).splitlines(True)
         else:
             # Keep every scientific line after the old setup, unchanged. The

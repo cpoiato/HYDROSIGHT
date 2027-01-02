@@ -2836,3 +2836,60 @@ changed in 00–14. No training or reserved evaluation was run. Local Python 3.1
 launcher, integration runner and controller tests passed (33 tests with test
 doubles). Bash syntax and git diff checks passed. Real Mac remount and startup
 still require confirmation before retiring the old checkout.
+
+### 2027-01-02 — Notebook launch repair (priority before industrialization)
+
+Base main `15099a48cea7ebb89f6c8e86dab04b2988924b61` (PR #118).
+The current private Drive Notebook 16 (file `1i4HTDqJSZMaQw9N98kayy575esVrVroi`)
+contains the saved traceback `FileExistsError: Existing final validation.
+Review saved results before proceeding.` after reporting this exact code
+revision. Controller 00 (file `132Zt4vgX6LqHdQcgol_lX9rURQpKuhcF`)
+contains the same unconditional guard in its embedded launcher; it blocks
+both modes before dispatch. The completed December 31 output directory
+exists. Deleting it would destroy evidence and permit an unintended
+repeat fit; it is not the remedy.
+
+Fetched the four existing artifacts read-only from the private Drive
+validation folder. All four SHA-256 hashes match the earlier independent
+audit above, including the completion report. Changed both launch paths
+to default to read-only review of a completed output, skip data retrieval
+and fitting/scoring, validate the manifest and artifact hashes, and render
+the existing metrics and monthly chart. An incomplete directory fails
+closed. Missing output still requires explicit first-evaluation consent;
+no override of existing output is permitted. No new real fit, inference,
+holdout evaluation or R2 access took place. The report is retrospective,
+not operational approval; the conclusions include the prior exposure
+limitation and overlapping six-month labels.
+
+All 17 Git notebooks contain no case-insensitive occurrence of the
+removed naming term. The controller omits the force-retraining control
+and argument for 01–08. Notebook 12 actually fits models, so the option
+remains for 09–15. Notebook 16 has only the first-evaluation confirmation.
+Shared startup source is `scripts/colab_runner.py`; its old script name
+remains a compatibility entry point. The private Drive results namespace
+is unchanged, handled outside notebooks by `scripts/colab_paths.py`.
+The ephemeral Colab checkout root uses a neutral name; old checkouts and
+persistent caches remain untouched. Scientific code and notebook outputs
+in 01–15 were compared byte-for-byte at cell level to base main.
+
+Local Python 3.12.16 (not the locked hosted environment): 53 passed,
+one CatBoost-dependent synthetic test skipped, one warning, across
+controller, 16, runtime, environment and 15 review tests. Each of the 17
+notebooks validated as nbformat and compiled. All 16 menu entries
+dispatched in automated tests, all 16 direct Docker bootstraps tested,
+and the actual isolated worker ran 16 in both batch and interactive modes
+using the verified saved real report, six successful code cells in each
+mode, including the plot; all four artifact hashes were unchanged.
+These are local worker executions, not hosted Colab acceptance.
+
+Drive inventory: 17 current notebooks in the designated folder, prior
+versions folder contains the pre-#118 backup folder. The current 00 and
+16 also have newer runtime outputs. Do not replace any Drive file until
+the exact current versions are backed up and code merge is authorized.
+Remaining gates: hosted CI on the separate fix PR; explicit authorization
+for merge; in-place Drive synchronization preserving exact backups and
+scientific outputs; fresh Colab sessions for 16 through 00 and standalone
+with confirmation unchecked. Verify setup/dispatch of other notebooks
+without starting a real training or repeating retrospective evaluations.
+Industrialization remains paused; do not close the priority after local
+tests alone.
