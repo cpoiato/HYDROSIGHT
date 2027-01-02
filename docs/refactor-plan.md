@@ -2890,3 +2890,29 @@ A separate detector must act only on a new manual champion assignment by
 Christiano in MLflow, never a pre-existing alias or a training completion.
 No live alias, deployment or production changes are authorized in CI or
 industrialization cycles.
+
+### 2027-01-01 — HYD-28 manual native training checkpoint
+
+[Hosted CI 53213916861](https://github.com/cpoiato/HYDROSIGHT/actions/runs/53213916861)
+passed on 42afc74. Continue the independent native model package in PR #117;
+HYD-60 still requires reviewed real data. See
+[manual training contract](industrialization-manual-training.md).
+
+Added a manual-only Python entry point reusing the frozen 23-predictor CPU
+CatBoost estimator, canonical readiness and native reload validation. It
+selects available mature references in the trailing 192-month interval,
+retains the distinct 192-month history feature contract, fits once and writes
+a new atomic CBM/manifest bundle outside the checkout. Direct DVC file pins,
+actual input hashes, code/lock identity, selected coverage, schema and
+environment are recorded and checked before completion. In-sample log loss
+and exact native reload parity are diagnostics, not independent evaluation.
+The command refuses CI/non-container execution and checks locked dependencies.
+It neither registers nor promotes. Staging and registration remain pending;
+do not start the first real fit until the full manual workflow is ready.
+
+Local Python 3.13.5 / CatBoost 1.2.10: 27 tests passed across the native fit
+contract and prior readiness gate. Synthetic tests covered window selection,
+maturity and malformed inputs, a single native fit, reload parity, digest,
+DVC dependency checks, failure cleanup, CI and container guards. No real
+input acquisition, fitting, reserved evaluation, alias, deployment or drift.
+The real Docker environment and end-to-end staging acceptance remain pending.
