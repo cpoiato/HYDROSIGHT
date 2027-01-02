@@ -1,4 +1,4 @@
-"""Manual native CatBoost fit. No research CV, tracking, promotion or deployment."""
+"""Manual native CatBoost fit and staging; no research CV, promotion or deployment."""
 import argparse
 from hashlib import file_digest
 from importlib import metadata
@@ -16,7 +16,7 @@ import pandas as pd
 import yaml
 
 from . import config, readiness, training
-from .operational import _git, _hash, _write_json, load_catboost
+from .operational import _git, _hash, _lock, _write_json, load_catboost
 from hydrosight.source_snapshots import approved_sources
 
 NAME = config.OPERATIONAL_CATBOOST
@@ -149,6 +149,17 @@ def _manual_guard():
         raise RuntimeError("Use the locked HYDROSIGHT Docker workspace.")
 
 
+def environment_provenance():
+    """Record the relevant native runtime once for fit and staging."""
+    return {"python": platform.python_version(), "platform": platform.platform(),
+            "packages": {name: metadata.version(name) for name in
+                         ("catboost", "numpy", "pandas", "scikit-learn", "scipy", "pyarrow")}}
+
+
+def verify_locked_environment(root):
+    subprocess.run([sys.executable, str(root / "scripts/verify_environment.py")], check=True)
+
+
 def prepare_manual_bundle(output):
     """Use a reviewed clean checkout; never fetch, reproduce DVC, or change data."""
     _manual_guard()
@@ -159,7 +170,7 @@ def prepare_manual_bundle(output):
     if _git(root, "status", "--porcelain"):
         raise ValueError("A clean reviewed checkout is required.")
     revision = _git(root, "rev-parse", "HEAD")
-    subprocess.run([sys.executable, str(root / "scripts/verify_environment.py")], check=True)
+    verify_locked_environment(root)
     # Reserve this destination before fitting; a competing attempt cannot reuse it.
     reservation = output.with_name(output.name + ".training")
     with reservation.open("x"):
@@ -177,11 +188,7 @@ def prepare_manual_bundle(output):
             provenance = {
                 "git_commit": revision, "inputs_sha256": before,
                 "direct_dvc_pins_verified": verified,
-                "environment": {"python": platform.python_version(),
-                                "platform": platform.platform(),
-                                "packages": {name: metadata.version(name) for name in
-                                             ("catboost", "numpy", "pandas", "scikit-learn",
-                                              "scipy", "pyarrow")}},
+                "environment": environment_provenance(),
             }
             manifest = _fit_bundle(panel, checked, staging, provenance)
             if (before != _fingerprint(root) or _git(root, "rev-parse", "HEAD") != revision
@@ -197,13 +204,27 @@ def prepare_manual_bundle(output):
 
 
 def main(argv=None):
+    from . import manual_registry
+
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--manual-fit", action="store_true", required=True)
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--manual-fit", action="store_true")
+    action.add_argument("--resume-staging", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--tracking-uri", required=True)
+    parser.add_argument("--state-dir", type=Path, required=True)
     args = parser.parse_args(argv)
-    result = prepare_manual_bundle(args.output)
-    print(json.dumps({"run_id": result["run_id"], "model_sha256": result["model_sha256"],
-                      "status": result["status"], "output": str(args.output)}, indent=2))
+    _, state = manual_registry.manual_destination(args.tracking_uri, args.state_dir)
+    # One manual writer shares the same private state directory on the Mac.
+    with _lock(state / "manual-training.lock"):
+        if args.manual_fit:
+            result = prepare_manual_bundle(args.output)
+            print(json.dumps({"run_id": result["run_id"], "model_sha256": result["model_sha256"],
+                              "status": result["status"], "output": str(args.output)}, indent=2),
+                  flush=True)
+        report = manual_registry.stage_manual_bundle(args.output, tracking_uri=args.tracking_uri,
+                                                     state_dir=state)
+        print(json.dumps(report, indent=2))
 
 
 if __name__ == "__main__":

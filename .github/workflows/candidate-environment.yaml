@@ -11,6 +11,10 @@ on:
       - scripts/check_candidate_integration.sh
       - scripts/check_candidate_integration.py
       - tests/ci_native_exchange.py
+      - tests/test_manual_registry.py
+      - tests/test_manual_training.py
+      - src/hydrosight/modeling/manual_registry.py
+      - src/hydrosight/modeling/manual_training.py
       - tests/test_candidate_integration_runner.py
       - scripts/prepare_colab.py
       - scripts/run_colab.py

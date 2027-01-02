@@ -2916,3 +2916,34 @@ maturity and malformed inputs, a single native fit, reload parity, digest,
 DVC dependency checks, failure cleanup, CI and container guards. No real
 input acquisition, fitting, reserved evaluation, alias, deployment or drift.
 The real Docker environment and end-to-end staging acceptance remain pending.
+
+### 2027-01-01 — HYD-28 / HYD-58 native registry staging checkpoint
+
+Hosted CI 53233337439 and push CI 53233332981 succeeded on d13b366. The
+standalone notebook fix (#118) has independently reached main (15099a4);
+this package does not modify notebooks, research results, or the main branch.
+
+The manual training CLI now preflights the explicit local registry before
+the single fit and ends after verified staging and challenger assignment.
+A resume-staging action reuses the immutable completed native bundle without
+refitting. The existing native package, tracking and recovery functions
+are reused. Registration binds one run and version to the fit identity,
+checks exact remote CBM and manifest bytes, and records staging evidence.
+The explicit client resolves the registry version download URI, avoiding
+MLflow's process-global registry fallback. It never promotes champion,
+sets an active version, publishes data or deploys.
+
+57 targeted local tests passed on Python 3.13.5. Real MLflow 3.19.0 HTTP
+integration against a disposable test-only SQLite backend passed using
+only synthetic fixtures: interrupted challenger assignment and recovery,
+idempotent replay, two distinct fit identities, preservation of a fixture
+champion, rejection of remote corruption. The isolated PostgreSQL 17 CI
+now includes these scenarios; its results remain pending. Telemetry was
+disabled; no remote or historical registry was used. See
+[manual training and staging](industrialization-manual-training.md).
+
+HYD-28 and HYD-58 still require the complete local Mac workflow, reviewed
+real inputs, independent approval/activation gate and hosted integration.
+The next package is application persistence and the separate promotion
+detector, after confirming the new CI. The first operational fit remains
+manual by Christiano only. No drift work or real evaluation was performed.

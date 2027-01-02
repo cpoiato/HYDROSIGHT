@@ -126,6 +126,7 @@ server_version="$(docker exec "$db" psql -X -w -U mlflow -d mlflow -Atqc 'SHOW s
 [[ "$server_version" =~ ^17[0-9]{4}$ ]] || { echo "Expected PostgreSQL 17 server." >&2; exit 1; }
 echo "PostgreSQL server_version_num: $server_version"
 docker run "${common[@]}" --name "$client" --network "$network" \
+    -e MLFLOW_DISABLE_TELEMETRY=true -e _MLFLOW_TELEMETRY_PRE_WARM_DATABRICKS_SDK=false \
     -e DVC_SITE_CACHE_DIR=/tmp/dvc-site-cache \
     -e PGHOST=db -e PGUSER=mlflow -e PGDATABASE=mlflow -e PGPASSWORD \
     "${exchange[@]}"

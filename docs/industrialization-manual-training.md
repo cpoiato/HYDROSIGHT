@@ -45,20 +45,84 @@ If interrupted before cleanup, inspect the reservation before selecting a
 fresh destination. The checkout and data fingerprints are checked again after
 fit before releasing the directory.
 
-## Manual CLI contract (not yet the final handoff)
+## Manual CLI and registry contract (not yet the final handoff)
 
-`python -m hydrosight.modeling.manual_training --manual-fit --output /output/<new-run>`
-is the native-fit entry point in the locked Docker container. It rejects CI
-and non-container execution, verifies the locked environment, and requires an
-existing writable parent outside the checkout. The eventual Mac wrapper will
-also prepare reviewed data, register an exact version, run staging, and assign
-`challenger` on success. Do not run the native-only command as the first real
-operational job before that wrapper is ready.
+The manual Docker entry point now preflights a specifically configured local
+MLflow endpoint, prepares the immutable native bundle, registers its exact
+version, and performs native readback staging. It stops after assignment of
+`challenger`; it never sets `champion`, changes the active version, queues an
+activation or generates a production prediction. Do not run it on real input
+until the remaining activation, application storage, API and Mac wrapper gates
+are complete.
 
-The registry step must consume the verified bytes and manifest without a refit.
-It must not assign `champion`, enqueue production work or select a production
-version. The separate deployment detector will observe only a new manual
-`champion` alias assignment by Christiano and preserve the last functional
-version. Registration, staging, promotion detector, application persistence
-and API verification are subsequent packages. No production destination or
-credentials are inferred.
+The future wrapper must mount one private, persistent state directory outside
+the clean checkout (shared by all invocations of the single local writer),
+the reviewed materialized inputs, and a fresh output directory. Use the
+explicit local MLflow endpoint reachable from that Docker network, backed by
+its server-managed local artifact store. No cloud endpoint or credentials
+are inferred. The Python entry point is:
+
+```bash
+python -m hydrosight.modeling.manual_training --manual-fit \
+  --output /output/<new-run> --tracking-uri "$LOCAL_MLFLOW_URI" \
+  --state-dir /operational-state
+```
+
+It checks the registry before the fit. The fit and staging commands share the
+same frozen inputs, Git revision and DVC lock. After a failed staging call,
+preserve the completed `catboost.cbm` and `manifest.json`; resume the same
+bundle without fitting again:
+
+```bash
+python -m hydrosight.modeling.manual_training --resume-staging \
+  --output /output/<same-run> --tracking-uri "$LOCAL_MLFLOW_URI" \
+  --state-dir /operational-state
+```
+
+Do not delete a partial MLflow run or create a fresh fit to retry registration.
+Resume with the same checkout and input bytes. Conflicting or corrupted
+existing bytes are rejected rather than overwritten.
+
+The registry name is `hydrosight-operational-catboost`, distinct from research
+models. Run identity is derived from the immutable fit run ID. The existing
+tracking and idempotent version helpers are reused. Exact CBM bytes, native
+MLflow metadata and the manifest are stored under `model/`. Parameters,
+training-only log loss, code/data provenance and artifact digests remain
+associated with the exact run/version. No CSV, panel or predictions are uploaded.
+The staging report is retained as `evidence/staging.json`, pinned by the
+`hydrosight.staging` version tag. Staging reload scores are compared to the
+verified native artifact on the selected mature training rows, not held-out
+or prospective performance. Promotion approval is false throughout.
+
+The returned report identifies the registry/version, fit and MLflow run IDs,
+CBM and manifest SHA-256, staging result and current challenger status. A
+replayed completed version does not displace a newer challenger. Interrupted
+assignment is recoverable if unambiguous; ambiguous alias state fails closed.
+The state-directory locks serialize the single configured Mac writer across
+processes; multiple independent writer hosts are not supported by this
+contract. Disable telemetry for the client and disposable integration.
+Registration does not establish approval. Only the separate future detector
+may act on a verified new manual `champion` assignment by Christiano; its
+access-control, active-state, rollback and application-level checks are still
+pending. No live registry operation was performed.
+
+## Validation checkpoint
+
+1 January 2027: previous native-fit hosted CI 53233337439 and push CI
+53233332981 succeeded. 57 targeted local tests passed (Python 3.13.5,
+CatBoost 1.2.10, MLflow 3.19.0). A disposable local HTTP MLflow server using
+a test-only SQLite backend exercised synthetic native bundle registration,
+interruption immediately before challenger assignment, recovery of the
+same version, replay without duplicates, a later version, preservation
+of the test champion, and rejection of changed remote CBM bytes. Exactly
+two operational test runs and two versions were created across both fits'
+identities. SQLite is only a disposable test backend, not an application
+or operational registry recommendation. The test exposed an MLflow
+models-URI resolver fallback to process-global registry configuration;
+the implementation now resolves the exact version's artifact URI through
+the explicit client and verifies it against the run before downloading.
+Telemetry is disabled in the isolated test container. Hosted test coverage
+has been extended to the existing internal-network disposable PostgreSQL
+17 integration. Docker/PostgreSQL results for this revision are pending.
+No real model fit, scientific evaluation, true scoring, activation or
+production change was executed.
