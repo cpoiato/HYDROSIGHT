@@ -2947,3 +2947,29 @@ real inputs, independent approval/activation gate and hosted integration.
 The next package is application persistence and the separate promotion
 detector, after confirming the new CI. The first operational fit remains
 manual by Christiano only. No drift work or real evaluation was performed.
+
+### 2027-01-01 — HYD-32 immutable application forecast storage checkpoint
+
+Hosted [CI 53240520068](https://github.com/cpoiato/HYDROSIGHT/actions/runs/53240520068),
+[locked Docker/PostgreSQL integration 53240520064](https://github.com/cpoiato/HYDROSIGHT/actions/runs/53240520064)
+and push CI 53240512922 passed on d6385e3. No repeat of the preceding
+registry tests was required locally. Main 15099a4 remains unchanged.
+
+Added isolated PostgreSQL/PostGIS application schema and transactional
+persistence for precomputed forecasts, using canonical sector eligibility
+and monthly rank. A complete batch freezes its geometry, reference,
+source/model/grid/processing identity, scores and selection; retries are
+idempotent, corrections require the expected predecessor and preserve
+as-issued history. A header seal and constraints reject incomplete or
+incorrectly ranked writes. No inference, activation or promotion is included.
+See [application forecast storage](industrialization-forecast-store.md).
+
+48 targeted local checks passed (Python 3.13.5, locked direct dependencies).
+A new candidate CI step reuses the disposable Docker integration runner
+with a separate PostgreSQL 17/PostGIS 3.7 database, synthetic fixtures and
+no published ports; the actual database integration is pending hosted CI.
+No Docker/PostGIS server is available locally. HYD-32 is in progress.
+No real data, service, role or production artifact has been provisioned.
+Continue with the scoring/activation boundary only after hosted checks,
+and keep the open real input/readiness gates. The first manual operational
+fit is not yet ready for Christiano; no drift work was performed.

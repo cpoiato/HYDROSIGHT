@@ -3,12 +3,22 @@
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 ci_fixture=0
+ci_forecast=0
+db_image=postgres:17
+db_user=mlflow
+db_name=mlflow
 workspace_image=hydrosight-candidate-workspace:latest
-if [[ "${1:-}" == --ci-fixture ]]; then
+if [[ "${1:-}" == --ci-fixture || "${1:-}" == --ci-forecast ]]; then
     [[ "$#" == 1 && "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
     [[ "$(git -C "$root" rev-parse HEAD)" == "${GITHUB_SHA:-}" ]]
     ci_fixture=1
     workspace_image=hydrosight-candidate:ci
+    if [[ "$1" == --ci-forecast ]]; then
+        ci_forecast=1
+        db_image=postgis/postgis:17-3.7
+        db_user=forecast_fixture
+        db_name=hydrosight_application
+    fi
 else
     native=0
     integration_only=0
@@ -35,7 +45,7 @@ command -v docker >/dev/null
 docker info >/dev/null
 # Use exact local image IDs. Never pull, retag, publish or mutate an image.
 image="$(docker image inspect --format '{{.Id}}' "$workspace_image")"
-pg="$(docker image inspect --format '{{.Id}}' postgres:17)"
+pg="$(docker image inspect --format '{{.Id}}' "$db_image")"
 [[ "$(docker image inspect --format '{{.Architecture}}' "$image")" == amd64 ]]
 temp="$(mktemp -d)"
 temp="$(cd "$temp" && pwd -P)"
@@ -69,12 +79,20 @@ cleanup() {
         if [[ "$status" == 0 ]]; then status=1; fi
     fi
     if [[ "$status" == 0 ]]; then
-        echo "PASS: disposable Docker DVC/MLflow/PostgreSQL integration and cleanup."
+        if [[ "$ci_forecast" == 1 ]]; then
+            echo "PASS: disposable Docker application PostgreSQL/PostGIS integration and cleanup."
+        else
+            echo "PASS: disposable Docker DVC/MLflow/PostgreSQL integration and cleanup."
+        fi
     fi
     exit "$status"
 }
 trap cleanup EXIT
-if [[ "$ci_fixture" == 1 ]]; then
+if [[ "$ci_forecast" == 1 ]]; then
+    echo "Synthetic application persistence only. No real data or model input."
+    checkout="$root"
+    exchange=("$image" python -m pytest -q -s -p no:cacheprovider tests/ci_forecast_store.py)
+elif [[ "$ci_fixture" == 1 ]]; then
     echo "Synthetic CatBoost integration only. No private model input."
     checkout="$root"
     exchange=("$image" python -m pytest -q -s -p no:cacheprovider tests/ci_native_exchange.py)
@@ -109,26 +127,27 @@ network_created=1
 export PGPASSWORD="$(openssl rand -hex 32)"
 export POSTGRES_PASSWORD="$PGPASSWORD"
 docker run -d --pull never --name "$db" --network "$network" --network-alias db \
-    -e POSTGRES_USER=mlflow -e POSTGRES_DB=mlflow -e POSTGRES_PASSWORD \
+    -e POSTGRES_USER="$db_user" -e POSTGRES_DB="$db_name" -e POSTGRES_PASSWORD \
     --tmpfs /var/lib/postgresql/data "$pg" >/dev/null
 db_created=1
 unset POSTGRES_PASSWORD
 ready=0
 for ((i=0; i<120; i++)); do
-    if docker exec "$db" pg_isready -h 127.0.0.1 -U mlflow -d mlflow >/dev/null 2>&1; then
+    if docker exec "$db" pg_isready -h 127.0.0.1 -U "$db_user" -d "$db_name" >/dev/null 2>&1; then
         ready=1
         break
     fi
     sleep 1
 done
 [[ "$ready" == 1 ]] || { echo "Disposable PostgreSQL did not become ready." >&2; exit 1; }
-server_version="$(docker exec "$db" psql -X -w -U mlflow -d mlflow -Atqc 'SHOW server_version_num')"
+server_version="$(docker exec "$db" psql -X -w -U "$db_user" -d "$db_name" -Atqc 'SHOW server_version_num')"
 [[ "$server_version" =~ ^17[0-9]{4}$ ]] || { echo "Expected PostgreSQL 17 server." >&2; exit 1; }
 echo "PostgreSQL server_version_num: $server_version"
 docker run "${common[@]}" --name "$client" --network "$network" \
     -e MLFLOW_DISABLE_TELEMETRY=true -e _MLFLOW_TELEMETRY_PRE_WARM_DATABRICKS_SDK=false \
     -e DVC_SITE_CACHE_DIR=/tmp/dvc-site-cache \
-    -e PGHOST=db -e PGUSER=mlflow -e PGDATABASE=mlflow -e PGPASSWORD \
+    -e PGHOST=db -e PGUSER="$db_user" -e PGDATABASE="$db_name" -e PGPASSWORD \
+    -e HYDROSIGHT_FORECAST_FIXTURE="$ci_forecast" \
     "${exchange[@]}"
 unset PGPASSWORD
 if [[ "$ci_fixture" == 0 ]]; then
