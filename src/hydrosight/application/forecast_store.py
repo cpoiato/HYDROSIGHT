@@ -10,9 +10,6 @@ import re
 
 import numpy as np
 import pandas as pd
-import psycopg2
-from psycopg2.extras import RealDictCursor, execute_values
-from psycopg2.extensions import parse_dsn
 from shapely import to_wkb
 from shapely.geometry import MultiPolygon
 
@@ -108,6 +105,10 @@ def _transaction(dsn, *, readonly=False):
     """Own the connection and transaction; libpq credentials stay outside the code."""
     if not isinstance(dsn, str) or not dsn.strip():
         raise ValueError("An explicit application database DSN is required.")
+    import psycopg2
+    from psycopg2.extensions import parse_dsn
+    from psycopg2.extras import RealDictCursor
+
     if parse_dsn(dsn).get("dbname") != DATABASE:
         raise ValueError("Refusing non-application database.")
     with closing(psycopg2.connect(dsn, connect_timeout=5)) as conn, conn:
@@ -141,6 +142,9 @@ def persist_batch(dsn, provenance, scores, sectors, grid, *, expected_previous=N
     The caller must first validate source and model approval. Storage is not an
     approval or activation gate. Use an explicit prior batch ID for corrections.
     """
+    import psycopg2
+    from psycopg2.extras import execute_values
+
     rows, budget, payload = _prepare(provenance, scores, sectors, grid)
     batch_id = provenance.batch_id
     with _transaction(dsn) as cur:

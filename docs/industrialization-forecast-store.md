@@ -58,3 +58,15 @@ The current executor has no Docker or PostgreSQL server, so the hosted integrati
 result is a prerequisite, not yet evidence of success. No live application
 database or real source data has been accessed. HYD-32 is in progress; do not
 close HYD-29, HYD-31, HYD-60 or HYD-58 on this checkpoint.
+
+### Historical development-image compatibility
+
+The first hosted general CI run (53245749507, and push 53245743379) failed
+during collection because its unchanged approved development image does not
+contain psycopg2-binary. Keep that image immutable. Database-driver imports now
+occur only at the explicit persistence/connection boundary; the pure ranking
+and validation contract remains testable in both environments. All 48 targeted
+checks passed with the locked driver installed and again after removing it
+from the isolated local environment. The real database fixture still requires
+the locked driver and must run; this is not a skipped database check or an
+upgrade to the historical image.

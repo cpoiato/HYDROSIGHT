@@ -2973,3 +2973,11 @@ No real data, service, role or production artifact has been provisioned.
 Continue with the scoring/activation boundary only after hosted checks,
 and keep the open real input/readiness gates. The first manual operational
 fit is not yet ready for Christiano; no drift work was performed.
+
+Follow-up on the same package: general CI 53245749507 and 53245743379
+failed during collection on 2c3a30e because the immutable historical
+development image lacks psycopg2-binary. Moved driver imports to explicit
+database operations without skipping pure tests or changing the approved
+image. All 48 focused tests passed both with and without the driver in the
+isolated local environment. The candidate real database integration remains
+mandatory. Recheck both general and candidate hosted CI on the follow-up.
